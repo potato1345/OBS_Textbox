@@ -90,6 +90,7 @@ public:
 	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
 	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
 	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
+	std::function<int()> row_height_cb;  // Zeilenpitch für Drag-Delta
 	explicit DragBar(int btn_sz, QWidget *parent = nullptr)
 		: QPushButton(parent)
 	{
@@ -159,7 +160,8 @@ protected:
 			if (ev->type() == QEvent::MouseMove) {
 				auto *me = static_cast<QMouseEvent *>(ev);
 				if (me->buttons() & Qt::LeftButton) {
-					int rh = parentWidget() ? parentWidget()->height() : 24;
+					// parentWidget() ist css_frame (ganze Section) — darum row_height_cb mit echtem Zeilenpitch
+					int rh = row_height_cb ? row_height_cb() : (parentWidget() ? parentWidget()->height() : 24);
 					if (rh < 18)
 						rh = 18;
 					const int delta =
@@ -494,6 +496,8 @@ protected:
 		}
 		for (int i = 0; i < model()->rowCount(); ++i) {
 			const QRect base = visualRect(model()->index(i, 0));
+			if (isRowHidden(i))
+				continue; // Suchfilter: ausgeblendete Zeilen nicht rendern
 			if (!base.isValid() || base.bottom() < 0 || base.top() > vh)
 				continue;
 			const int rh = base.height();
@@ -861,6 +865,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		c->setFilterMode(Qt::MatchContains);
 	}
 	if (card_search_->lineEdit()) {
+		card_search_->lineEdit()->setCompleter(nullptr); // Qt6: CompletionManual entfernt; Completer-Popup ganz abgekoppelt, our textEdited-Filter ersetzt es.
+	}
+	if (card_search_->lineEdit()) {
 		card_search_->lineEdit()->setPlaceholderText(QStringLiteral("Karte suchen…"));
 		card_search_->lineEdit()->setAccessibleName(QStringLiteral("Karten-Suche"));
 	}
@@ -986,7 +993,30 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	if (auto *ov = static_cast<SearchReorderView *>(card_search_->view())) {
 		ov->reorder_cb = reorder_cards;
 		// Release nach Drag: jetzt erst speichern + Kartenliste neu bauen.
-		ov->end_cb = [this]() { save_state(); rebuild_rows(); };
+		ov->end_cb = [this]() {
+			save_state();
+			// Popup muss offen bleiben (Johann 29.11): rebuild_rows() -> refresh_top_row()
+			// cleart card_search_ und schließt das Dropdown instant. Combo-Items zieht
+			// reorder_cards bereits inplace, also nur die Kartenliste neu bauen.
+			tbCardList_->clear();
+			for (const auto &card : state_.cards)
+				create_row_item(card);
+		};
+	}
+	if (card_search_->lineEdit()) {
+		QObject::connect(card_search_->lineEdit(), &QLineEdit::textEdited, card_search_, [this](const QString &text) {
+			// Suche filtert das Popup und öffnet es automatisch (Johann 29.11:
+			// bisher ungesucht alle Zeilen + Popup musste manuell geöffnet werden).
+			auto *v = static_cast<SearchReorderView *>(card_search_->view());
+			
+			const QString q = text.trimmed();
+			for (int i = 0; i < card_search_->count(); ++i) {
+				const bool match = q.isEmpty() || card_search_->itemText(i).contains(q, Qt::CaseInsensitive)
+					|| card_search_->itemData(i).toString().contains(q, Qt::CaseInsensitive);
+				v->setRowHidden(i, !match);
+			}
+			card_search_->showPopup();
+		});
 	}
 
 	root_layout->addWidget(tbCardList_, 1);
@@ -2113,6 +2143,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		row->addWidget(r.type_combo);
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
+		css_drag->row_height_cb = [css_layout]() {
+			if (auto *it = css_layout->itemAt(1)) {
+				const int h = it->geometry().height();
+				if (h > 12)
+					return h;
+			}
+			return 24;
+		};
 		css_drag->setToolTip(QStringLiteral("Ziehen: CSS-Regel nach oben oder unten verschieben"));
 		css_drag->row_index_cb = [css_rows, nedit]() {
 			for (size_t i = 0; i < css_rows->size(); ++i)
