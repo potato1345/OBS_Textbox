@@ -87,7 +87,9 @@ public:
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
 class DragBar : public QPushButton {
 public:
-	std::function<void(int)> move_cb; // -1 = nach oben, +1 = nach unten
+	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
+	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
+	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
 	explicit DragBar(int btn_sz, QWidget *parent = nullptr)
 		: QPushButton(parent)
 	{
@@ -134,40 +136,69 @@ protected:
 	{
 		if (event->button() == Qt::LeftButton) {
 			setCursor(Qt::ClosedHandCursor);
-			press_y_ = event->position().y();
 			pressed_ = true;
 			update();
+			press_global_y_ = event->globalPosition().y();
+			start_row_ = row_index_cb ? row_index_cb() : -1;
+			// Highlight ab Press — wie im Such-Popup (Johann 28.11)
+			if (drag_to_cb && start_row_ >= 0)
+				drag_to_cb(start_row_);
+			// qApp-Filter: der Drag läuft auch weiter, wenn der Cursor den
+			// kleinen Handle verlässt -> Verschieben über mehrere Zeilen
+			// (Johann 28.11: bisher nur eine Zeile weit verschiebbar).
+			qApp->installEventFilter(this);
+			event->accept();
+			return;
 		}
 		QPushButton::mousePressEvent(event);
 	}
 
-	void mouseMoveEvent(QMouseEvent *event) override
+	bool eventFilter(QObject *obj, QEvent *ev) override
 	{
-		if (event->buttons() & Qt::LeftButton) {
-			const float dy = event->position().y() - press_y_;
-			if (std::abs(dy) >= 20.0f) {
-				if (move_cb)
-					move_cb(dy < 0 ? -1 : +1);
-				press_y_ = event->position().y();
+		if (pressed_) {
+			if (ev->type() == QEvent::MouseMove) {
+				auto *me = static_cast<QMouseEvent *>(ev);
+				if (me->buttons() & Qt::LeftButton) {
+					int rh = parentWidget() ? parentWidget()->height() : 24;
+					if (rh < 18)
+						rh = 18;
+					const int delta =
+						int(std::round((me->globalPosition().y() - press_global_y_) / double(rh)));
+					if (drag_to_cb && start_row_ >= 0)
+						drag_to_cb(start_row_ + delta);
+					return true; // schluckt Hover-Logik während des Drags
+				}
+			} else if (ev->type() == QEvent::MouseButtonRelease) {
+				finish_drag();
+				return true;
 			}
 		}
-		QWidget::mouseMoveEvent(event);
+		return QPushButton::eventFilter(obj, ev);
 	}
 
 	void mouseReleaseEvent(QMouseEvent *event) override
 	{
-		// Verschieben erfolgt ausschließlich über mouseMoveEvent (>=20px pro
-		// Schritt). Release-Auswertung per Win32-Cursor war unter deskflow
-		// unzuverlässig (echter Cursor snappt zurück) und doppelt firete.
-		setCursor(Qt::OpenHandCursor);
-		press_y_ = 0;
-		pressed_ = false;
-		update();
+		finish_drag();
 		QPushButton::mouseReleaseEvent(event);
 	}
 
 private:
-	float press_y_ = 0;
+	void finish_drag()
+	{
+		if (!pressed_)
+			return;
+		qApp->removeEventFilter(this);
+		setCursor(Qt::OpenHandCursor);
+		pressed_ = false;
+		start_row_ = -1;
+		update();
+		// Save erst beim Loslassen — während des Drags nur live verschieben.
+		if (drag_end_cb)
+			drag_end_cb();
+	}
+
+	qreal press_global_y_ = 0;
+	int start_row_ = -1;
 	bool pressed_ = false;
 };
 
@@ -215,6 +246,8 @@ QString normalize_template_id(const QString &raw)
 #include <QEvent>
 
 #include <algorithm>
+#include <cmath>
+#include <QElapsedTimer>
 #include <functional>
 #include <cstring>
 #include <filesystem>
@@ -403,6 +436,9 @@ public:
 	std::function<void(const std::string &, int)> reorder_cb; // (id, target_row)
 	std::function<void()> end_cb; // Release nach aktivem Drag → save + Rebuild
 	bool drag_pending = false; // Drag fand statt, Save noch offen
+	qreal drag_cursor_y_ = 0; // Cursor-Y im View während des Drags (Ghost-Folge)
+	QElapsedTimer anim_timer_; // Ease-Animation der mitrutschenden Zeilen
+	int anim_lo_ = -1, anim_hi_ = -1, anim_dir_ = 0;
 
 protected:
 	void showEvent(QShowEvent *event) override
@@ -428,42 +464,78 @@ protected:
 
 	void paintEvent(QPaintEvent *event) override
 	{
-		QListView::paintEvent(event);
-		QPainter p(viewport()); // Qt 6.11: visualRect liefert Viewport-Koordinaten
+		// Komplett eigener Render (QListView::paintEvent unterdrückt): die
+		// gezogene Zeile folgt als Box dem Cursor auf der vertikalen Achse,
+		// die anderen Zeilen ease-animiert in ihre neuen Reihen (Johann
+		// 28.11: "Box folgt dem Cursor komplett, andere Boxen live mit").
+		QPainter p(viewport());
 		p.setRenderHint(QPainter::Antialiasing);
 		const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
 				  qApp->palette().color(QPalette::Window).green() +
 				  qApp->palette().color(QPalette::Window).blue() < 384;
+		const QColor item_bg = dark ? QColor(QStringLiteral("#464B59"))
+                           : QColor(QStringLiteral("#E8ECF2"));
+		const QColor item_fg = dark ? QColor(QStringLiteral("#FFFFFF"))
+                           : QColor(QStringLiteral("#1D1F26"));
+		const QColor drag_bg = dark ? QColor(QStringLiteral("#5A6172"))
+                           : QColor(QStringLiteral("#C2C8D4"));
 		p.setPen(Qt::NoPen);
+		p.setFont(font());
 		const int handle_w = 22;
 		const int handle_h = 2;
 		const int gap = 6;
 		const int margin_right = 10;
-		// Gezogene Zeile: helleres Grau als Flächen-Highlight (Johann 28.11).
-		const QColor drag_bg = dark ? QColor(QStringLiteral("#5A6172"))
-		                           : QColor(QStringLiteral("#C2C8D4"));
+		const int vh = viewport()->height();
+		const bool anim = anim_timer_.isValid();
+		qreal ease = 1.0;
+		if (anim) {
+			const qreal t = qreal(anim_timer_.elapsed()) / 140.0;
+			ease = t >= 1.0 ? 1.0 : 1.0 - std::pow(1.0 - t, 3.0); // ease-out cubic
+		}
 		for (int i = 0; i < model()->rowCount(); ++i) {
-			QRect r = visualRect(model()->index(i, 0));
-			if (!r.isValid() || r.bottom() < 0 || r.top() > viewport()->height())
+			const QRect base = visualRect(model()->index(i, 0));
+			if (!base.isValid() || base.bottom() < 0 || base.top() > vh)
 				continue;
-			const bool is_dragged = (i == drag_row_ && drag_row_ >= 0);
-			if (is_dragged) {
-				p.setBrush(drag_bg);
-				p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 3, 3);
+			const int rh = base.height();
+			int top = base.top();
+			const bool is_dragged = (drag_row_ >= 0 && i == drag_row_);
+			if (is_dragged && drag_active_) {
+				top = int(drag_cursor_y_ - rh / 2.0);
+				if (top < 0)
+					top = 0;
+				if (top > vh - rh)
+					top = vh - rh;
+			} else if (anim && anim_lo_ <= anim_hi_ && i >= anim_lo_ && i <= anim_hi_) {
+				top += int(double(anim_dir_) * double(rh) * (1.0 - ease));
 			}
+			const QRect r(base.left(), top, base.width(), rh);
+			p.setBrush(is_dragged ? drag_bg : item_bg);
+			p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 3, 3);
+			const QString text = model()->index(i, 0).data(Qt::DisplayRole).toString();
+			p.setPen(item_fg);
+			p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
+				   Qt::AlignVCenter | Qt::AlignLeft, text);
+			p.setPen(Qt::NoPen);
 			QColor line_color;
 			if (dark) {
 				line_color = is_dragged ? QColor(QStringLiteral("#C8CED8"))
-							: QColor(QStringLiteral("#969696"));
+					: QColor(QStringLiteral("#969696"));
 			} else {
 				line_color = is_dragged ? QColor(QStringLiteral("#3A3A3A"))
-							: QColor(QStringLiteral("#6B6B6B"));
+					: QColor(QStringLiteral("#6B6B6B"));
 			}
 			p.setBrush(line_color);
 			const int x = r.right() - margin_right - handle_w;
 			const int cy = r.center().y();
 			p.drawRect(x, cy - gap / 2 - handle_h / 2, handle_w, handle_h);
 			p.drawRect(x, cy + gap / 2 - handle_h / 2, handle_w, handle_h);
+		}
+		if (anim && ease < 1.0) {
+			// Animation fortschreiben, bis die Zeilen am Ziel sind
+			QTimer::singleShot(16, viewport(), [this]() {
+				if (anim_timer_.isValid() && anim_timer_.elapsed() < 200)
+					viewport()->update();
+			});
 		}
 	}
 
@@ -474,10 +546,16 @@ protected:
 			if (row >= 0) {
 				QRect r = visualRect(model()->index(row, 0));
 				if (event->pos().x() >= r.right() - 34) {
-					// Handle-Spalte: Drag starten, Basis nicht aufrufen
+					// Handle-Spalte: Drag starten, Basis nicht aufrufen.
+					// accept(): der Popup-Container sieht die Presse nicht
+					// und schließt das Popup beim Release nicht (Johann
+					// 28.11: Popup schloss nach Loslassen sofort).
 					drag_row_ = row;
 					drag_press_pos_ = event->pos();
+					drag_cursor_y_ = event->pos().y();
+					anim_timer_.invalidate();
 					drag_active_ = false;
+					event->accept();
 					return;
 				}
 			}
@@ -488,6 +566,9 @@ protected:
 	void mouseMoveEvent(QMouseEvent *event) override
 	{
 		if (drag_row_ >= 0 && (event->buttons() & Qt::LeftButton)) {
+			// Die gezogene Box folgt dem Cursor auf der vertikalen Achse
+			// (Johann 28.11) — jeder Move repaintet den Ghost an der Cursor-Y.
+			drag_cursor_y_ = event->pos().y();
 			if ((event->pos() - drag_press_pos_).manhattanLength() > 6) {
 				drag_active_ = true;
 				int target = indexAt(event->pos()).row();
@@ -495,10 +576,19 @@ protected:
 					target = (event->pos().y() < 0) ? 0 : model()->rowCount() - 1;
 				if (target >= 0 && target != drag_row_) {
 					const QString id_str = model()->index(drag_row_, 0)
-						       .data(Qt::UserRole)
-						       .toString();
+					       .data(Qt::UserRole)
+					       .toString();
 					const std::string id = id_str.toStdString();
 					if (reorder_cb && !id.empty()) {
+						// Startposition der mitrutschenden Zeilen für die
+						// Ease-Animation festhalten, dann reordern.
+						anim_lo_ = std::min(drag_row_, target);
+						anim_hi_ = std::max(drag_row_, target) - 1;
+						anim_dir_ = (target > drag_row_) ? +1 : -1;
+						if (!anim_timer_.isValid())
+							anim_timer_.start();
+						else
+							anim_timer_.restart();
 						reorder_cb(id, target);
 						// QComboBox-Popup-Container frisst die Release-Event,
 						// darum sieht der View evtl. kein mouseReleaseEvent:
@@ -508,6 +598,7 @@ protected:
 					drag_row_ = target;
 				}
 			}
+			viewport()->update();
 			return;
 		}
 		// Ohne Buttons: Cursor über Handle-Spalte = OpenHand
@@ -534,12 +625,17 @@ protected:
 			drag_active_ = false;
 			drag_row_ = -1;
 			drag_pending = false;
+			anim_timer_.invalidate();
 			update(); // Handle-Farben zurücksetzen
 			// Nach echtem Drag erst jetzt speichern + Liste neu bauen.
 			// Während des Drags baut reorder_cards nur inplace um, damit die
 			// Karte dem Cursor sofort folgt statt erst nach Sekunden.
 			if (was_drag && end_cb)
 				end_cb();
+			// Release schlucken: sonst selectiert der QComboBox-Container
+			// und closed das Popup — die neue Liste wäre unsichtbar
+			// (Johann 28.11).
+			event->accept();
 			return;
 		}
 		QListView::mouseReleaseEvent(event);
@@ -553,6 +649,7 @@ protected:
 			drag_pending = false;
 			drag_active_ = false;
 			drag_row_ = -1;
+			anim_timer_.invalidate();
 			if (end_cb)
 				end_cb();
 		}
@@ -1402,7 +1499,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto label_edits = std::make_shared<std::vector<QLineEdit *>>();
 	auto value_edits = std::make_shared<std::vector<QLineEdit *>>();
 	auto move_btns = std::make_shared<std::vector<QWidget *>>();
-	auto move_row = std::make_shared<std::function<void(QLineEdit *, int)>>();
 
 	connect(lbl_rows, &QToolButton::clicked, rows_frame,
 		[rows_collapsed, label_edits, value_edits, move_btns, lbl_rows, rows_frame, refresh_item]() {
@@ -1418,35 +1514,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				b->setVisible(!*rows_collapsed);
 			refresh_item();
 		});
-
-	auto add_row_edit = [this, card_widget, rows_layout, rows_collapsed, move_row, move_btns, fh,
-			     btn_sz](const QString &label, const QString &value) {
-		auto *row = new QHBoxLayout();
-		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(4);
-		auto *ledit = new QLineEdit(label, card_widget);
-		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
-		ledit->setToolTip(QStringLiteral(
-			"CSS-Variablenname dieser Zeile (mit -- Präfix). Im gerenderten HTML als var(--…) referenzierbar; leer/ohne -- => --zeile-N."));
-		ledit->setFixedWidth(fontMetrics().averageCharWidth() * 10);
-		ledit->setFixedHeight(fh);
-		auto *vedit = new QLineEdit(value, card_widget);
-		vedit->setPlaceholderText(QStringLiteral("Text dieser Zeile"));
-		vedit->setFixedHeight(fh);
-		auto *drag_bar = new DragBar(btn_sz, card_widget);
-		drag_bar->move_cb = [move_row, ledit](int dir) { (*move_row)(ledit, dir); };
-		if (*rows_collapsed) {
-			ledit->setVisible(false);
-			vedit->setVisible(false);
-			drag_bar->setVisible(false);
-		}
-		row->addWidget(ledit, 0, Qt::AlignVCenter);
-		row->addWidget(vedit, 1, Qt::AlignVCenter);
-		row->addWidget(drag_bar, 0, Qt::AlignVCenter);
-		rows_layout->addLayout(row);
-		move_btns->push_back(drag_bar);
-		return std::make_pair(ledit, vedit);
-	};
 
 	auto collect_rows = [this, card_id, label_edits, value_edits]() -> bool {
 		TextboxCard *c = find_card_mut(card_id);
@@ -1465,6 +1532,92 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		c->zeile2 = c->rows.size() > 1 ? c->rows[1].value : std::string();
 		c->zeile3 = c->rows.size() > 2 ? c->rows[2].value : std::string();
 		return true;
+	};
+
+	auto add_row_edit = [this, card_widget, rows_layout, rows_collapsed, move_btns, collect_rows,
+			     label_edits, value_edits, schedule_save, fh,
+			     btn_sz](const QString &label, const QString &value) {
+		auto *row = new QHBoxLayout();
+		row->setContentsMargins(0, 0, 0, 0);
+		row->setSpacing(4);
+		auto *ledit = new QLineEdit(label, card_widget);
+		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
+		ledit->setToolTip(QStringLiteral(
+			"CSS-Variablenname dieser Zeile (mit -- Präfix). Im gerenderten HTML als var(--…) referenzierbar; leer/ohne -- => --zeile-N."));
+		ledit->setFixedWidth(fontMetrics().averageCharWidth() * 10);
+		ledit->setFixedHeight(fh);
+		auto *vedit = new QLineEdit(value, card_widget);
+		vedit->setPlaceholderText(QStringLiteral("Text dieser Zeile"));
+		vedit->setFixedHeight(fh);
+		auto *drag_bar = new DragBar(btn_sz, card_widget);
+		drag_bar->row_index_cb = [label_edits, ledit]() {
+			for (size_t i = 0; i < label_edits->size(); ++i)
+				if ((*label_edits)[i] == ledit)
+					return int(i);
+			return -1;
+		};
+		drag_bar->drag_to_cb = [label_edits, value_edits, move_btns, rows_layout, ledit](int target_raw) {
+			auto &labs = *label_edits;
+			auto &vals = *value_edits;
+			auto &btns = *move_btns;
+			size_t i = 0;
+			bool found = false;
+			for (; i < labs.size(); ++i)
+				if (labs[i] == ledit) {
+					found = true;
+					break;
+				}
+			if (!found)
+				return;
+			const int sz = int(labs.size());
+			const int target = std::clamp(target_raw, 0, sz - 1);
+			// Helleres Flächen-Highlight nur auf der gezogenen Zeile — 1:1 wie
+			// im Such-Popup (Johann 28.11).
+			const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
+					  qApp->palette().color(QPalette::Window).green() +
+					  qApp->palette().color(QPalette::Window).blue() < 384;
+			const QString hs = dark ? QStringLiteral("background-color:#5A6172;")
+					      : QStringLiteral("background-color:#C2C8D4;");
+			for (size_t k = 0; k < labs.size(); ++k) {
+				labs[k]->setStyleSheet(QString());
+				vals[k]->setStyleSheet(QString());
+			}
+			if (int(i) != target) {
+				QLineEdit *l = labs[i];
+				QLineEdit *v = vals[i];
+				QWidget *b = btns[i];
+				labs.erase(labs.begin() + i);
+				labs.insert(labs.begin() + target, l);
+				vals.erase(vals.begin() + i);
+				vals.insert(vals.begin() + target, v);
+				btns.erase(btns.begin() + i);
+				btns.insert(btns.begin() + target, b);
+				// Zeile physisch verschieben (Index 0 = Kopfbar, Zeilen ab 1)
+				QLayoutItem *it = rows_layout->takeAt(int(i) + 1);
+				rows_layout->insertItem(target + 1, it);
+			}
+			labs[target]->setStyleSheet(hs);
+			vals[target]->setStyleSheet(hs);
+		};
+		drag_bar->drag_end_cb = [label_edits, value_edits, collect_rows, schedule_save]() {
+			for (auto *e : *label_edits)
+				e->setStyleSheet(QString());
+			for (auto *e : *value_edits)
+				e->setStyleSheet(QString());
+			if (collect_rows())
+				schedule_save();
+		};
+		if (*rows_collapsed) {
+			ledit->setVisible(false);
+			vedit->setVisible(false);
+			drag_bar->setVisible(false);
+		}
+		row->addWidget(ledit, 0, Qt::AlignVCenter);
+		row->addWidget(vedit, 1, Qt::AlignVCenter);
+		row->addWidget(drag_bar, 0, Qt::AlignVCenter);
+		rows_layout->addLayout(row);
+		move_btns->push_back(drag_bar);
+		return std::make_pair(ledit, vedit);
 	};
 
 	auto update_search_entry = [this, card_id](const QString &text) {
@@ -1549,40 +1702,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			});
 
 	// Zeilen-Umordnung: vertauscht Inhalte zweier Reihen und die Edit-Pointer.
-	*move_row = [this, card_id, label_edits, value_edits, schedule_save, collect_rows](QLineEdit *ledit, int dir) {
-		auto &labs = *label_edits;
-		auto &vals = *value_edits;
-		size_t i = 0;
-		bool found = false;
-		for (; i < labs.size(); ++i)
-			if (labs[i] == ledit) {
-				found = true;
-				break;
-			}
-		if (!found)
-			return;
-		const int j = int(i) + dir;
-		if (j < 0 || j >= int(labs.size()))
-			return;
-		{
-			const QSignalBlocker b1(labs[i]);
-			const QSignalBlocker b2(labs[j]);
-			const QSignalBlocker b3(vals[i]);
-			const QSignalBlocker b4(vals[j]);
-			const QString tl = labs[i]->text();
-			const QString tv = vals[i]->text();
-			labs[i]->setText(labs[j]->text());
-			vals[i]->setText(vals[j]->text());
-			labs[j]->setText(tl);
-			vals[j]->setText(tv);
-		}
-		// Nur die Texte werden vertauscht (die Edit-Widgets bleiben an ihrer
-		// Position); ein zusätzliches Tauschen der Zeiger würde die
-		// Text-Vertauschung in collect_rows wieder aufheben.
-		if (collect_rows())
-			schedule_save();
-	};
-
 	auto *style_section = new QFrame(card_widget);
 	style_section->setObjectName(QStringLiteral("tbStyleSection"));
 	style_section->setAttribute(Qt::WA_StyledBackground, true);
@@ -1657,9 +1776,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_layout->addWidget(prof_grp);
 
 	// IMP-G: generelle CSS-Regeln (--variable = wert), einklappbar im Styling-Block.
-	auto *css_frame = new QGroupBox(QStringLiteral("▶ GENERELLE CSS-REGELN"), style_section);
+	// Titel leer: lbl_css ist der Header. Der QGroupBox-Titel war ein Duplikat
+	// direkt über der Toggle-Zeile (Johann 28.11: "Spacing komplett falsch").
+	auto *css_frame = new QGroupBox(QString(), style_section);
 	css_frame->setObjectName(QStringLiteral("tbCssRules"));
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
+	css_frame->setStyleSheet(QStringLiteral("QGroupBox { padding-top: 0px; }"));
 	auto *css_layout = new QVBoxLayout(css_frame);
 	css_layout->setContentsMargins(4, 2, 4, 4);
 	css_layout->setSpacing(4);
@@ -1750,13 +1872,30 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	};
 	auto css_rows = std::make_shared<std::vector<CssRuleRow>>();
 
+	// Helleres Flächen-Highlight nur auf der gezogenen Zeile — 1:1 wie im
+	// Such-Popup (Johann 28.11).
+	auto set_dragged = [](CssRuleRow &r, bool on) {
+		const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
+				  qApp->palette().color(QPalette::Window).green() +
+				  qApp->palette().color(QPalette::Window).blue() < 384;
+		const QString s = on
+			? QStringLiteral("background-color:%1;").arg(
+				dark ? QStringLiteral("#5A6172") : QStringLiteral("#C2C8D4"))
+			: QString();
+		QWidget *ws[4] = {r.name_edit, r.type_combo, r.value_widget, r.drag_bar};
+		for (QWidget *w : ws)
+			if (w) {
+				w->setStyleSheet(s);
+				w->update();
+			}
+	};
+
 	// Einklappen/ausklappen der CSS-Regelzeilen.
 	QObject::connect(lbl_css, &QToolButton::clicked, this, [this, lbl_css, css_collapsed, css_rows, css_frame]() {
 		*css_collapsed = !*css_collapsed;
 		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
 						     : QStringLiteral("▼ GENERELLE CSS-REGELN");
 		lbl_css->setText(title);
-		css_frame->setTitle(title);
 		for (auto &r : *css_rows) {
 			r.name_edit->setVisible(!*css_collapsed);
 			r.type_combo->setVisible(!*css_collapsed);
@@ -1921,6 +2060,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	};
 
 	auto make_rule_row = [this, fh, btn_sz, css_frame, css_layout, css_rows, css_var_model, build_value_widget, collect_css,
+			      set_dragged,
 			      schedule_save,
 			      css_collapsed](const QString &name, const QString &type, const QString &value) {
 		auto *row = new QHBoxLayout();
@@ -1974,8 +2114,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
 		css_drag->setToolTip(QStringLiteral("Ziehen: CSS-Regel nach oben oder unten verschieben"));
-		css_drag->move_cb = [css_rows, css_layout, nedit, collect_css, schedule_save](int dir) {
-			// Index immer per Widget-Zeiger suchen — er ändert sich nach jedem Tausch.
+		css_drag->row_index_cb = [css_rows, nedit]() {
+			for (size_t i = 0; i < css_rows->size(); ++i)
+				if ((*css_rows)[i].name_edit == nedit)
+					return int(i);
+			return -1;
+		};
+		css_drag->drag_to_cb = [css_rows, css_layout, nedit, set_dragged](int target_raw) {
+			// Index immer per Widget-Zeiger suchen — er ändert sich nach jedem Move.
 			size_t i = 0;
 			bool found = false;
 			for (; i < css_rows->size(); ++i)
@@ -1985,15 +2131,24 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				}
 			if (!found)
 				return;
-			const int j = static_cast<int>(i) + dir;
-			if (j < 0 || j >= static_cast<int>(css_rows->size()))
-				return;
-			std::swap((*css_rows)[i], (*css_rows)[j]);
-			// Layout-Zeilen physisch tauschen (Index 0 = Kopfbar, Zeilen ab 1).
-			QLayoutItem *a = css_layout->takeAt(static_cast<int>(i) + 1);
-			QLayoutItem *b = css_layout->takeAt(static_cast<int>(i) + 1);
-			css_layout->insertItem(static_cast<int>(i) + 1, b);
-			css_layout->insertItem(static_cast<int>(i) + 2, a);
+			const int sz = int(css_rows->size());
+			const int target = std::clamp(target_raw, 0, sz - 1);
+			for (auto &r : *css_rows)
+				set_dragged(r, false);
+			if (int(i) != target) {
+				const CssRuleRow r = (*css_rows)[i];
+				css_rows->erase(css_rows->begin() + i);
+				css_rows->insert(css_rows->begin() + target, r);
+				// Layout-Zeile physisch verschieben (Index 0 = Kopfbar, Zeilen ab 1)
+				QLayoutItem *it = css_layout->takeAt(int(i) + 1);
+				css_layout->insertItem(target + 1, it);
+			}
+			set_dragged((*css_rows)[target], true);
+		};
+		css_drag->drag_end_cb = [css_rows, set_dragged, collect_css, schedule_save]() {
+			// Save erst beim Loslassen; während des Drags nur live verschieben.
+			for (auto &r : *css_rows)
+				set_dragged(r, false);
 			if (collect_css())
 				schedule_save();
 		};
