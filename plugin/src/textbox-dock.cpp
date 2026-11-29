@@ -460,6 +460,13 @@ protected:
 
 	bool eventFilter(QObject *obj, QEvent *ev) override
 	{
+		// Qt6: QComboBoxPrivateContainer::wheelEvent ignoriert Wheel komplett
+		// (harness-verified: accepted=0, kein Scroll). Deshalb leiten wir das
+		// Wheel-Event vom Container an unsere Smooth-Scroll-Logik weiter.
+		if (ev->type() == QEvent::Wheel && obj == parentWidget()) {
+			if (scroll_one_row_wheel(static_cast<QWheelEvent *>(ev)))
+				return true;
+		}
 		if (ev->type() == QEvent::Hide && obj == parentWidget() && drag_pending) {
 			drag_pending = false;
 			drag_active_ = false;
@@ -668,7 +675,8 @@ protected:
 
 	// Fix 3: Smooth Scroll — Wheel bewegt genau eine sichtbare Zeile,
 	// springt nicht über ausgeblendete (Suchfilter) Zeilen hinweg.
-	void wheelEvent(QWheelEvent *e) override
+	// Gibt true zurück wenn gescrollt + accept, sonst false.
+	bool scroll_one_row_wheel(QWheelEvent *e)
 	{
 		if (e->angleDelta().y() != 0) {
 			QScrollBar *vbar = verticalScrollBar();
@@ -694,12 +702,18 @@ protected:
 						scrollTo(model()->index(next, 0),
 							 QAbstractItemView::PositionAtTop);
 						e->accept();
-						return;
+						return true;
 					}
 				}
 			}
 		}
-		QListView::wheelEvent(e);
+		return false;
+	}
+
+	void wheelEvent(QWheelEvent *e) override
+	{
+		if (!scroll_one_row_wheel(e))
+			QListView::wheelEvent(e);
 	}
 
 private:
