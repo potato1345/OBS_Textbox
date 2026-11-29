@@ -91,6 +91,7 @@ public:
 	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
 	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
 	std::function<int()> row_height_cb;  // Zeilenpitch für Drag-Delta
+	std::function<int(double global_y)> row_hit_cb; // Cursor-Hit-Test für Zielindex (ersetzt delta/rh)
 	explicit DragBar(int btn_sz, QWidget *parent = nullptr)
 		: QPushButton(parent)
 	{
@@ -160,14 +161,19 @@ protected:
 			if (ev->type() == QEvent::MouseMove) {
 				auto *me = static_cast<QMouseEvent *>(ev);
 				if (me->buttons() & Qt::LeftButton) {
-					// parentWidget() ist css_frame (ganze Section) — darum row_height_cb mit echtem Zeilenpitch
-					int rh = row_height_cb ? row_height_cb() : (parentWidget() ? parentWidget()->height() : 24);
-					if (rh < 18)
-						rh = 18;
-					const int delta =
-						int(std::round((me->globalPosition().y() - press_global_y_) / double(rh)));
-					if (drag_to_cb && start_row_ >= 0)
-						drag_to_cb(start_row_ + delta);
+					if (row_hit_cb && start_row_ >= 0) {
+						if (drag_to_cb && start_row_ >= 0)
+							drag_to_cb(row_hit_cb(me->globalPosition().y()));
+					} else {
+						// parentWidget() ist css_frame (ganze Section) — darum row_height_cb mit echtem Zeilenpitch
+						int rh = row_height_cb ? row_height_cb() : (parentWidget() ? parentWidget()->height() : 24);
+						if (rh < 18)
+							rh = 18;
+						const int delta =
+							int(std::round((me->globalPosition().y() - press_global_y_) / double(rh)));
+						if (drag_to_cb && start_row_ >= 0)
+							drag_to_cb(start_row_ + delta);
+					}
 					return true; // schluckt Hover-Logik während des Drags
 				}
 			} else if (ev->type() == QEvent::MouseButtonRelease) {
@@ -660,6 +666,42 @@ protected:
 		QListView::hideEvent(event);
 	}
 
+	// Fix 3: Smooth Scroll — Wheel bewegt genau eine sichtbare Zeile,
+	// springt nicht über ausgeblendete (Suchfilter) Zeilen hinweg.
+	void wheelEvent(QWheelEvent *e) override
+	{
+		if (e->angleDelta().y() != 0) {
+			QScrollBar *vbar = verticalScrollBar();
+			if (vbar && vbar->maximum() > 0) {
+				const int vh = viewport()->height();
+				// Ermittle die aktuell oberste sichtbare Zeile
+				int top_visible = -1;
+				for (int i = 0; i < model()->rowCount(); ++i) {
+					if (!isRowHidden(i)) {
+						const QRect r = visualRect(model()->index(i, 0));
+						if (r.isValid() && r.top() >= 0 && r.top() < vh) {
+							top_visible = i;
+							break;
+						}
+					}
+				}
+				if (top_visible >= 0) {
+					const int dir = (e->angleDelta().y() < 0) ? 1 : -1;
+					int next = top_visible + dir;
+					while (next >= 0 && next < model()->rowCount() && isRowHidden(next))
+						next += dir;
+					if (next >= 0 && next < model()->rowCount()) {
+						scrollTo(model()->index(next, 0),
+							 QAbstractItemView::PositionAtTop);
+						e->accept();
+						return;
+					}
+				}
+			}
+		}
+		QListView::wheelEvent(e);
+	}
+
 private:
 	int drag_row_ = -1;
 	QPoint drag_press_pos_;
@@ -975,6 +1017,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 			// (setItemText statt clear()+rebuild — sonst ~Sekunden pro Hover,
 			// weil jedes Reorder die ganze Liste + das Popup neu baut).
 			if (card_search_) {
+				// Fix 1: Suchtext sichern vor Modell-Manipulation — der
+				// Drag-Index des Users darf den Query nicht überschreiben.
+				const QString saved_search = card_search_->lineEdit()
+					? card_search_->lineEdit()->text() : QString();
 				const QSignalBlocker blocker(card_search_);
 				for (int i = 0; i < static_cast<int>(state_.cards.size()); ++i) {
 					if (i < card_search_->count()) {
@@ -986,6 +1032,11 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 						card_search_->setItemData(i, id_q, Qt::UserRole);
 					}
 				}
+				// Fix 1: currentIndex zurücksetzen und Suchtext wiederherstellen
+				if (card_search_->lineEdit() && !saved_search.isEmpty()) {
+					card_search_->setCurrentIndex(-1);
+					card_search_->lineEdit()->setText(saved_search);
+				}
 			}
 		};
 	// SearchReorderView reorder_cb jetzt setzen (View wurde schon vorher erstellt)
@@ -994,6 +1045,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		ov->reorder_cb = reorder_cards;
 		// Release nach Drag: jetzt erst speichern + Kartenliste neu bauen.
 		ov->end_cb = [this]() {
+			// Fix 1: Suchtext auch am Drag-Ende sichern und wiederherstellen
+			const QString saved_search = card_search_ && card_search_->lineEdit()
+				? card_search_->lineEdit()->text() : QString();
 			save_state();
 			// Popup muss offen bleiben (Johann 29.11): rebuild_rows() -> refresh_top_row()
 			// cleart card_search_ und schließt das Dropdown instant. Combo-Items zieht
@@ -1001,6 +1055,11 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 			tbCardList_->clear();
 			for (const auto &card : state_.cards)
 				create_row_item(card);
+			if (card_search_ && card_search_->lineEdit() && !saved_search.isEmpty()) {
+				const QSignalBlocker blocker(card_search_);
+				card_search_->setCurrentIndex(-1);
+				card_search_->lineEdit()->setText(saved_search);
+			}
 		};
 	}
 	if (card_search_->lineEdit()) {
@@ -2143,13 +2202,22 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		row->addWidget(r.type_combo);
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
-		css_drag->row_height_cb = [css_layout]() {
-			if (auto *it = css_layout->itemAt(1)) {
-				const int h = it->geometry().height();
-				if (h > 12)
-					return h;
+		css_drag->row_hit_cb = [css_rows](double global_y) {
+			if (css_rows->empty())
+				return -1;
+			int best = 0;
+			int best_dist = 999999;
+			for (size_t i = 0; i < css_rows->size(); ++i) {
+				auto &r = (*css_rows)[i];
+				const QPoint global_center = r.name_edit->mapToGlobal(
+					QPoint(0, r.name_edit->height() / 2));
+				const int dist = std::abs(global_center.y() - static_cast<int>(global_y));
+				if (dist < best_dist) {
+					best_dist = dist;
+					best = static_cast<int>(i);
+				}
 			}
-			return 24;
+			return std::clamp(best, 0, static_cast<int>(css_rows->size()) - 1);
 		};
 		css_drag->setToolTip(QStringLiteral("Ziehen: CSS-Regel nach oben oder unten verschieben"));
 		css_drag->row_index_cb = [css_rows, nedit]() {
