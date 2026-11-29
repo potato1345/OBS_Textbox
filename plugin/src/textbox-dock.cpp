@@ -462,7 +462,7 @@ protected:
 		return QListView::eventFilter(obj, ev);
 	}
 
-	void paintEvent(QPaintEvent *event) override
+	void paintEvent(QPaintEvent *) override
 	{
 		// Komplett eigener Render (QListView::paintEvent unterdrückt): die
 		// gezogene Zeile folgt als Box dem Cursor auf der vertikalen Achse,
