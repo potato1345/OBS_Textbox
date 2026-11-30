@@ -832,20 +832,17 @@ public:
 		MSG *msg = static_cast<MSG *>(message);
 		if (msg->message != WM_LBUTTONDOWN)
 			return false;
-		// Screen-Koordinaten (lParam wäre Client-Koordinaten des Child-HWND)
-		const LONG gp = GetMessagePos();
-		const POINT pos = { LOWORD(gp), HIWORD(gp) };
-		// GetMessagePos liefert physische Pixels, QWidget::geometry() ist logisch
-		// (CSS). Unter DPR != 1 wären echte Klicks im Popup falsch "outside".
-		const qreal dpr = popup->devicePixelRatio();
-		QRect g(qRound(popup->geometry().left() * dpr), qRound(popup->geometry().top() * dpr),
-		        qRound(popup->geometry().width() * dpr), qRound(popup->geometry().height() * dpr));
-		if (pos.x < g.left() || pos.x > g.right() || pos.y < g.top() || pos.y > g.bottom()) {
-			blog(LOG_INFO, "[textbox] native outside press (%d,%d) -> hide", pos.x, pos.y);
-			popup->hide();
-			// Nicht konsumieren — OBS-Preview etc. soll den Klick normal sehen;
-			// Qt-Widget-Klicks werden vom qApp-Filter bereits konsumiert.
-		}
+		// Inhaberschaft statt Koordinaten: msg->pt ist nicht zuverlässig screen —
+		// ges delivered messages (PostMessage/Harness) liefern Client-Koordinaten.
+		// Klicks INSSEN des Popup-HWND (Qt child-widgets teilen das Top-Level-HWND)
+		// sind innen; alles andere auf fremden HWNDs ist Outside.
+		HWND popupHwnd = reinterpret_cast<HWND>(popup->winId());
+		if (msg->hwnd == popupHwnd || GetAncestor(msg->hwnd, GA_ROOT) == popupHwnd)
+			return false;
+		blog(LOG_INFO, "[textbox] native outside press (hwnd) -> hide");
+		popup->hide();
+		// Nicht konsumieren — OBS-Preview etc. soll den Klick normal sehen;
+		// Qt-Widget-Klicks werden vom qApp-Filter bereits konsumiert.
 		return false;
 	}
 };
