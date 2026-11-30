@@ -807,6 +807,7 @@ public:
 	SearchPopup *popup = nullptr;
 	bool eventFilter(QObject *obj, QEvent *ev) override
 	{
+		Q_UNUSED(obj);
 		if (popup && popup->isVisible() && ev->type() == QEvent::MouseButtonPress) {
 			auto *me = static_cast<QMouseEvent *>(ev);
 			if (!popup->geometry().contains(me->globalPosition().toPoint())) {
@@ -825,6 +826,7 @@ public:
 	SearchPopup *popup = nullptr;
 	bool nativeEventFilter(const QByteArray &eventType, void *message, qint64 *result) override
 	{
+		Q_UNUSED(result);
 		if (eventType != "windows_generic_MSG" || !popup || !popup->isVisible())
 			return false;
 		MSG *msg = static_cast<MSG *>(message);
