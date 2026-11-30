@@ -54,15 +54,11 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListView>
+#include <QAbstractNativeEventFilter>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QMetaObject>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -435,7 +431,11 @@ TextboxCard make_default_card(std::size_t i)
 	return c;
 }
 
-// SearchReorderView — Drag-Reorder im Karten-Suche-Popup (QComboBox Dropdown).
+} // namespace
+
+// SearchReorderView global (nicht im anon-namespace) — SearchPopup/SearchCombo
+// in textbox-dock.hpp referenzieren den Typ; anon-namespace + forward-decl = C2872.
+// SearchReorderView — Drag-Reorder im Karten-Suche-Popup.
 // Jede Zeile hat rechts ein Drag-Handle (zwei horizontale Striche). Drag startet
 // NUR, wenn mousePressEvent in der Handle-Spalte (x >= rect.right() - 34) liegt.
 // Klick außerhalb = normale Auswahl.
@@ -443,6 +443,8 @@ class SearchReorderView : public QListView {
 public:
 	std::function<void(const std::string &, int)> reorder_cb; // (id, target_row)
 	std::function<void()> end_cb; // Release nach aktivem Drag → save + Rebuild
+	std::function<void(int)> select_cb; // Klick auf nicht-Handle-Zeile → Auswahl
+	std::function<void()> hide_popup_cb; // Callback zum Schließen des Popups
 	bool drag_pending = false; // Drag fand statt, Save noch offen
 	qreal drag_cursor_y_ = 0; // Cursor-Y im View während des Drags (Ghost-Folge)
 	QElapsedTimer anim_timer_; // Ease-Animation der mitrutschenden Zeilen
@@ -451,19 +453,37 @@ public:
 protected:
 	void showEvent(QShowEvent *event) override
 	{
-		// Filter auf den Popup-Container: dessen Hide-Event ist garantiert,
-		// wenn das Popup geschlossen wird (Kind-Views bekommen kein HideEvent).
+		// Filter auf den SearchPopup: dessen Hide-Event ist garantiert,
+		// wenn das Popup geschlossen wird.
 		if (auto *cont = parentWidget())
 			cont->installEventFilter(this);
+		// viewport()-Filter fängt MouseButtonRelease vor allem anderen ab.
+		viewport()->installEventFilter(this);
 		QListView::showEvent(event);
 	}
 
 	bool eventFilter(QObject *obj, QEvent *ev) override
 	{
-		// Qt6: QComboBoxPrivateContainer::wheelEvent ignoriert Wheel komplett
-		// (harness-verified: accepted=0, kein Scroll). Deshalb leiten wir das
-		// Wheel-Event vom Container an unsere Smooth-Scroll-Logik weiter.
-		if (ev->type() == QEvent::Wheel && obj == parentWidget()) {
+		// Viewport-MouseButtonRelease abfangen für Drag-Ende.
+		if (ev->type() == QEvent::MouseButtonRelease && obj == viewport() &&
+		    (drag_active_ || drag_pending)) {
+			auto *me = static_cast<QMouseEvent *>(ev);
+			if (me->button() == Qt::LeftButton) {
+				drag_active_ = false;
+				drag_pending = false;
+				drag_row_ = -1;
+				anim_timer_.invalidate();
+				viewport()->update();
+				if (end_cb)
+					end_cb();
+				ev->accept();
+				return true;
+			}
+		}
+		// Wheel: das Popup ist jetzt ein Qt::Popup, Wheel erreicht das View normal.
+		// Der bestehende scroll_one_row_wheel wird im eventFilter auf dem viewport
+		// behandelt (Qt schickt Wheel an das View, nicht an den Container).
+		if (ev->type() == QEvent::Wheel && obj == viewport()) {
 			if (scroll_one_row_wheel(static_cast<QWheelEvent *>(ev)))
 				return true;
 		}
@@ -564,9 +584,7 @@ protected:
 				QRect r = visualRect(model()->index(row, 0));
 				if (event->pos().x() >= r.right() - 34) {
 					// Handle-Spalte: Drag starten, Basis nicht aufrufen.
-					// accept(): der Popup-Container sieht die Presse nicht
-					// und schließt das Popup beim Release nicht (Johann
-					// 28.11: Popup schloss nach Loslassen sofort).
+					blog(LOG_INFO, "[textbox] drag press row=%d x=%d", row, event->pos().x());
 					drag_row_ = row;
 					drag_press_pos_ = event->pos();
 					drag_cursor_y_ = event->pos().y();
@@ -583,8 +601,6 @@ protected:
 	void mouseMoveEvent(QMouseEvent *event) override
 	{
 		if (drag_row_ >= 0 && (event->buttons() & Qt::LeftButton)) {
-			// Die gezogene Box folgt dem Cursor auf der vertikalen Achse
-			// (Johann 28.11) — jeder Move repaintet den Ghost an der Cursor-Y.
 			drag_cursor_y_ = event->pos().y();
 			if ((event->pos() - drag_press_pos_).manhattanLength() > 6) {
 				drag_active_ = true;
@@ -597,8 +613,7 @@ protected:
 					       .toString();
 					const std::string id = id_str.toStdString();
 					if (reorder_cb && !id.empty()) {
-						// Startposition der mitrutschenden Zeilen für die
-						// Ease-Animation festhalten, dann reordern.
+						blog(LOG_INFO, "[textbox] drag reorder id=%s target=%d", id.c_str(), target);
 						anim_lo_ = std::min(drag_row_, target);
 						anim_hi_ = std::max(drag_row_, target) - 1;
 						anim_dir_ = (target > drag_row_) ? +1 : -1;
@@ -607,9 +622,6 @@ protected:
 						else
 							anim_timer_.restart();
 						reorder_cb(id, target);
-						// QComboBox-Popup-Container frisst die Release-Event,
-						// darum sieht der View evtl. kein mouseReleaseEvent:
-						// Save wird im hideEvent nachgeholt.
 						drag_pending = true;
 					}
 					drag_row_ = target;
@@ -643,25 +655,38 @@ protected:
 			drag_row_ = -1;
 			drag_pending = false;
 			anim_timer_.invalidate();
-			update(); // Handle-Farben zurücksetzen
-			// Nach echtem Drag erst jetzt speichern + Liste neu bauen.
-			// Während des Drags baut reorder_cards nur inplace um, damit die
-			// Karte dem Cursor sofort folgt statt erst nach Sekunden.
+			update();
 			if (was_drag && end_cb)
 				end_cb();
-			// Release schlucken: sonst selectiert der QComboBox-Container
-			// und closed das Popup — die neue Liste wäre unsichtbar
-			// (Johann 28.11).
 			event->accept();
 			return;
+		}
+		// Klick außerhalb Handle-Spalte: normale Auswahl, wenn 
+		// keine Drag-Aktivität in diesem Press/Release-Zyklus.
+		// Prüfe dass es ein gültiger, nicht-ausgeblendeter Zeilenklick ist
+		// und nicht in der Handle-Spalte
+		if (event->button() == Qt::LeftButton) {
+			const int row = indexAt(event->pos()).row();
+			if (row >= 0 && !isRowHidden(row)) {
+				QRect r = visualRect(model()->index(row, 0));
+				if (r.isValid() && event->pos().x() < r.right() - 34) {
+					// Nicht in der Handle-Spalte → Selektion
+					if (select_cb) {
+						select_cb(row);
+						// Das Popup schließen
+						if (hide_popup_cb)
+							hide_popup_cb();
+						event->accept();
+						return;
+					}
+				}
+			}
 		}
 		QListView::mouseReleaseEvent(event);
 	}
 
 	void hideEvent(QHideEvent *event) override
 	{
-		// Der QComboBox-Popup-Container verschluckt die Release-Event —
-		// wenn das Popup schließt, ist der Save spätestens hier fällig.
 		if (drag_pending) {
 			drag_pending = false;
 			drag_active_ = false;
@@ -722,6 +747,8 @@ private:
 	bool drag_active_ = false;
 };
 
+namespace {
+
 // Prüft, ob zeile1 der Karte i einem Standard-Eintrag entspricht.
 bool is_standard_card(const TextboxCard &c, std::size_t i)
 {
@@ -746,6 +773,200 @@ bool reconcile_profiles_after_delete(TextboxState &state)
 }
 
 } // namespace
+
+// ── SearchPopup implementation ─────────────────────────────────────────────
+
+SearchPopup::SearchPopup(QWidget *parent)
+	: QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
+{
+	setObjectName(QStringLiteral("tbSearchPopup"));
+	setAttribute(Qt::WA_StyledBackground, true);
+	// Qt::Popup würde bei FocusOut schließen (Qt 6.11 + RawInput: Mouse-Hover
+	// erzeugt FocusOut → Popup schließt bei Hover — Johann-Bug). Qt::Tool hat
+	// keine diese Auto-Close-Semantik; Outside-Klick schließen implementieren
+	// wir selbst (PopupOutsideFilter).
+	setAttribute(Qt::WA_ShowWithoutActivating, true);
+	installEventFilter(this); // Debug-Spur auf eigene Events
+}
+
+// Outside-Klick schließen: Qt::Tool-Popup hat keine Popup-Grab-Semantik, also
+// schließen wir das Popup selbst, wenn ein Klick außerhalb stattfindet
+// (Qt-Popup-Verhalten: Klick wird konsumiert, nicht durchgereicht).
+// qApp-Filter: Klicks auf Qt-Widgets. Native-Filter: Klicks auf OBS-eigene
+// Child-HWNDs (Preview-GL-Window), die Qt nie als Qt-Event sieht.
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX // windows.h min/max-Makros zerstören Qt::std::min/max
+#endif
+#include <windows.h> // global: inside namespace -> ambiguous HWND (C2872)
+#endif
+
+namespace {
+class PopupOutsideFilter : public QObject {
+public:
+	SearchPopup *popup = nullptr;
+	bool eventFilter(QObject *obj, QEvent *ev) override
+	{
+		if (popup && popup->isVisible() && ev->type() == QEvent::MouseButtonPress) {
+			auto *me = static_cast<QMouseEvent *>(ev);
+			if (!popup->geometry().contains(me->globalPosition().toPoint())) {
+				popup->hide();
+				return true; // Outside-Klick konsumieren (Qt-Popup-Semantik)
+			}
+		}
+		return false;
+	}
+};
+PopupOutsideFilter g_popup_outside_filter;
+
+#ifdef Q_OS_WIN
+class PopupNativePressFilter : public QAbstractNativeEventFilter {
+public:
+	SearchPopup *popup = nullptr;
+	bool nativeEventFilter(const QByteArray &eventType, void *message, qint64 *result) override
+	{
+		if (eventType != "windows_generic_MSG" || !popup || !popup->isVisible())
+			return false;
+		MSG *msg = static_cast<MSG *>(message);
+		if (msg->message != WM_LBUTTONDOWN)
+			return false;
+		// Screen-Koordinaten (lParam wäre Client-Koordinaten des Child-HWND)
+		const LONG gp = GetMessagePos();
+		const POINT pos = { LOWORD(gp), HIWORD(gp) };
+		QRect g = popup->geometry();
+		if (pos.x < g.left() || pos.x > g.right() || pos.y < g.top() || pos.y > g.bottom()) {
+			blog(LOG_INFO, "[textbox] native outside press (%d,%d) -> hide", pos.x, pos.y);
+			popup->hide();
+			// Nicht konsumieren — OBS-Preview etc. soll den Klick normal sehen;
+			// Qt-Widget-Klicks werden vom qApp-Filter bereits konsumiert.
+		}
+		return false;
+	}
+};
+PopupNativePressFilter g_popup_native_press;
+#endif
+} // namespace
+
+void SearchPopup::showEvent(QShowEvent *event)
+{
+	g_popup_outside_filter.popup = this;
+	qApp->installEventFilter(&g_popup_outside_filter);
+#ifdef Q_OS_WIN
+	g_popup_native_press.popup = this;
+	qApp->installNativeEventFilter(&g_popup_native_press);
+	// WA_ShowWithoutActivating hält das Popup nie aktiviert — es bleibt unter
+	// anderen Topmost-Fenstern (Rainmeter/Overlay) und Klicks/Hover laufen dort
+	// ins Leere. Explizit über alle Topmost-Fenster heben.
+	SetWindowPos(reinterpret_cast<HWND>(winId()), HWND_TOPMOST, 0, 0, 0, 0,
+	            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
+	QWidget::showEvent(event);
+}
+
+void SearchPopup::setView(SearchReorderView *view)
+{
+	view_ = view;
+	if (view_) {
+		view_->setParent(this);
+		// Layout für den View
+		auto *lay = new QVBoxLayout(this);
+		lay->setContentsMargins(0, 0, 0, 0);
+		lay->setSpacing(0);
+		lay->addWidget(view_);
+	}
+}
+
+void SearchPopup::hideEvent(QHideEvent *event)
+{
+	blog(LOG_INFO, "[textbox] SearchPopup hidden");
+	g_popup_outside_filter.popup = nullptr;
+	qApp->removeEventFilter(&g_popup_outside_filter);
+#ifdef Q_OS_WIN
+	g_popup_native_press.popup = nullptr;
+	qApp->removeNativeEventFilter(&g_popup_native_press);
+#endif
+	QWidget::hideEvent(event);
+}
+
+bool SearchPopup::eventFilter(QObject *obj, QEvent *ev)
+{
+	// Debug-Spur: Qt-Hover/Leave/Press beim Popup (Johann: Popup schließt bei Hover)
+	switch (ev->type()) {
+	case QEvent::HoverEnter: blog(LOG_INFO, "[textbox] popup hover enter"); break;
+	case QEvent::HoverLeave: blog(LOG_INFO, "[textbox] popup hover leave"); break;
+	case QEvent::Leave:      blog(LOG_INFO, "[textbox] popup leave"); break;
+	case QEvent::MouseButtonPress: blog(LOG_INFO, "[textbox] popup press"); break;
+	case QEvent::FocusOut:   blog(LOG_INFO, "[textbox] popup focusout"); break;
+	default: break;
+	}
+	return QWidget::eventFilter(obj, ev);
+}
+
+void SearchPopup::keyPressEvent(QKeyEvent *event)
+{
+	if (event->key() == Qt::Key_Escape) {
+		hide();
+		event->accept();
+		return;
+	}
+	if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+		// Enter: erste sichtbare Zeile auswählen
+		if (view_ && view_->model()) {
+			for (int i = 0; i < view_->model()->rowCount(); ++i) {
+				if (!view_->isRowHidden(i)) {
+					if (view_->select_cb)
+						view_->select_cb(i);
+					break;
+				}
+			}
+		}
+		hide();
+		event->accept();
+		return;
+	}
+	QWidget::keyPressEvent(event);
+}
+
+// ── SearchCombo implementation ────────────────────────────────────────────
+
+SearchCombo::SearchCombo(QWidget *parent)
+	: QComboBox(parent)
+{
+}
+
+void SearchCombo::setSearchPopup(SearchPopup *popup)
+{
+	search_popup_ = popup;
+}
+
+void SearchCombo::showPopup()
+{
+	if (!search_popup_)
+		return;
+	// Popup unter dem Combo positionieren
+	const QRect combo_rect = rect();
+	const QPoint top_left = mapToGlobal(combo_rect.bottomLeft());
+	const int popup_w = combo_rect.width();
+	// Höhe: sizeHint des Views, max 300px
+	SearchReorderView *view = search_popup_->view();
+	int popup_h = 200;
+	if (view && view->sizeHint().isValid())
+		popup_h = qMin(view->sizeHint().height(), 300);
+	else if (view && view->model())
+		popup_h = qMin(view->model()->rowCount() * 28, 300);
+
+	search_popup_->setGeometry(top_left.x(), top_left.y(), popup_w, popup_h);
+	search_popup_->show();
+	search_popup_->raise();
+	search_popup_->setFocus();
+}
+
+void SearchCombo::hidePopup()
+{
+	blog(LOG_INFO, "[textbox] SearchCombo::hidePopup called");
+	if (search_popup_)
+		search_popup_->hide();
+}
 
 // ── CardListWidget method implementations ──────────────────────────────────
 
@@ -909,7 +1130,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 			QStringLiteral("Schnellprofile-Liste (gespeicherte Karten-Sets, nicht Kartenfarben)"));
 	}
 
-	card_search_ = new QComboBox(tbTopRow);
+	// SearchCombo + SearchPopup für Karten-Suche
+	card_search_ = new SearchCombo(tbTopRow);
 	card_search_->setFixedHeight(tb_btn_sz);
 	card_search_->setAttribute(Qt::WA_StyledBackground, true);
 	card_search_->setEditable(true);
@@ -921,7 +1143,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		c->setFilterMode(Qt::MatchContains);
 	}
 	if (card_search_->lineEdit()) {
-		card_search_->lineEdit()->setCompleter(nullptr); // Qt6: CompletionManual entfernt; Completer-Popup ganz abgekoppelt, our textEdited-Filter ersetzt es.
+		card_search_->lineEdit()->setCompleter(nullptr);
 	}
 	if (card_search_->lineEdit()) {
 		card_search_->lineEdit()->setPlaceholderText(QStringLiteral("Karte suchen…"));
@@ -932,8 +1154,15 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		order_view->setUniformItemSizes(true);
 		order_view->setSelectionBehavior(QAbstractItemView::SelectRows);
 		order_view->setAccessibleName(QStringLiteral("Kartenreihenfolge — Listeneinträge ziehen zum Verschieben"));
+		// View MUSS dem Combo gesetzt werden, BEVOR er in SearchPopup reparentet wird,
+		// damit das Combo-Model-Wiring intakt bleibt.
 		card_search_->setView(order_view);
-		// reorder_cb wird später gesetzt (nach Definition des shared reorder_cards Lambdas)
+		// SearchPopup erstellen und View hineinsetzen
+		search_popup_ = new SearchPopup(tbTopRow);
+		search_popup_->setView(order_view);
+		card_search_->setSearchPopup(search_popup_);
+		// View muss Popup schließen können (für hidePopup)
+		order_view->hide_popup_cb = [this]() { card_search_->hidePopup(); };
 	}
 
 	top_row->addWidget(profil_select_, 1);
@@ -1053,19 +1282,14 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 				}
 			}
 		};
-	// SearchReorderView reorder_cb jetzt setzen (View wurde schon vorher erstellt)
-	// static_cast ist safe, da wir den View selbst erstellt haben.
+	// SearchReorderView reorder_cb jetzt setzen
 	if (auto *ov = static_cast<SearchReorderView *>(card_search_->view())) {
 		ov->reorder_cb = reorder_cards;
 		// Release nach Drag: jetzt erst speichern + Kartenliste neu bauen.
 		ov->end_cb = [this]() {
-			// Fix 1: Suchtext auch am Drag-Ende sichern und wiederherstellen
 			const QString saved_search = card_search_ && card_search_->lineEdit()
 				? card_search_->lineEdit()->text() : QString();
 			save_state();
-			// Popup muss offen bleiben (Johann 29.11): rebuild_rows() -> refresh_top_row()
-			// cleart card_search_ und schließt das Dropdown instant. Combo-Items zieht
-			// reorder_cards bereits inplace, also nur die Kartenliste neu bauen.
 			tbCardList_->clear();
 			for (const auto &card : state_.cards)
 				create_row_item(card);
@@ -1075,11 +1299,20 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 				card_search_->lineEdit()->setText(saved_search);
 			}
 		};
+		// select_cb: Klick auf eine Zeile (nicht Handle) → Auswahl
+		// Die gleiche Logik wie der activated-Lambda unten, nur direkt.
+		ov->select_cb = [this](int row) {
+			// Kopie der activated-Logik von ~1357
+			if (row < 0)
+				return;
+			const QString id_q = card_search_->itemData(row).toString();
+			if (!id_q.isEmpty())
+				flash_row(id_q.toUtf8().toStdString());
+			card_search_->setCurrentIndex(row);
+		};
 	}
 	if (card_search_->lineEdit()) {
 		QObject::connect(card_search_->lineEdit(), &QLineEdit::textEdited, card_search_, [this](const QString &text) {
-			// Suche filtert das Popup und öffnet es automatisch (Johann 29.11:
-			// bisher ungesucht alle Zeilen + Popup musste manuell geöffnet werden).
 			auto *v = static_cast<SearchReorderView *>(card_search_->view());
 			
 			const QString q = text.trimmed();
@@ -1406,7 +1639,15 @@ void TextboxDock::refreshTheme()
 			"QListWidget::item:selected { background-color: #464B59; color: #FFFFFF; border: none; }"
 			"QComboBox QAbstractItemView::item { background-color: #464B59; color: #FFFFFF; }"
 			"QComboBox QAbstractItemView::item:hover { background-color: #464B59; }"
-			"QComboBox QAbstractItemView::item:selected { background-color: #464B59; color: #FFFFFF; }"));
+			"QComboBox QAbstractItemView::item:selected { background-color: #464B59; color: #FFFFFF; }"
+			/* SearchPopup styling — identisch zum vorherigen Dropdown-Look */
+			"#tbSearchPopup { background-color: #1D1F26;"
+			" border: 1px solid #5B6273; }"
+			"#tbSearchPopup QListView { background-color: transparent; color: #FFFFFF;"
+			" border: none; }"
+			"#tbSearchPopup QListView::item { background-color: #464B59; color: #FFFFFF; border: none; }"
+			"#tbSearchPopup QListView::item:hover { background-color: #464B59; }"
+			"#tbSearchPopup QListView::item:selected { background-color: #464B59; color: #FFFFFF; }"));
 	} else {
 		setStyleSheet(QString());
 	}

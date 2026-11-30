@@ -20,8 +20,17 @@
 #include <QIcon>
 #include <QWidget>
 #include <QTimer>
-#include <atomic>
+#include <QLineEdit>
+#include <QListView>
+#include <QComboBox>
+#include <QStyledItemDelegate>
+#include <QScrollBar>
+#include <QMouseEvent>
+#include <QKeyEvent>
+#include <QWheelEvent>
+
 #include <functional>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -46,11 +55,12 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 			  std::shared_ptr<std::atomic<bool>> cancel);
 } // namespace textbox_ai
 
-class QComboBox;
 class QLabel;
 class QListWidgetItem;
 class QMenu;
 class QToolButton;
+class SearchReorderView;
+class SearchCombo;
 
 /**
  * CardListWidget — sicherer Drag-Reorder ohne Qt InternalMove.
@@ -76,6 +86,48 @@ protected:
 private:
 	QTimeLine *scroll_anim_ = nullptr;
 	int scroll_target_ = 0;
+};
+
+/**
+ * SearchPopup — plugin-eigener Qt::Popup-Ersatz für das Karten-Suche-Popup.
+ * Ersetzt das QComboBox-interne QComboBoxPrivateContainer, das in Qt 6.11
+ * Mouse-Hover- und Wheel-Events verschluckt.
+ */
+class SearchPopup : public QWidget {
+	Q_OBJECT
+public:
+	explicit SearchPopup(QWidget *parent = nullptr);
+	void setView(SearchReorderView *view);
+	SearchReorderView *view() const { return view_; }
+
+protected:
+	void keyPressEvent(QKeyEvent *event) override;
+	void hideEvent(QHideEvent *event) override; // Debug: wer schließt das Popup
+	void showEvent(QShowEvent *event) override; // native WM_MOUSEACTIVATE-Filter
+	bool eventFilter(QObject *obj, QEvent *ev) override; // Debug: Hover/Press-Spur
+
+private:
+	SearchReorderView *view_ = nullptr;
+};
+
+/**
+ * SearchCombo — QComboBox-Subklasse, die showPopup/hidePopup überschreibt,
+ * um einen plugin-eigenen SearchPopup statt des QComboBox-Popup-Containers zu öffnen.
+ */
+class SearchCombo : public QComboBox {
+	Q_OBJECT
+public:
+	explicit SearchCombo(QWidget *parent = nullptr);
+	void setSearchPopup(SearchPopup *popup);
+	std::function<void(int)> select_cb;
+
+	// Qt-Basis: showPopup/hidePopup sind öffentliche Slots — Override öffentlich,
+	// damit textEdited-Lambda + hide_popup_cb sie aufrufen können (C2248 Fix).
+	void showPopup() override;
+	void hidePopup() override;
+
+private:
+	SearchPopup *search_popup_ = nullptr;
 };
 
 /**
@@ -147,7 +199,8 @@ private:
 	TextboxState state_;
 	QComboBox *profil_select_ = nullptr;
 	QPushButton *profil_del_btn_ = nullptr;
-	QComboBox *card_search_ = nullptr;
+	SearchCombo *card_search_ = nullptr;
+	SearchPopup *search_popup_ = nullptr;
 	CardListWidget *tbCardList_ = nullptr;
 	QLabel *dock_status_lbl_ = nullptr;
 	QToolButton *dock_status_close_ = nullptr; // c1: Fehlermeldung per Hand schließen
