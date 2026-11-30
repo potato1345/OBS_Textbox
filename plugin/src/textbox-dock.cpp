@@ -833,7 +833,11 @@ public:
 		// Screen-Koordinaten (lParam wäre Client-Koordinaten des Child-HWND)
 		const LONG gp = GetMessagePos();
 		const POINT pos = { LOWORD(gp), HIWORD(gp) };
-		QRect g = popup->geometry();
+		// GetMessagePos liefert physische Pixels, QWidget::geometry() ist logisch
+		// (CSS). Unter DPR != 1 wären echte Klicks im Popup falsch "outside".
+		const qreal dpr = popup->devicePixelRatio();
+		QRect g(qRound(popup->geometry().left() * dpr), qRound(popup->geometry().top() * dpr),
+		        qRound(popup->geometry().width() * dpr), qRound(popup->geometry().height() * dpr));
 		if (pos.x < g.left() || pos.x > g.right() || pos.y < g.top() || pos.y > g.bottom()) {
 			blog(LOG_INFO, "[textbox] native outside press (%d,%d) -> hide", pos.x, pos.y);
 			popup->hide();
