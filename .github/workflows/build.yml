@@ -110,110 +110,89 @@ jobs:
           path: '*.zip'
 
   macos:
-    name: macOS build (OBS ${{ matrix.obs_version }})
+    name: macOS build (OBS 32.2.2 + 33.0.1)
     runs-on: macos-latest
-    strategy:
-      matrix:
-        obs_version: ["32.2.2", "33.0.1"]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Patch buildspec.json for OBS ${{ matrix.obs_version }}
+      - name: Build both OBS versions (sequential, single runner)
+        shell: bash
         run: |
-          ver="${{ matrix.obs_version }}"
-          python3 -c "
-          import json, hashlib, urllib.request
+          set -euo pipefail
+          rel="${GITHUB_REF_NAME#v}"
+          if [ -z "$rel" ] || [ "$rel" = "main" ]; then rel=ci; fi
+          for obsver in 32.2.2 33.0.1; do
+            echo "=== macOS build against OBS $obsver ==="
+            rm -rf plugin/build_macos
+            OBS_VER="$obsver" python3 -c "
+          import json, hashlib, os, urllib.request
+          ver = os.environ['OBS_VER']
           with open('plugin/buildspec.json') as f:
               spec = json.load(f)
-          spec['dependencies']['obs-studio']['version'] = '${{ matrix.obs_version }}'
-          # Compute SHA256 for macOS tar.gz at runtime
-          tgz_url = f'https://github.com/obsproject/obs-studio/archive/refs/tags/${{ matrix.obs_version }}.tar.gz'
-          resp = urllib.request.urlopen(tgz_url)
-          tgz_hash = hashlib.sha256(resp.read()).hexdigest()
-          # Also compute Windows ZIP hash (needed for buildspec cross-platform consistency)
-          zip_url = f'https://github.com/obsproject/obs-studio/archive/refs/tags/${{ matrix.obs_version }}.zip'
-          resp2 = urllib.request.urlopen(zip_url)
-          zip_hash = hashlib.sha256(resp2.read()).hexdigest()
+          spec['dependencies']['obs-studio']['version'] = ver
+          tgz_url = f'https://github.com/obsproject/obs-studio/archive/refs/tags/{ver}.tar.gz'
+          tgz_hash = hashlib.sha256(urllib.request.urlopen(tgz_url).read()).hexdigest()
+          zip_url = f'https://github.com/obsproject/obs-studio/archive/refs/tags/{ver}.zip'
+          zip_hash = hashlib.sha256(urllib.request.urlopen(zip_url).read()).hexdigest()
           spec['dependencies']['obs-studio']['hashes']['macos'] = tgz_hash
           spec['dependencies']['obs-studio']['hashes']['windows-x64'] = zip_hash
           with open('plugin/buildspec.json', 'w') as f:
               json.dump(spec, f, indent=4)
               f.write('\n')
           "
-          echo "Patched buildspec.json for OBS $ver"
-
-      - name: Configure (CI preset)
-        working-directory: plugin
-        run: cmake --preset macos-ci
-
-      - name: Build (RelWithDebInfo)
-        run: cmake --build plugin/build_macos --config RelWithDebInfo
-
-      - name: Version guard
-        shell: bash
-        run: |
-          if [[ ! "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "version guard skipped (no v-tag)"
-            exit 0
-          fi
-          ver="${GITHUB_REF_NAME#v}"
-          bin=$(find plugin/build_macos -path '*.plugin/Contents/MacOS/*' -type f | head -n1)
-          if [ -z "$bin" ]; then
-            echo "Plugin-Binary nicht gefunden"
-            exit 1
-          fi
-          if python3 -c "import sys; d=open(sys.argv[1],'rb').read(); v=sys.argv[2]; sys.exit(0 if (v.encode('utf-16-le') in d or v.encode('utf-8') in d) else 1)" "$bin" "$ver"; then
-            echo "version guard OK: '$ver' in Plugin-Binary"
-          else
-            echo "version guard FAIL: '$ver' nicht in Plugin-Binary"
-            exit 1
-          fi
-
-      - name: Framework symlinks for ctest
-        run: |
-          mkdir -p plugin/build_macos/Frameworks
-          QT_DIR=$(find plugin/.deps -maxdepth 1 -type d -name 'obs-deps-qt6*' | head -1)
-          QT_LIB=$(find "$QT_DIR" -maxdepth 1 -type d -name lib | head -1)
-          for fw in "$QT_LIB"/*.framework; do
-            ln -sfn "$PWD/$fw" "plugin/build_macos/Frameworks/$(basename "$fw")"
-          done
-          for fw in plugin/.deps/Frameworks/*.framework; do
-            ln -sfn "$PWD/$fw" "plugin/build_macos/Frameworks/$(basename "$fw")" 2>/dev/null || true
-          done
-          OBS_DIR=$(find plugin/.deps -maxdepth 1 -type d -name 'obs-studio-*' | head -1)
-          if [ -n "$OBS_DIR" ]; then
-            shopt -s nullglob
-            mkdir -p "$OBS_DIR/.deps"
-            for alt in "$OBS_DIR"/.deps/obs-deps-qt6-*; do
-              [ -e "$alt" ] || ln -sfn "../$(basename "$QT_DIR")" "$alt"
+            echo "Patched buildspec.json for OBS $obsver"
+            (cd plugin && cmake --preset macos-ci)
+            cmake --build plugin/build_macos --config RelWithDebInfo
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              bin=$(find plugin/build_macos -path '*.plugin/Contents/MacOS/*' -type f | head -n1)
+              if [ -z "$bin" ]; then echo "Plugin-Binary nicht gefunden"; exit 1; fi
+              if python3 -c "import sys; d=open(sys.argv[1],'rb').read(); v=sys.argv[2]; sys.exit(0 if (v.encode('utf-16-le') in d or v.encode('utf-8') in d) else 1)" "$bin" "$rel"; then
+                echo "version guard OK: '$rel' in Plugin-Binary ($obsver)"
+              else
+                echo "version guard FAIL: '$rel' nicht in Plugin-Binary ($obsver)"
+                exit 1
+              fi
+            else
+              echo "version guard skipped (no v-tag)"
+            fi
+            mkdir -p plugin/build_macos/Frameworks
+            QT_DIR=$(find plugin/.deps -maxdepth 1 -type d -name 'obs-deps-qt6*' | head -1)
+            QT_LIB=$(find "$QT_DIR" -maxdepth 1 -type d -name lib | head -1)
+            for fw in "$QT_LIB"/*.framework; do
+              ln -sfn "$PWD/$fw" "plugin/build_macos/Frameworks/$(basename "$fw")"
             done
-          fi
+            for fw in plugin/.deps/Frameworks/*.framework; do
+              ln -sfn "$PWD/$fw" "plugin/build_macos/Frameworks/$(basename "$fw")" 2>/dev/null || true
+            done
+            OBS_DIR="plugin/.deps/obs-studio-$obsver"
+            if [ -d "$OBS_DIR" ]; then
+              shopt -s nullglob
+              mkdir -p "$OBS_DIR/.deps"
+              for alt in "$OBS_DIR"/.deps/obs-deps-qt6-*; do
+                [ -e "$alt" ] || ln -sfn "../$(basename "$QT_DIR")" "$alt"
+              done
+            fi
+            QT_LIB=$(find plugin/.deps -type d -name lib -path '*qt6*' | head -1)
+            DYLD_FRAMEWORK_PATH="$QT_LIB:$PWD/plugin/.deps/Frameworks" ctest --test-dir plugin/build_macos -C RelWithDebInfo --output-on-failure
+            cmake --install plugin/build_macos --config RelWithDebInfo --prefix "install-$obsver"
+            mkdir -p "staging-$obsver/obs-plugins" "staging-$obsver/data/obs-plugins"
+            find "install-$obsver" -maxdepth 1 -name '*.plugin' -exec cp -R {} "staging-$obsver/obs-plugins/" \;
+            data_dir="$(find "install-$obsver" -type d -name data -path '*textbox-studio*' | head -n 1)"
+            cp -R "$data_dir" "staging-$obsver/data/obs-plugins/textbox-studio"
+            (cd "staging-$obsver" && zip -r "../textbox-studio-$rel-obs-$obsver-macos-universal.zip" obs-plugins data)
+          done
 
-      - name: Unit tests (ctest)
-        run: |
-          QT_LIB=$(find plugin/.deps -type d -name lib -path '*qt6*' | head -1)
-          DYLD_FRAMEWORK_PATH="$QT_LIB:$PWD/plugin/.deps/Frameworks" \
-            ctest --test-dir plugin/build_macos -C RelWithDebInfo --output-on-failure
-
-      - name: Install staging
-        run: cmake --install plugin/build_macos --config RelWithDebInfo --prefix install
-
-      - name: Package ZIP (OBS layout)
-        shell: bash
-        run: |
-          ver="${GITHUB_REF_NAME#v}"
-          if [ -z "$ver" ] || [ "$ver" = "main" ]; then ver=ci; fi
-          mkdir -p staging/obs-plugins staging/data/obs-plugins
-          find install -maxdepth 1 -name '*.plugin' -exec cp -R {} staging/obs-plugins/ \;
-          data_dir="$(find install -type d -name data -path '*textbox-studio*' | head -n 1)"
-          cp -R "$data_dir" staging/data/obs-plugins/textbox-studio
-          (cd staging && zip -r "../textbox-studio-$ver-obs-${{ matrix.obs_version }}-macos-universal.zip" obs-plugins data)
-
-      - name: Upload build artifact
+      - name: Upload build artifact (OBS 32.2.2)
         uses: actions/upload-artifact@v4
         with:
-          name: textbox-studio-macos-obs-${{ matrix.obs_version }}
-          path: '*.zip'
+          name: textbox-studio-macos-obs-32.2.2
+          path: 'textbox-studio-*-obs-32.2.2-macos-universal.zip'
+
+      - name: Upload build artifact (OBS 33.0.1)
+        uses: actions/upload-artifact@v4
+        with:
+          name: textbox-studio-macos-obs-33.0.1
+          path: 'textbox-studio-*-obs-33.0.1-macos-universal.zip'
 
   linux:
     name: Linux x86_64 build
