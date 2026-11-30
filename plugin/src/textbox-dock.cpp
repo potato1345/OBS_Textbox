@@ -661,6 +661,13 @@ protected:
 			event->accept();
 			return;
 		}
+		if (drag_row_ >= 0) {
+			// Grip-Presse ohne Drag (Klick auf Handle): Drag-Zustand fallen
+			// lassen, keine Selektion committen.
+			drag_row_ = -1;
+			event->accept();
+			return;
+		}
 		// Klick außerhalb Handle-Spalte: normale Auswahl, wenn 
 		// keine Drag-Aktivität in diesem Press/Release-Zyklus.
 		// Prüfe dass es ein gültiger, nicht-ausgeblendeter Zeilenklick ist
@@ -903,6 +910,39 @@ bool SearchPopup::eventFilter(QObject *obj, QEvent *ev)
 	default: break;
 	}
 	return QWidget::eventFilter(obj, ev);
+}
+
+void SearchPopup::mousePressEvent(QMouseEvent *event)
+{
+	// Qt liefert synthetic/Popup-level-Presses ans Popup-Widget statt ans View-
+	// viewport — Presse weiterleiten, damit Drag-Reorder & Auswahl funktionieren.
+	blog(LOG_INFO, "[textbox] popup mousePress at (%d,%d)", event->pos().x(), event->pos().y());
+	if (view_) {
+		QMouseEvent fwd(QEvent::MouseButtonPress, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
+			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
+		QApplication::sendEvent(view_->viewport(), &fwd);
+	}
+	QWidget::mousePressEvent(event);
+}
+
+void SearchPopup::mouseReleaseEvent(QMouseEvent *event)
+{
+	if (view_) {
+		QMouseEvent fwd(QEvent::MouseButtonRelease, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
+			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
+		QApplication::sendEvent(view_->viewport(), &fwd);
+	}
+	QWidget::mouseReleaseEvent(event);
+}
+
+void SearchPopup::mouseMoveEvent(QMouseEvent *event)
+{
+	if (view_) {
+		QMouseEvent fwd(QEvent::MouseMove, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
+			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
+		QApplication::sendEvent(view_->viewport(), &fwd);
+	}
+	QWidget::mouseMoveEvent(event);
 }
 
 void SearchPopup::keyPressEvent(QKeyEvent *event)

@@ -103,8 +103,11 @@ public:
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
 	void hideEvent(QHideEvent *event) override; // Debug: wer schließt das Popup
-	void showEvent(QShowEvent *event) override; // native WM_MOUSEACTIVATE-Filter
+	void showEvent(QShowEvent *event) override; // qApp-Hover-Filter + Topmost
 	bool eventFilter(QObject *obj, QEvent *ev) override; // Debug: Hover/Press-Spur
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
 
 private:
 	SearchReorderView *view_ = nullptr;
