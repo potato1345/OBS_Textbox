@@ -29,7 +29,7 @@ protected:
 	void resizeEvent(QResizeEvent *event) override
 	{
 		QToolButton::resizeEvent(event);
-		int side = qMax(16, qMin(event->size().width(), event->size().height()) * 3 / 4);
+		int side = qMax(16, qMin(qMin(event->size().width(), event->size().height()) * 3 / 4, 22));
 		setIconSize(QSize(side, side));
 	}
 };

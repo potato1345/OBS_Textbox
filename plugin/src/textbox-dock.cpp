@@ -3651,7 +3651,7 @@ void TextboxDock::on_open_import_dialog()
 	lbl_service_select->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *service_combo = new QComboBox(kopf_group);
 	service_combo->setObjectName(QStringLiteral("tbServiceSelect"));
-	service_combo->setFixedHeight(fontMetrics().height() + 12);
+	service_combo->setFixedHeight(tb_icon_sz(this));
 	service_combo->setAccessibleName(QStringLiteral("Einreichungsauswahl"));
 	// Sehr lange Einreichungs-Items würden sonst das Content-Widget auf
 	// mehrere tausend Pixel Breite aufblähen (QComboBox::minimumSizeHint =
@@ -4547,7 +4547,7 @@ void TextboxDock::on_open_quick_profiles_dialog()
 	list_layout->setSpacing(8);
 
 	auto *combo = new QComboBox(list_group);
-	combo->setFixedHeight(fontMetrics().height() + 12);
+	combo->setFixedHeight(tb_icon_sz(this));
 	combo->setAccessibleName(QStringLiteral("Schnellprofil-Auswahl"));
 
 	auto *action_row = new QHBoxLayout();
@@ -4893,7 +4893,7 @@ void TextboxDock::on_open_settings_dialog()
 	auto *yaml_combo = new QComboBox(profiles_group);
 	yaml_combo->setObjectName(QStringLiteral("tbYamlProfileCombo"));
 	yaml_combo->setAccessibleName(QStringLiteral("YAML-Profil-Auswahl"));
-	yaml_combo->setFixedHeight(fontMetrics().height() + 12);
+	yaml_combo->setFixedHeight(tb_icon_sz(this));
 
 	auto *yaml_btn_row = new QHBoxLayout();
 	yaml_btn_row->setSpacing(8);
