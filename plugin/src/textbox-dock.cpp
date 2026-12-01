@@ -1161,8 +1161,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	dock_scroll_->setFrameShape(QFrame::NoFrame);
 	dock_scroll_->setWidgetResizable(true);
 	dock_scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-	dock_scroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-	dock_scroll_->verticalScrollBar()->setMaximumWidth(0);
+	// Johann 01.12: sichtbare Scrollbar — nur die Boxen scrollen, Leisten fest.
+	dock_scroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+	dock_scroll_->verticalScrollBar()->setMaximumWidth(12);
 	dock_scroll_->setAccessibleName(QStringLiteral("Dock-Scrollbereich"));
 
 	auto *root_layout = new QVBoxLayout(this);
@@ -1201,7 +1202,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Container f??r die Toolbar-Zeile + Statuszeile (unterbindet Theme-Einzel-Border
 	// f??r direkte Kind-QWidgets des Dock-Widgets — stattdessen kriegt nur tbTopRow
 	// den OBS-Dock-Border ab).
-	auto *tbTopRow = new QWidget(content);
+	auto *tbTopRow = new QWidget(this); // Johann 01.12: feste obere Leiste (außerhalb des Scroll-Views)
 	tbTopRow->setObjectName(QStringLiteral("tbTopRow"));
 	tbTopRow->setAttribute(Qt::WA_StyledBackground, true);
 
@@ -1339,8 +1340,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	status_row->addWidget(dock_status_close_, 0);
 	tb_layout->addLayout(status_row);
 
-	// tbTopRow als erstes Kind in content_layout.
-	content_layout->addWidget(tbTopRow);
+	// Johann 01.12: obere Leiste fest über dem Scroll-View (nicht mitscrollend).
+	root_layout->insertWidget(0, tbTopRow);
 
 	tbCardList_ = new CardListWidget(content);
 	tbCardList_->setAttribute(Qt::WA_StyledBackground, true);
@@ -1472,6 +1473,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Kompakter Button für einstufiges Rückgängig (Undo)
 	auto *tool_undo = new QPushButton(QStringLiteral("↶ Rückgängig"), content);
 	tool_undo->setObjectName(QStringLiteral("tbToolUndo"));
+	tool_undo->setFixedHeight(tb_icon_sz(this)); // Johann 01.12: gleiche Höhe wie alle Inputs/Buttons
 	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
 	tool_undo->setEnabled(state_.undo_available_);
 	g_dock_schedulers[this].undo_btn = tool_undo;
@@ -1498,7 +1500,12 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_toolbar->addWidget(tool_import);
 	bottom_toolbar->addWidget(tool_settings);
 	bottom_toolbar->addStretch(1);
-	content_layout->addLayout(bottom_toolbar);
+	// Johann 01.12: untere Leiste fest unter dem Scroll-View (nicht mitscrollend).
+	auto *bottom_bar = new QWidget(this);
+	bottom_bar->setObjectName(QStringLiteral("tbBottomBar"));
+	bottom_bar->setAttribute(Qt::WA_StyledBackground, true);
+	bottom_bar->setLayout(bottom_toolbar);
+	root_layout->addWidget(bottom_bar, 0);
 
 	// Gemeinsamer Handler für den Undo-Button und das Tastenkürzel Strg+Z
 	auto perform_undo = [this, tool_undo]() {
@@ -1774,7 +1781,13 @@ void TextboxDock::refreshTheme()
 			" border: none; }"
 			"#tbSearchPopup QListView::item { background-color: #464B59; color: #FFFFFF; border: none; }"
 			"#tbSearchPopup QListView::item:hover { background-color: #464B59; }"
-			"#tbSearchPopup QListView::item:selected { background-color: #464B59; color: #FFFFFF; }"));
+			"#tbSearchPopup QListView::item:selected { background-color: #464B59; color: #FFFFFF; }"
+			/* Johann 01.12: sichtbare Scrollbar im Dock — dunkle Spur, heller Griff */
+			"QScrollBar:vertical { background-color: #1D1F26; width: 12px; margin: 0px; }"
+			"QScrollBar::handle:vertical { background-color: #5B6273; border-radius: 4px; min-height: 30px; }"
+			"QScrollBar::handle:vertical:hover { background-color: #6E7A8D; }"
+			"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+			"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"));
 	} else {
 		setStyleSheet(QString());
 	}
@@ -1838,7 +1851,7 @@ QIcon TextboxDock::theme_icon(const char *name) const
 QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 {
 	const int btn_sz = tb_icon_sz(this);
-	const int fh = fontMetrics().height() + 8; // Zeilen-Höhe für Textfelder (kompakter)
+	const int fh = tb_icon_sz(this); // Johann 01.12: alle Inputs/Dropdowns gleich groß wie die Icon-Buttons
 	auto *item = new QListWidgetItem(); // früh deklariert: refresh_item capturen ihn
 	auto *card_widget = new QWidget(this);
 	card_widget->setProperty("tbCardId", QString::fromUtf8(card.id.c_str()));
@@ -2271,8 +2284,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	css_frame->setStyleSheet(QStringLiteral("QGroupBox { padding-top: 0px; }"));
 	auto *css_layout = new QVBoxLayout(css_frame);
-	css_layout->setContentsMargins(4, 2, 4, 4);
-	css_layout->setSpacing(4);
+	css_layout->setContentsMargins(8, 8, 8, 8); // Johann 01.12: generelle CSS-Regeln Lesbarkeit
+	css_layout->setSpacing(8);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
 	css_bar->setSpacing(6);
@@ -2422,7 +2435,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			hl->setContentsMargins(0, 0, 0, 0);
 			hl->setSpacing(6);
 			auto *slider = new QSlider(Qt::Horizontal, row);
-			row->setMinimumWidth(fontMetrics().averageCharWidth() * 8);
+			row->setMinimumWidth(fontMetrics().averageCharWidth() * 7); // Johann 01.12: Slider-Zeile passt ins Dock
 			slider->setRange(0, 255);
 			bool ok = false;
 			const int v = value.toInt(&ok);
@@ -2446,7 +2459,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *btn = new QPushButton(hex.toUpper(), css_frame);
 			btn->setObjectName(QStringLiteral("tbTextColor"));
 			btn->setFixedHeight(fh);
-			btn->setMinimumWidth(fontMetrics().averageCharWidth() * 8);
+			btn->setMinimumWidth(fontMetrics().averageCharWidth() * 8); // Johann 01.12: HEX-Button kleiner, kein Overflow
 			paint_color_swatch(btn, hex);
 			QObject::connect(btn, &QPushButton::clicked, btn, [btn, on_change, paint_color_swatch]() {
 				const QColor chosen = QColorDialog::getColor(QColor(btn->text()), btn);
@@ -2471,7 +2484,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				combo->addItem(value);
 			combo->setCurrentText(value.isEmpty() ? QStringLiteral("8px") : value);
 			combo->setFixedHeight(fh);
-			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 8);
+			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 6); // Johann 01.12: Wert-Dropdown auto-breit
+			combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 			QObject::connect(combo, &QComboBox::currentTextChanged, combo,
 					 [on_change](const QString &) { on_change(); });
 			return {combo, [combo]() {
@@ -2480,6 +2494,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		}
 		if (type == QLatin1String("bool")) {
 			auto *cb = new QCheckBox(QStringLiteral("1 = an"), css_frame);
+			cb->setFixedHeight(fh);
 			cb->setChecked(value == QLatin1String("1"));
 			QObject::connect(cb, &QCheckBox::toggled, cb, [on_change](bool) { on_change(); });
 			return {cb, [cb]() {
@@ -2490,7 +2505,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			// Skalierungs-Dropdown: 1x..12x, Wert als nackte Zahl.
 			auto *combo = new QComboBox(css_frame);
 			combo->setFixedHeight(fh);
-			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 8);
+			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 6); // Johann 01.12: Wert-Dropdown auto-breit
+			combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 			const int kScaleValues[] = {1, 2, 3, 4, 6, 8, 10, 12};
 			int sidx = 2; // Default "3x"
 			for (int si = 0; si < 8; ++si) {
@@ -2553,17 +2569,20 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			      css_collapsed](const QString &name, const QString &type, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(6);
+		row->setSpacing(8); // Johann 01.12: mehr Luft zwischen Name/Typ/Wert
 		auto *nedit = new QLineEdit(name, css_frame);
 		nedit->setPlaceholderText(QStringLiteral("--variable"));
-		nedit->setMinimumWidth(fontMetrics().averageCharWidth() * 8);
+		nedit->setMinimumWidth(fontMetrics().averageCharWidth() * 9); // Johann 01.12: Name lesbar, Zeile passt ins schmale Dock
 		nedit->setFixedHeight(fh);
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
 		nedit->setCompleter(comp);
 		nedit->setAccessibleName(QStringLiteral("Name der CSS-Regel %1").arg(name));
 		auto *tcombo = new QComboBox(css_frame);
-		tcombo->setFixedWidth(fontMetrics().averageCharWidth() * 7);
+		tcombo->setSizeAdjustPolicy(QComboBox::AdjustToContents); // Johann 01.12: auto-breit = voll lesbar, kein Overflow
+		// Johann 01.12: QComboBox hat minimumSize 0 — im schmalen Dock wurde der Typ-Dropdown
+		// auf 0 px gepresst und verschwand. Festes Minimum hält ihn sichtbar.
+		tcombo->setMinimumWidth(fontMetrics().averageCharWidth() * 9 + 14);
 		tcombo->setFixedHeight(fh);
 		tcombo->setToolTip(QStringLiteral(
 			"Wert-Eingarte: Text, Zahl 0-255 (Regler), HEX (Farbpicker), px (Dropdown), Bool, Enum (Dropdown), Datei (Picker)"));
@@ -3656,7 +3675,7 @@ void TextboxDock::on_open_import_dialog()
 
 	auto *kopf_edit_btn = new QPushButton(kopf_group);
 	kopf_edit_btn->setObjectName(QStringLiteral("tbBtnKopfEdit"));
-	kopf_edit_btn->setFixedSize(fontMetrics().height() + 12, fontMetrics().height() + 12);
+	kopf_edit_btn->setFixedSize(tb_icon_sz(this), tb_icon_sz(this)); // Johann 01.12: einheitliche Quadratgröße
 	kopf_edit_btn->setIcon(theme_icon("rename.svg"));
 	kopf_edit_btn->setIconSize(QSize(22, 22));
 	kopf_edit_btn->setToolTip(QStringLiteral("Anzuzeigende Kopfdaten-Felder auswählen"));
