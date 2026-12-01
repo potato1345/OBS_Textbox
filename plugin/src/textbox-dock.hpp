@@ -59,6 +59,7 @@ class QLabel;
 class QListWidgetItem;
 class QMenu;
 class QToolButton;
+class QScrollArea;
 class SearchReorderView;
 class SearchCombo;
 
@@ -205,6 +206,7 @@ private:
 	SearchCombo *card_search_ = nullptr;
 	SearchPopup *search_popup_ = nullptr;
 	CardListWidget *tbCardList_ = nullptr;
+	QScrollArea *dock_scroll_ = nullptr;
 	QLabel *dock_status_lbl_ = nullptr;
 	QToolButton *dock_status_close_ = nullptr; // c1: Fehlermeldung per Hand schließen
 	QTimer *dock_status_timer_ = nullptr;      // c1: Auto-dismiss der Statusmeldung

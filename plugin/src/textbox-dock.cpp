@@ -1021,16 +1021,42 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 	// die Liste selbst hat nur einen Mini-Scroll (Johann 28.11: Scroll sprang
 	// über die Dock-Bar ans Ende). Wheel immer an die animierte Dock-Bar geben.
 	QScrollBar *bar = nullptr;
+	// Diag (Johann 01.12): echte List-Geometrie ins Log, damit der max=12-Rätsel lösbar ist.
+	blog(LOG_INFO,
+		"[textbox] wheelinfo: count=%d row0h=%d listH=%d viewH=%d ownbar=%d",
+		count(), count() > 0 ? item(0)->sizeHint().height() : -1, height(),
+		viewport()->height(), verticalScrollBar()->maximum());
+	// Walk parent chain (standard widget tree)
 	QWidget *w = parentWidget();
 	while (w) {
 		if (auto *sa = qobject_cast<QScrollArea *>(w)) {
 			QScrollBar *ab = sa->verticalScrollBar();
+			blog(LOG_INFO, "[textbox] wheelanc: %s max=%d widgetH=%d viewH=%d",
+				w->metaObject()->className(), ab->maximum(), sa->widget() ? sa->widget()->height() : -1,
+				sa->viewport()->height());
 			if (ab->maximum() > 0) {
 				bar = ab;
 				break;
 			}
 		}
 		w = w->parentWidget();
+	}
+	// Walk viewport chain as well — the QScrollArea viewport() is a child,
+	// not a parentWidget ancestor (Johann 01.12: Spezifikation verlangt
+	// eine zusätzliche qobject_cast<QScrollArea*> Prüfung auf die
+	// viewport-Hierarchie).
+	if (!bar) {
+		w = viewport();
+		while (w) {
+			if (auto *sa = qobject_cast<QScrollArea *>(w)) {
+				QScrollBar *ab = sa->verticalScrollBar();
+				if (ab->maximum() > 0) {
+					bar = ab;
+					break;
+				}
+			}
+			w = w->parentWidget();
+		}
 	}
 	if (!bar)
 		bar = verticalScrollBar();
@@ -1126,7 +1152,27 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 {
 	setObjectName(QStringLiteral("OBSDock"));
 
-	auto *save_timer = new QTimer(this);
+	// Johann 01.12: eigener Dock-Scroll-Viewport — OBS liefert keine ScrollArea;
+	// ohne diese scrollt das Wheel nur die Mini-Listbar (0..12px) und springt.
+	dock_scroll_ = new QScrollArea(this);
+	dock_scroll_->setFrameShape(QFrame::NoFrame);
+	dock_scroll_->setWidgetResizable(true);
+	dock_scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	dock_scroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	dock_scroll_->verticalScrollBar()->setMaximumWidth(0);
+	dock_scroll_->setAccessibleName(QStringLiteral("Dock-Scrollbereich"));
+
+	auto *root_layout = new QVBoxLayout(this);
+	root_layout->setContentsMargins(0, 0, 0, 0);
+	root_layout->setSpacing(0);
+	root_layout->addWidget(dock_scroll_);
+
+	auto *content = new QFrame();
+	auto *content_layout = new QVBoxLayout(content);
+	content_layout->setContentsMargins(4, 4, 4, 4);
+	content_layout->setSpacing(2);
+
+	auto *save_timer = new QTimer(content);
 	save_timer->setObjectName(QStringLiteral("tbSaveTimer"));
 	save_timer->setSingleShot(true);
 	save_timer->setInterval(150);
@@ -1146,16 +1192,13 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		}
 	}
 
-	auto *root_layout = new QVBoxLayout(this);
-	root_layout->setContentsMargins(4, 4, 4, 4);
-	root_layout->setSpacing(2);
 	/* No custom QSS paints — the OBS theme renders QFrame#OBSDock,
 	 * QPushButton, QComboBox, QLineEdit, QListWidget, QGroupBox natively. */
 
 	// Container f??r die Toolbar-Zeile + Statuszeile (unterbindet Theme-Einzel-Border
 	// f??r direkte Kind-QWidgets des Dock-Widgets — stattdessen kriegt nur tbTopRow
 	// den OBS-Dock-Border ab).
-	auto *tbTopRow = new QWidget(this);
+	auto *tbTopRow = new QWidget(content);
 	tbTopRow->setObjectName(QStringLiteral("tbTopRow"));
 	tbTopRow->setAttribute(Qt::WA_StyledBackground, true);
 
@@ -1293,10 +1336,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	status_row->addWidget(dock_status_close_, 0);
 	tb_layout->addLayout(status_row);
 
-	// tbTopRow als erstes Kind in root_layout.
-	root_layout->addWidget(tbTopRow);
+	// tbTopRow als erstes Kind in content_layout.
+	content_layout->addWidget(tbTopRow);
 
-	tbCardList_ = new CardListWidget(this);
+	tbCardList_ = new CardListWidget(content);
 	tbCardList_->setAttribute(Qt::WA_StyledBackground, true);
 	tbCardList_->setFrameShape(QFrame::NoFrame);
 	tbCardList_->setDragDropMode(QAbstractItemView::NoDragDrop);
@@ -1402,15 +1445,15 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		});
 	}
 
-	root_layout->addWidget(tbCardList_, 1);
+	content_layout->addWidget(tbCardList_, 1);
 
 	auto *bottom_toolbar = new QHBoxLayout();
 	bottom_toolbar->setContentsMargins(4, 4, 4, 4);
 	bottom_toolbar->setSpacing(6);
 
-	auto make_tool_btn = [this](const QString &obj_name, const char *icon_name,
+	auto make_tool_btn = [this, content](const QString &obj_name, const char *icon_name,
 						 const QString &tooltip) -> QPushButton * {
-		auto *btn = new QPushButton(this);
+		auto *btn = new QPushButton(content);
 		btn->setObjectName(obj_name);
 		const int sz = tb_icon_sz(this);
 		btn->setFixedSize(sz, sz);
@@ -1424,7 +1467,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	auto *tool_add = make_tool_btn(QStringLiteral("tbToolAdd"), "plus.svg", QStringLiteral("Neue Karte"));
 	// Kompakter Button für einstufiges Rückgängig (Undo)
-	auto *tool_undo = new QPushButton(QStringLiteral("↶ Rückgängig"), this);
+	auto *tool_undo = new QPushButton(QStringLiteral("↶ Rückgängig"), content);
 	tool_undo->setObjectName(QStringLiteral("tbToolUndo"));
 	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
 	tool_undo->setEnabled(state_.undo_available_);
@@ -1452,7 +1495,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_toolbar->addWidget(tool_import);
 	bottom_toolbar->addWidget(tool_settings);
 	bottom_toolbar->addStretch(1);
-	root_layout->addLayout(bottom_toolbar);
+	content_layout->addLayout(bottom_toolbar);
 
 	// Gemeinsamer Handler für den Undo-Button und das Tastenkürzel Strg+Z
 	auto perform_undo = [this, tool_undo]() {
@@ -1673,6 +1716,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 #endif
 
 	setMinimumSize(360, 240);
+
+	// Content in den Scroll-Viewport einhängen (nachdem er vollständig aufgebaut ist).
+	dock_scroll_->setWidget(content);
 }
 
 void TextboxDock::refreshTheme()
