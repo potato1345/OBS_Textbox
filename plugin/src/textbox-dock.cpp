@@ -1154,7 +1154,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	// Johann 01.12: eigener Dock-Scroll-Viewport — OBS liefert keine ScrollArea;
 	// ohne diese scrollt das Wheel nur die Mini-Listbar (0..12px) und springt.
-	dock_scroll_ = new QScrollArea(this);
+	// CappedScrollArea: ohne Kappe würde das in rebuild_rows gesetzte
+	// Content-Minimum via QScrollArea::minimumSizeHint ins Dock propagieren
+	// und das Dock auf volle Content-Höhe aufblähen (Session 128 Fix).
+	dock_scroll_ = new CappedScrollArea(this);
 	dock_scroll_->setFrameShape(QFrame::NoFrame);
 	dock_scroll_->setWidgetResizable(true);
 	dock_scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -3167,6 +3170,16 @@ void TextboxDock::rebuild_rows()
 	for (const auto &card : state_.cards) {
 		create_row_item(card);
 	}
+	// Qt6.8 berechnet den Scroll-Range von QListWidget mit Item-Widgets falsch
+	// (nur ~12px statt voller Content — Johann 01.12: Scroll sprang first→last).
+	// Die Liste bekommt daher ihre volle Content-Höhe als Minimum; der echte
+	// Scroll läuft über dock_scroll_ (QScrollArea), dessen Range dadurch >0 wird.
+	int h = 0;
+	for (int i = 0; i < tbCardList_->count(); ++i)
+		h += tbCardList_->item(i)->sizeHint().height();
+	if (tbCardList_->count() > 1)
+		h += tbCardList_->spacing() * (tbCardList_->count() - 1);
+	tbCardList_->setMinimumHeight(h + 4);
 	refresh_top_row();
 }
 
