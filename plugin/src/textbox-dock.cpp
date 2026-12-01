@@ -294,6 +294,7 @@ static QToolButton *make_section_toolbtn(const QString &text, QWidget *parent)
 	btn->setText(text);
 	btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
 	btn->setContentsMargins(0, 0, 0, 0);
+	btn->setFixedHeight(qMax(28, parent->fontMetrics().height() + 12)); // Johann 01.12: Zeile so hoch wie alle Buttons (tb_icon_sz-Formel)
 	return btn;
 }
 
@@ -1884,7 +1885,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	id_edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 	/* ID-Eingabe auf Button-Höhe begrenzen — sonst ragt das Feld über die
 	 * ID-Zeile hinaus und wirkt zu hoch (Johann, 27.11). */
-	id_edit->setFixedHeight(btn_sz - 2); // fast bündig mit Buttons — kein Luft oben/unten (Johann 27.11)
+	id_edit->setFixedHeight(btn_sz); // Johann 01.12: exakt gleiche Höhe wie alle Buttons
 
 	auto *style_toggle_btn = new QPushButton(id_bar);
 	style_toggle_btn->setObjectName(QStringLiteral("tbStyleToggle"));
@@ -2530,7 +2531,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			edit->setPlaceholderText(QStringLiteral("Dateiname, Pfad oder URL"));
 			edit->setFixedHeight(fh);
 			auto *pick = new QPushButton(row);
-			pick->setFixedSize(fh + 2, fh + 2);
+			pick->setFixedSize(fh, fh); // Johann 01.12: gleiche Größe wie alle Icon-Buttons
 			pick->setIcon(theme_icon("download.svg"));
 			pick->setIconSize(QSize(22, 22));
 			pick->setToolTip(QStringLiteral("Animationsdatei auswählen"));
