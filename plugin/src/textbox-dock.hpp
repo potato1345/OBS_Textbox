@@ -210,4 +210,7 @@ private:
 	QTimer *dock_status_timer_ = nullptr;      // c1: Auto-dismiss der Statusmeldung
 	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
+
+	// Einheitliche Icon-Button-Größe: Höhe == Breite, mindestens 28px, font-basiert.
+	static int tb_icon_sz(const QWidget *w) { return qMax(28, w->fontMetrics().height() + 12); }
 };

@@ -1045,14 +1045,31 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 		QListWidget::wheelEvent(event);
 		return;
 	}
+	// Johann 01.12: ein Wheel-Tick scrollt maximal eine Zeile (Pitch-Cap) —
+	// Sprünge von ersten auf letzte Karte kommen von riesigen pixelDelta-Werten.
+	int pitch = 40;
+	if (count() > 0) {
+		QSize sh = item(0)->sizeHint();
+		if (sh.height() > 0)
+			pitch = sh.height();
+	}
+	const int capped =
+		std::clamp(std::abs(step), 1, pitch) * (step < 0 ? -1 : 1);
 	// Kumulierter Target: schnelle Wheel-Bursts ketten an der laufenden
 	// Animation weiter (simple glide), statt aus dem Zwischenwert neu zu
 	// springen — sonst wirkt jeder Burst als Sprung ans Ende (Johann 28.11).
 	const int base = (scroll_anim_ && scroll_anim_->state() == QTimeLine::Running)
 	               ? scroll_target_
 	               : bar->value();
-	const int target = std::clamp(base - step, bar->minimum(), bar->maximum());
+	const int target = std::clamp(base - capped, bar->minimum(), bar->maximum());
 	scroll_target_ = target;
+	blog(LOG_INFO,
+		"[textbox] wheel: delta=%d pd=%.1f bar=%p min=%d max=%d "
+		"start=%d target=%d anim=%d",
+		delta, pd.y(), reinterpret_cast<void *>(bar), bar->minimum(),
+		bar->maximum(), bar->value(), target,
+		(scroll_anim_ && scroll_anim_->state() == QTimeLine::Running) ? 1
+									       : 0);
 	if (!scroll_anim_) {
 		scroll_anim_ = new QTimeLine(240, this);
 		scroll_anim_->setFrameRange(0, 100);
@@ -1151,7 +1168,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	top_row->setSpacing(8);
 
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
-	const int tb_btn_sz = qMax(24, fontMetrics().height() + 8);
+	const int tb_btn_sz = tb_icon_sz(this);
 
 	profil_select_ = new QComboBox(tbTopRow);
 	profil_select_->setFixedHeight(tb_btn_sz);
@@ -1162,6 +1179,12 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	profil_select_->setAccessibleName(QStringLiteral("Schnellprofil-Wahl"));
 	profil_select_->setToolTip(
 		QStringLiteral("Schnellprofile-Liste (gespeicherte Karten-Sets, nicht Kartenfarben)"));
+	// c4: Combo-Text-Vollständigkeit + Popup-Item-Höhe
+	profil_select_->setStyleSheet(
+		QStringLiteral("QComboBox { padding: 2px 8px; }"
+			       "QComboBox QAbstractItemView { padding: 2px; }"
+			       "QComboBox QAbstractItemView::item { min-height: %1px; }")
+			.arg(fontMetrics().height() + 10));
 	if (QCompleter *c = profil_select_->completer()) {
 		c->setCaseSensitivity(Qt::CaseInsensitive);
 		c->setFilterMode(Qt::MatchContains);
@@ -1181,6 +1204,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	card_search_->setInsertPolicy(QComboBox::NoInsert);
 	card_search_->setMinimumWidth(fontMetrics().averageCharWidth() * 12);
 	card_search_->setAccessibleName(QStringLiteral("Karten-Suche"));
+	// c4: Combo-Text-Vollständigkeit: Padding anpassen gegen Text-Cut unten.
+	card_search_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"));
 	if (QCompleter *c = card_search_->completer()) {
 		c->setCaseSensitivity(Qt::CaseInsensitive);
 		c->setFilterMode(Qt::MatchContains);
@@ -1197,6 +1222,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		order_view->setUniformItemSizes(true);
 		order_view->setSelectionBehavior(QAbstractItemView::SelectRows);
 		order_view->setAccessibleName(QStringLiteral("Kartenreihenfolge — Listeneinträge ziehen zum Verschieben"));
+		// c4: Auswahlmenü-Texten unten nicht abgeschnitten — Item-Mindesthöhe setzen
+		order_view->setStyleSheet(
+			QStringLiteral("QListView::item { min-height: %1px; }").arg(fontMetrics().height() + 10));
 		// View MUSS dem Combo gesetzt werden, BEVOR er in SearchPopup reparentet wird,
 		// damit das Combo-Model-Wiring intakt bleibt.
 		card_search_->setView(order_view);
@@ -1212,8 +1240,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	profil_del_btn_ = new QPushButton(tbTopRow);
 	profil_del_btn_->setAttribute(Qt::WA_StyledBackground, true);
 	profil_del_btn_->setObjectName(QStringLiteral("tbProfilDelBtn"));
-	const int btn_icon_sz = qMax(24, fontMetrics().height() + 8);
-	profil_del_btn_->setFixedSize(btn_icon_sz, btn_icon_sz);
+	{
+		const int sz = tb_icon_sz(this);
+		profil_del_btn_->setFixedSize(sz, sz);
+	}
 	profil_del_btn_->setIcon(theme_icon("trash.svg"));
 	profil_del_btn_->setIconSize(QSize(18, 18));
 	profil_del_btn_->setToolTip(QStringLiteral("Gewähltes Schnell-Profil löschen"));
@@ -1238,6 +1268,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	dock_status_close_->setAttribute(Qt::WA_StyledBackground, true);
 	dock_status_close_->setObjectName(QStringLiteral("tbDockStatusClose"));
 	dock_status_close_->setAutoRaise(true);
+	{
+		const int sz = tb_icon_sz(this);
+		dock_status_close_->setFixedSize(sz, sz);
+	}
 	dock_status_close_->setIcon(theme_icon("close.svg"));
 	dock_status_close_->setIconSize(QSize(12, 12));
 	dock_status_close_->setToolTip(QStringLiteral("Meldung schlie??en"));
@@ -1374,11 +1408,12 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_toolbar->setContentsMargins(4, 4, 4, 4);
 	bottom_toolbar->setSpacing(6);
 
-	auto make_tool_btn = [this, btn_icon_sz](const QString &obj_name, const char *icon_name,
+	auto make_tool_btn = [this](const QString &obj_name, const char *icon_name,
 						 const QString &tooltip) -> QPushButton * {
 		auto *btn = new QPushButton(this);
 		btn->setObjectName(obj_name);
-		btn->setFixedSize(btn_icon_sz, btn_icon_sz);
+		const int sz = tb_icon_sz(this);
+		btn->setFixedSize(sz, sz);
 		btn->setIcon(theme_icon(icon_name));
 		btn->setIconSize(QSize(18, 18));
 		btn->setToolTip(tooltip);
@@ -1753,7 +1788,7 @@ QIcon TextboxDock::theme_icon(const char *name) const
 
 QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 {
-	const int btn_sz = qMax(24, fontMetrics().height() + 8);
+	const int btn_sz = tb_icon_sz(this);
 	const int fh = fontMetrics().height() + 8; // Zeilen-Höhe für Textfelder (kompakter)
 	auto *item = new QListWidgetItem(); // früh deklariert: refresh_item capturen ihn
 	auto *card_widget = new QWidget(this);
