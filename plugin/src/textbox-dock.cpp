@@ -1943,6 +1943,23 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 					return int(i);
 			return -1;
 		};
+		drag_bar->row_hit_cb = [label_edits](double global_y) {
+			if (label_edits->empty())
+				return -1;
+			int best = 0;
+			int best_dist = 999999;
+			for (size_t i = 0; i < label_edits->size(); ++i) {
+				auto ledit = (*label_edits)[i];
+				const QPoint global_center = ledit->mapToGlobal(
+					QPoint(0, ledit->height() / 2));
+				const int dist = std::abs(global_center.y() - static_cast<int>(global_y));
+				if (dist < best_dist) {
+					best_dist = dist;
+					best = static_cast<int>(i);
+				}
+			}
+			return std::clamp(best, 0, static_cast<int>(label_edits->size()) - 1);
+		};
 		drag_bar->drag_to_cb = [label_edits, value_edits, move_btns, rows_layout, ledit](int target_raw) {
 			auto &labs = *label_edits;
 			auto &vals = *value_edits;
