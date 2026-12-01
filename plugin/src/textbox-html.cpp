@@ -582,7 +582,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 			return "";
 	}
 	if (resolved.empty())
-		return raw;
+		return "";
 
 	const std::string ext = ext_lowercase(resolved);
 
@@ -620,6 +620,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 				}
 			} else {
 				s_anim_cache.erase(resolved);
+				return "";
 			}
 		}
 		if (cacheable) {
@@ -633,12 +634,15 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 				return uri;
 			}
 		}
-		// Lesefehler → Fallback wie vorher (file-URL, best effort).
+		// Lesefehler → "" (file-URL kann CEF nicht laden → Caller überspringt die Regel).
+		return "";
 	}
 
 	// Videos (webm/mp4/mov) sind zu groß für data-URIs → Kopie NEBEN die Card-HTML
 	// (selbes Verzeichnis = selbst bei striktester CEF-Policy erlaubt) + file-URL.
 	if (is_video_ext(ext)) {
+		if (!std::filesystem::exists(std::filesystem::u8path(resolved)))
+			return "";
 		if (!copy_dir.empty() && !path_inside_dir(resolved, copy_dir)) {
 			std::error_code ec;
 			std::filesystem::create_directories(std::filesystem::u8path(copy_dir), ec);

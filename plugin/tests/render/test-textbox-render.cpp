@@ -498,16 +498,16 @@ int main(int argc, char *argv[])
 			textbox_html::normalize_anim_src("C:\\a b\\x.gif", st);
 
 		const bool ok =
-			(res_a == "file:///C:/Users/J/animation/1_advent.gif") &&
+			(res_a.empty()) &&
 			(res_b == "https://example.com/a.webm") &&
 			// M5.1: existierendes Bild → base64-Data-URI (CEF-File-Access-Fix),
 			// base64("GIF89a") = "R0lGODlh"
 			(res_c == "data:image/gif;base64,R0lGODlh") &&
-			(res_d == "does_not_exist_999.gif") &&
-			(res_e == "file:///C:/a%20b/x.gif");
+			(res_d.empty()) &&
+			(res_e.empty());
 
 		std::filesystem::remove_all(fix_dir, ec);
-		check(ok, "10. (M5 #9) normalize_anim_src: Win-Pfad, URL, existierendes Bild->Data-URI, fehlender Bare-Name, Space->%20",
+		check(ok, "10. (M5 #9) normalize_anim_src: fehlende Absolutpfade -> \"\", URL, existierendes Bild->Data-URI",
 		      res_a + " | " + res_c + " | " + res_e);
 	}
 
@@ -595,11 +595,11 @@ int main(int argc, char *argv[])
 			uri_jpg.rfind("data:image/jpeg;base64,", 0) == 0 &&
 			uri_webp.rfind("data:image/webp;base64,", 0) == 0;
 
-		// 12c: fehlendes Bild → file-URL-Fallback (kein data:, kein Crash)
+		// 12c: fehlendes Bild -> "" (Regel wird übersprungen, kein data:, kein Crash)
 		const std::string uri_missing = textbox_html::normalize_anim_src(
 			(m51 / "src" / "nicht_da.gif").u8string(), st);
 		const bool ok_12c =
-			uri_missing.rfind("file:///", 0) == 0 && uri_missing.find("data:") == std::string::npos;
+			uri_missing.empty() && uri_missing.find("data:") == std::string::npos;
 
 		// 12d: Video außerhalb von copy_dir → Kopie NEBEN die Card-HTML + file-URL
 		const std::filesystem::path vid_path = m51 / "src" / "anim_xmas.webm";
@@ -655,7 +655,7 @@ int main(int argc, char *argv[])
 		std::filesystem::remove_all(m51, ec);
 		check(ok_12a, "12a. (M5.1) existierendes GIF → data:image/gif;base64 + Byte-Identität", uri_gif.substr(0, 40));
 		check(ok_12b, "12b. (M5.1) MIME pro Endung (png/jpg/webp)");
-		check(ok_12c, "12c. (M5.1) fehlendes Bild → file-URL-Fallback", uri_missing);
+		check(ok_12c, "12c. (M5.1) fehlendes Bild -> \"\" (Regel übersprungen)", uri_missing);
 		check(ok_12d, "12d. (M5.1) Video → Kopie nach cards/ + file-URL, Inhalte identisch", uri_vid);
 		check(ok_12e, "12e. (M5.1) Video in copy_dir → direkte file-URL", uri_vid2);
 		check(ok_12f, "12f. (M5-1) Non-ASCII-Name → %C3%BC-Encoded, keine rohen High-Bytes", uri_um);
@@ -679,7 +679,7 @@ int main(int argc, char *argv[])
 
 		const std::string css_anim = textbox_html::build_inject_css(c_anim, st);
 		const bool ok_13 =
-			css_anim.find("--anim-file: \"file:///C:/x/a.gif\";") != std::string::npos &&
+			css_anim.find("--anim-file: \"\";") != std::string::npos &&
 			css_anim.find("--show-anim: 1;") != std::string::npos &&
 			css_anim.find("--anim-scale: 4;") != std::string::npos &&
 			css_anim.find("--anim-x: -1200px;") != std::string::npos &&

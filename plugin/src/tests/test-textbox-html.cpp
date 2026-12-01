@@ -334,10 +334,8 @@ int main()
 			textbox_html::normalize_anim_src("\\\\server\\share\\test.gif", st);
 		const std::string posix_abs =
 			textbox_html::normalize_anim_src("/opt/obs/anim/test.gif", st);
-		check(win_abs == "file:///C:/nicht_da/test.gif" &&
-			      unc_abs == "file:///server/share/test.gif" &&
-			      posix_abs == "file:///opt/obs/anim/test.gif",
-		      "5d. normalize_anim_src (#5): Windows-, UNC- und POSIX-Absolutpfade werden portabel erkannt",
+		check(win_abs.empty() && unc_abs.empty() && posix_abs.empty(),
+		      "5d. normalize_anim_src (#5): Windows-, UNC- und POSIX-Absolutpfade (fehlend) geben \"\" zurück (Regel wird übersprungen)",
 		      win_abs + " | " + unc_abs + " | " + posix_abs);
 
 		// 5e: write_card mit settings.textbox_path Override (#5)
@@ -439,6 +437,43 @@ int main()
 		check(css2.find("data:image/gif;base64,") != std::string::npos,
 		      "6b. build_inject_css mit type=file (anderer Name): Wert ist data-URI",
 		      css2.substr(css2.find("--custom-anim:"), 120));
+
+		// 6c: normalize_anim_src mit absolutem Pfad zu fehlendem .gif gibt "" zurück
+		{
+			const std::string missing_gif =
+				(tmp_dir / "never_written.gif").u8string();
+			const std::string norm = textbox_html::normalize_anim_src(missing_gif, st);
+			check(norm.empty(),
+			      "6c. normalize_anim_src: fehlende .gif (absolut) gibt \"\" zurück",
+			      norm);
+		}
+
+		// 6d: normalize_anim_src mit absolutem Pfad zu fehlendem .webm gibt "" zurück
+		{
+			const std::string missing_webm =
+				(tmp_dir / "never_written.webm").u8string();
+			const std::string norm = textbox_html::normalize_anim_src(missing_webm, st);
+			check(norm.empty(),
+			      "6d. normalize_anim_src: fehlende .webm (absolut) gibt \"\" zurück",
+			      norm);
+		}
+
+		// 6e: build_inject_css mit card.anim_file = fehlendem .gif -> kein file:/// und kein Rohpfad im CSS
+		{
+			TextboxCard c_miss;
+			c_miss.id = "style_miss";
+			c_miss.zeile1 = "Test missing";
+			c_miss.box_opacity = 255;
+			c_miss.text_opacity = 255;
+			c_miss.anim_file = (tmp_dir / "never_written.gif").u8string();
+			c_miss.show_anim = true;
+			const std::string css_miss = textbox_html::build_inject_css(c_miss, st);
+			const bool has_file_protocol = css_miss.find("file:///") != std::string::npos;
+			const bool has_raw_path = css_miss.find("never_written.gif") != std::string::npos;
+			check(!has_file_protocol && !has_raw_path,
+			      "6e. build_inject_css mit fehlendem anim_file: CSS enthält weder file:/// noch den Rohpfad",
+			      css_miss.substr(css_miss.find("--anim-file:"), 80));
+		}
 
 		// Pfad-Traversal außerhalb animation_dir -> normalize_anim_src gibt "" zurück
 		TextboxCard c3;
