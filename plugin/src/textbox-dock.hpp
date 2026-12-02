@@ -213,6 +213,8 @@ private:
 	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
 
-	// Einheitliche Icon-Button-Größe: Höhe == Breite, mindestens 28px, font-basiert.
-	static int tb_icon_sz(const QWidget *w) { return qMax(28, w->fontMetrics().height() + 12); }
-};
+	};
+
+// Einheitliche Icon-Button-Größe: Höhe == Breite, mindestens 28px, font-basiert.
+// Standalone (außerhalb der Klasse) damit alle Widget-Typen im Dock sie nutzen können.
+static int tb_icon_sz(const QWidget *w) { return qMax(28, w->fontMetrics().height() + 12); }

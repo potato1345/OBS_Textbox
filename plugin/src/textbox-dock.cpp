@@ -294,7 +294,7 @@ static QToolButton *make_section_toolbtn(const QString &text, QWidget *parent)
 	btn->setText(text);
 	btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
 	btn->setContentsMargins(0, 0, 0, 0);
-	btn->setFixedHeight(qMax(28, parent->fontMetrics().height() + 12)); // Johann 01.12: Zeile so hoch wie alle Buttons (tb_icon_sz-Formel)
+	btn->setFixedHeight(tb_icon_sz(parent)); // Johann 01.12: tb_icon_sz
 	return btn;
 }
 
@@ -997,7 +997,7 @@ void SearchCombo::showPopup()
 	if (view && view->sizeHint().isValid())
 		popup_h = qMin(view->sizeHint().height(), 300);
 	else if (view && view->model())
-		popup_h = qMin(view->model()->rowCount() * 28, 300);
+		popup_h = qMin(view->model()->rowCount() * tb_icon_sz(this), 300);
 
 	search_popup_->setGeometry(top_left.x(), top_left.y(), popup_w, popup_h);
 	search_popup_->show();
@@ -1169,13 +1169,13 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	auto *root_layout = new QVBoxLayout(this);
 	root_layout->setContentsMargins(0, 0, 0, 0);
-	root_layout->setSpacing(0);
+	root_layout->setSpacing(8);
 	root_layout->addWidget(dock_scroll_);
 
 	auto *content = new QFrame();
 	auto *content_layout = new QVBoxLayout(content);
-	content_layout->setContentsMargins(4, 4, 4, 4);
-	content_layout->setSpacing(2);
+	content_layout->setContentsMargins(0, 0, 0, 0);
+	content_layout->setSpacing(8);
 
 	auto *save_timer = new QTimer(content);
 	save_timer->setObjectName(QStringLiteral("tbSaveTimer"));
@@ -1209,10 +1209,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	auto *tb_layout = new QVBoxLayout(tbTopRow);
 	tb_layout->setContentsMargins(0, 0, 0, 0);
-	tb_layout->setSpacing(0);
+	tb_layout->setSpacing(8);
 
 	auto *top_row = new QHBoxLayout();
-	top_row->setContentsMargins(4, 0, 4, 0);
+	top_row->setContentsMargins(0, 0, 0, 0);
 	top_row->setSpacing(8);
 
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
@@ -1335,8 +1335,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	});
 
 	auto *status_row = new QHBoxLayout();
-	status_row->setContentsMargins(4, 0, 4, 0);
-	status_row->setSpacing(4);
+	status_row->setContentsMargins(0, 0, 0, 0);
+	status_row->setSpacing(8);
 	status_row->addWidget(dock_status_lbl_, 1);
 	status_row->addWidget(dock_status_close_, 0);
 	tb_layout->addLayout(status_row);
@@ -1454,7 +1454,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	auto *bottom_toolbar = new QHBoxLayout();
 	bottom_toolbar->setContentsMargins(4, 4, 4, 4);
-	bottom_toolbar->setSpacing(6);
+	bottom_toolbar->setSpacing(8);
 
 	auto make_tool_btn = [this, content](const QString &obj_name, const char *icon_name,
 						 const QString &tooltip) -> QPushButton * {
@@ -1799,6 +1799,31 @@ void TextboxDock::refreshTheme()
 	}
 	/* Rebuild row items to refresh icons on buttons */
 	rebuild_rows();
+	/* Johann 02.12: OBS setzt die App-Schrift erst nach Dock-Konstruktion —
+	 * feste Größen hier mit dem Theme-Font neu anwenden, damit Buttons,
+	 * Combos und Felder exakt gleich groß bleiben (tb_icon_sz ist die einzige Quelle). */
+	const int sz = tb_icon_sz(this);
+	if (auto *bar = findChild<QWidget *>(QStringLiteral("tbBottomBar"))) {
+		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolAdd")))
+			b->setFixedSize(sz, sz);
+		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolImport")))
+			b->setFixedSize(sz, sz);
+		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolSettings")))
+			b->setFixedSize(sz, sz);
+		if (auto *u = bar->findChild<QPushButton *>(QStringLiteral("tbToolUndo")))
+			u->setFixedHeight(sz);
+	}
+	if (auto *row = findChild<QWidget *>(QStringLiteral("tbTopRow"))) {
+		if (profil_select_)
+			profil_select_->setFixedHeight(sz);
+		if (card_search_)
+			card_search_->setFixedHeight(sz);
+		(void)row;
+	}
+	if (dock_status_close_)
+		dock_status_close_->setFixedSize(sz, sz);
+	if (profil_del_btn_)
+		profil_del_btn_->setFixedSize(sz, sz);
 	blog(LOG_INFO, "[textbox] Theme refresh%s", dark ? " (dark)" : " (light)");
 }
 
@@ -1862,8 +1887,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// und DragBars empfangen nie Mouse-Events — genau die gemeldeten Bugs).
 
 	auto *inner_layout = new QVBoxLayout(card_widget);
-	inner_layout->setContentsMargins(6, 0, 6, 2);
-	inner_layout->setSpacing(3);
+	inner_layout->setContentsMargins(0, 0, 0, 0);
+	inner_layout->setSpacing(8);
 
 	auto *id_bar = new QFrame(card_widget);
 	id_bar->setObjectName(QStringLiteral("tbIdBar"));
@@ -1872,8 +1897,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// (Johann 27.11: Luft oben/unten der ID-Eingabe).
 	id_bar->setFixedHeight(btn_sz);
 	auto *id_layout = new QHBoxLayout(id_bar);
-	id_layout->setContentsMargins(6, 0, 6, 0);
-	id_layout->setSpacing(6);
+	id_layout->setContentsMargins(0, 0, 0, 0);
+	id_layout->setSpacing(8);
 
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
 	id_prefix->setObjectName(QStringLiteral("tbIdPrefix"));
@@ -1947,12 +1972,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	rows_frame->setAttribute(Qt::WA_StyledBackground, true);
 	auto *rows_layout = new QVBoxLayout(rows_frame);
-	rows_layout->setContentsMargins(4, 0, 4, 2);
-	rows_layout->setSpacing(2);
+	rows_layout->setContentsMargins(0, 0, 0, 0);
+	rows_layout->setSpacing(8);
 
 	auto *rows_bar = new QHBoxLayout();
 	rows_bar->setContentsMargins(0, 0, 0, 0);
-	rows_bar->setSpacing(6);
+	rows_bar->setSpacing(8);
 	auto rows_collapsed = std::make_shared<bool>(false);
 	auto *lbl_rows = make_section_toolbtn(QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"), rows_frame);
 	lbl_rows->setToolTip(QStringLiteral("Spezifische CSS-Regeln ein-/ausklappen"));
@@ -2024,7 +2049,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(4);
+		row->setSpacing(8);
 		auto *ledit = new QLineEdit(label, card_widget);
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
 		ledit->setToolTip(QStringLiteral(
@@ -2215,12 +2240,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_grp->setToolTip(QStringLiteral("Karten-Farbprofil (Text/Box/Ecken/Deckkraft)"));
 	prof_grp->setAttribute(Qt::WA_StyledBackground, true);
 	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
-	prof_grp_layout->setContentsMargins(4, 0, 4, 4);
-	prof_grp_layout->setSpacing(4);
+	prof_grp_layout->setContentsMargins(0, 0, 0, 0);
+	prof_grp_layout->setSpacing(8);
 
 	auto *prof_row = new QHBoxLayout();
 	prof_row->setContentsMargins(0, 0, 0, 0);
-	prof_row->setSpacing(6);
+	prof_row->setSpacing(8);
 
 	/*
 	 * M6-B2 / F1: Dropdown füllt mit 6 Standard-Profilen + Custom-Profilen aus
@@ -2285,11 +2310,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	css_frame->setStyleSheet(QStringLiteral("QGroupBox { padding-top: 0px; }"));
 	auto *css_layout = new QVBoxLayout(css_frame);
-	css_layout->setContentsMargins(8, 8, 8, 8); // Johann 01.12: generelle CSS-Regeln Lesbarkeit
+	css_layout->setContentsMargins(0, 0, 0, 0);
 	css_layout->setSpacing(8);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
-	css_bar->setSpacing(6);
+	css_bar->setSpacing(8);
 	auto css_collapsed = std::make_shared<bool>(true);
 	auto *lbl_css = make_section_toolbtn(QStringLiteral("▶ GENERELLE CSS-REGELN"), css_frame);
 	lbl_css->setToolTip(QStringLiteral("CSS-Regeln ein-/ausklappen"));
@@ -2434,7 +2459,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *row = new QWidget(css_frame);
 			auto *hl = new QHBoxLayout(row);
 			hl->setContentsMargins(0, 0, 0, 0);
-			hl->setSpacing(6);
+			hl->setSpacing(8);
 			auto *slider = new QSlider(Qt::Horizontal, row);
 			row->setMinimumWidth(fontMetrics().averageCharWidth() * 7); // Johann 01.12: Slider-Zeile passt ins Dock
 			slider->setRange(0, 255);
@@ -2526,7 +2551,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *row = new QWidget(css_frame);
 			auto *hl = new QHBoxLayout(row);
 			hl->setContentsMargins(0, 0, 0, 0);
-			hl->setSpacing(6);
+			hl->setSpacing(8);
 			auto *edit = new QLineEdit(value, row);
 			edit->setPlaceholderText(QStringLiteral("Dateiname, Pfad oder URL"));
 			edit->setFixedHeight(fh);
@@ -2817,11 +2842,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			       "Vorlagen-Ordner; voller Pfad = direkte Datei. Ordner-Icon wählt eine .html."));
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
-	tpl_grp_layout->setContentsMargins(4, 0, 4, 4);
-	tpl_grp_layout->setSpacing(4);
+	tpl_grp_layout->setContentsMargins(0, 0, 0, 0);
+	tpl_grp_layout->setSpacing(8);
 	auto *tpl_row = new QHBoxLayout();
 	tpl_row->setContentsMargins(0, 0, 0, 0);
-	tpl_row->setSpacing(6);
+	tpl_row->setSpacing(8);
 	auto *tpl_edit = new QLineEdit(style_section);
 	tpl_edit->setObjectName(QStringLiteral("tbTemplatePath"));
 	tpl_edit->setPlaceholderText(QStringLiteral("index.html (leer = classic) oder Pfad zur Vorlage"));
@@ -2891,7 +2916,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	});
 
 	auto *actions_layout = new QHBoxLayout();
-	actions_layout->setContentsMargins(0, 2, 0, 0);
+	actions_layout->setContentsMargins(0, 0, 0, 0);
 	actions_layout->setSpacing(8);
 
 	auto *to_scene_btn = new QPushButton(QStringLiteral("Zu Szene"), card_widget);
