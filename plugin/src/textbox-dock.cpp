@@ -2599,10 +2599,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			      css_collapsed](const QString &name, const QString &type, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(8); // Johann 01.12: mehr Luft zwischen Name/Typ/Wert
+		row->setSpacing(6); // Johann 02.12: Zeilen mussten ins schmale Dock passen (8er Spacing + Min-Breiten erzeugten Overflow)
 		auto *nedit = new QLineEdit(name, css_frame);
 		nedit->setPlaceholderText(QStringLiteral("--variable"));
-		nedit->setMinimumWidth(fontMetrics().averageCharWidth() * 9); // Johann 01.12: Name lesbar, Zeile passt ins schmale Dock
+		nedit->setMinimumWidth(fontMetrics().averageCharWidth() * 7); // Johann 02.12: kleiner, damit ausgeklappt kein Breiten-Overflow
 		nedit->setFixedHeight(fh);
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
@@ -2612,7 +2612,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		tcombo->setSizeAdjustPolicy(QComboBox::AdjustToContents); // Johann 01.12: auto-breit = voll lesbar, kein Overflow
 		// Johann 01.12: QComboBox hat minimumSize 0 — im schmalen Dock wurde der Typ-Dropdown
 		// auf 0 px gepresst und verschwand. Festes Minimum hält ihn sichtbar.
-		tcombo->setMinimumWidth(fontMetrics().averageCharWidth() * 9 + 14);
+		tcombo->setMinimumWidth(fontMetrics().averageCharWidth() * 7 + 12); // Johann 02.12: kleineres Minimum — ausgeklappte Zeilen passen jetzt ins Dock
 		tcombo->setFixedHeight(fh);
 		tcombo->setToolTip(QStringLiteral(
 			"Wert-Eingarte: Text, Zahl 0-255 (Regler), HEX (Farbpicker), px (Dropdown), Bool, Enum (Dropdown), Datei (Picker)"));
