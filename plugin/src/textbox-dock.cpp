@@ -1899,6 +1899,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *id_layout = new QHBoxLayout(id_bar);
 	id_layout->setContentsMargins(0, 0, 0, 0);
 	id_layout->setSpacing(8);
+	id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #3C404D; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #464B59; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz));
 
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
 	id_prefix->setObjectName(QStringLiteral("tbIdPrefix"));
