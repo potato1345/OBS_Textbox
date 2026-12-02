@@ -1748,13 +1748,13 @@ void TextboxDock::refreshTheme()
 	 * tokens (grey4 button, grey1 border, grey6/grey7 inputs, grey5 disabled). */
 	if (dark) {
 		setStyleSheet(QStringLiteral(
-			"QPushButton { background-color: #3C404D; color: #FFFFFF;"
+			"QPushButton { margin: 0px; padding: 0px; background-color: #3C404D; color: #FFFFFF;"
 			" border: 1px solid #3C404D; border-radius: 4px; }"
 			"QPushButton:hover { background-color: #464B59; border-color: #5B6273; }"
 			"QPushButton:pressed { background-color: #1D1F26; }"
 			"QPushButton:disabled { background-color: #323540; color: #969696;"
 			" border-color: #323540; }"
-			"QComboBox { background-color: #3C404D; color: #FFFFFF;"
+			"QComboBox { margin: 0px; padding: 0px; background-color: #3C404D; color: #FFFFFF;"
 			" border: 1px solid #3C404D; border-radius: 4px; }"
 			"QComboBox:hover { border-color: #5B6273; }"
 			"QComboBox::drop-down { border: none; width: 22px; }"
