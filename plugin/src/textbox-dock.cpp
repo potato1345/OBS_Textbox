@@ -2489,7 +2489,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *btn = new QPushButton(hex.toUpper(), css_frame);
 			btn->setObjectName(QStringLiteral("tbTextColor"));
 			btn->setFixedHeight(fh);
-			btn->setMinimumWidth(fontMetrics().averageCharWidth() * 8); // Johann 01.12: HEX-Button kleiner, kein Overflow
+			btn->setMinimumWidth(fontMetrics().averageCharWidth() * 5); // Johann 02.12: HEX-Button kleiner, kein Overflow
 			paint_color_swatch(btn, hex);
 			QObject::connect(btn, &QPushButton::clicked, btn, [btn, on_change, paint_color_swatch]() {
 				const QColor chosen = QColorDialog::getColor(QColor(btn->text()), btn);
@@ -2515,9 +2515,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			combo->setCurrentText(value.isEmpty() ? QStringLiteral("8px") : value);
 			combo->setFixedHeight(fh);
 			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 6); // Johann 01.12: Wert-Dropdown auto-breit
-			combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+			combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Begrenzung statt sizeHint-Minimum
+			combo->setMinimumContentsLength(4);
 			QObject::connect(combo, &QComboBox::currentTextChanged, combo,
-					 [on_change](const QString &) { on_change(); });
+					[on_change](const QString &) { on_change(); });
 			return {combo, [combo]() {
 					return combo->currentText();
 				}};
@@ -2536,7 +2537,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *combo = new QComboBox(css_frame);
 			combo->setFixedHeight(fh);
 			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 6); // Johann 01.12: Wert-Dropdown auto-breit
-			combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+			combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Begrenzung statt sizeHint-Minimum
+			combo->setMinimumContentsLength(4);
 			const int kScaleValues[] = {1, 2, 3, 4, 6, 8, 10, 12};
 			int sidx = 2; // Default "3x"
 			for (int si = 0; si < 8; ++si) {
@@ -2609,7 +2611,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		nedit->setCompleter(comp);
 		nedit->setAccessibleName(QStringLiteral("Name der CSS-Regel %1").arg(name));
 		auto *tcombo = new QComboBox(css_frame);
-		tcombo->setSizeAdjustPolicy(QComboBox::AdjustToContents); // Johann 01.12: auto-breit = voll lesbar, kein Overflow
+		tcombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: AdjustToContents machte Min-Breite = sizeHint -> Overflow
+		tcombo->setMinimumContentsLength(6);
 		// Johann 01.12: QComboBox hat minimumSize 0 — im schmalen Dock wurde der Typ-Dropdown
 		// auf 0 px gepresst und verschwand. Festes Minimum hält ihn sichtbar.
 		tcombo->setMinimumWidth(fontMetrics().averageCharWidth() * 7 + 12); // Johann 02.12: kleineres Minimum — ausgeklappte Zeilen passen jetzt ins Dock
