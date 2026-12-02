@@ -1889,7 +1889,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// und DragBars empfangen nie Mouse-Events — genau die gemeldeten Bugs).
 
 	auto *inner_layout = new QVBoxLayout(card_widget);
-	inner_layout->setContentsMargins(0, 0, 0, 0);
+	inner_layout->setContentsMargins(6, 0, 6, 2); // Johann 02.12: Karten-Innenrand zurück (0er Margins ließen Unterboxen Rand bis Rand)
 	inner_layout->setSpacing(8);
 
 	auto *id_bar = new QFrame(card_widget);
@@ -1899,7 +1899,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// (Johann 27.11: Luft oben/unten der ID-Eingabe).
 	id_bar->setFixedHeight(btn_sz);
 	auto *id_layout = new QHBoxLayout(id_bar);
-	id_layout->setContentsMargins(0, 0, 0, 0);
+	id_layout->setContentsMargins(6, 0, 6, 0); // Johann 02.12: ID-Bar-Innenrand zurück
 	id_layout->setSpacing(8);
 	id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #3C404D; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #464B59; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz));
 
@@ -1975,7 +1975,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	rows_frame->setAttribute(Qt::WA_StyledBackground, true);
 	auto *rows_layout = new QVBoxLayout(rows_frame);
-	rows_layout->setContentsMargins(0, 0, 0, 0);
+	rows_layout->setContentsMargins(4, 0, 4, 2); // Johann 02.12: Unterboxen-Rand zurück (Zeilen waren Rand bis Rand)
 	rows_layout->setSpacing(8);
 
 	auto *rows_bar = new QHBoxLayout();
@@ -2243,7 +2243,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_grp->setToolTip(QStringLiteral("Karten-Farbprofil (Text/Box/Ecken/Deckkraft)"));
 	prof_grp->setAttribute(Qt::WA_StyledBackground, true);
 	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
-	prof_grp_layout->setContentsMargins(0, 0, 0, 0);
+	prof_grp_layout->setContentsMargins(4, 0, 4, 4); // Johann 02.12: Profil-Unterboxen-Rand zurück
 	prof_grp_layout->setSpacing(8);
 
 	auto *prof_row = new QHBoxLayout();
@@ -2313,7 +2313,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	css_frame->setStyleSheet(QStringLiteral("QGroupBox { padding-top: 0px; }"));
 	auto *css_layout = new QVBoxLayout(css_frame);
-	css_layout->setContentsMargins(0, 0, 0, 0);
+	css_layout->setContentsMargins(8, 8, 8, 8); // Johann 02.12: generelle Regeln wieder mit Rand (waren zusammengequetscht)
 	css_layout->setSpacing(8);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
@@ -2421,10 +2421,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	};
 
 	// Einklappen/ausklappen der CSS-Regelzeilen.
-	QObject::connect(lbl_css, &QToolButton::clicked, this, [this, lbl_css, css_collapsed, css_rows, css_frame]() {
+	QObject::connect(lbl_css, &QToolButton::clicked, this, [this, lbl_css, css_collapsed, css_rows, css_frame, refresh_item]() {
 		*css_collapsed = !*css_collapsed;
 		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
-						     : QStringLiteral("▼ GENERELLE CSS-REGELN");
+				: QStringLiteral("▼ GENERELLE CSS-REGELN");
 		lbl_css->setText(title);
 		for (auto &r : *css_rows) {
 			r.name_edit->setVisible(!*css_collapsed);
@@ -2433,6 +2433,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			if (r.drag_bar)
 				r.drag_bar->setVisible(!*css_collapsed);
 		}
+		refresh_item(); // Johann 02.12: ohne Re-SizeHint blieb das Item nach Collapse groß (Leerraum, Inhalt unsichtbar)
 	});
 
 	auto collect_css = [this, card_id, css_rows]() -> bool {
@@ -2749,7 +2750,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				 });
 	};
 
-	auto rebuild_css_rows = [this, card_id, css_layout, css_frame, css_rows, make_rule_row, css_collapsed]() {
+	auto rebuild_css_rows = [this, card_id, css_layout, css_frame, css_rows, make_rule_row, css_collapsed, refresh_item]() {
 		while (css_layout->count() > 1) {
 			QLayoutItem *it = css_layout->takeAt(1);
 			// Die Regelzeilen sind SUB-LAYOUTS (QHBoxLayout) — nur die Hülle zu
@@ -2812,27 +2813,39 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		seed("--box-x", "px", QString::number(c->box_x) + QStringLiteral("px"));
 		seed("--box-y", "px", QString::number(c->box_y) + QStringLiteral("px"));
 		seed("--box-scale", "enum", QString::number(c->box_scale));
-	};
+		refresh_item(); // Johann 02.12: Profil-Wechsel rebuildet Zeilen — Item-Höhe neu
+		};
 
 	rebuild_css_rows();
 
-	connect(css_add_btn, &QPushButton::clicked, this, [make_rule_row, collect_css, schedule_save]() {
+	connect(css_add_btn, &QPushButton::clicked, this, [make_rule_row, collect_css, schedule_save, refresh_item]() {
 		make_rule_row(QStringLiteral("--"), QStringLiteral("text"), QString());
 		if (collect_css())
 			schedule_save();
+		refresh_item(); // Johann 02.12: neue Regelzeile musste Item-Höhe aktualisieren
 	});
 
 	connect(css_del_btn, &QPushButton::clicked, this,
-		[this, card_id, css_layout, css_frame, css_rows, collect_css, schedule_save]() {
+		[this, card_id, css_layout, css_frame, css_rows, collect_css, schedule_save, refresh_item]() {
 			if (css_rows->empty())
 				return;
 			QLayoutItem *it = css_layout->takeAt(css_layout->count() - 1);
-			if (QWidget *w = it->widget())
+			// Regelzeilen sind SUB-LAYOUTS — nur `delete it` ließ Kinder als Waisen
+			// im Frame stapeln (Johann 02.12: "zusammengequetscht/ineinander").
+			if (QLayout *sub = it->layout()) {
+				while (QLayoutItem *si = sub->takeAt(0)) {
+					if (QWidget *w = si->widget())
+						w->deleteLater();
+					delete si;
+				}
+			} else if (QWidget *w = it->widget()) {
 				w->deleteLater();
+			}
 			delete it;
 			css_rows->pop_back();
 			if (collect_css())
 				schedule_save();
+			refresh_item();
 		});
 
 	// IMP-H7: Karten-Vorlage per Pfad-Eingabe (statt Dropdown). leer =
@@ -2845,7 +2858,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			       "Vorlagen-Ordner; voller Pfad = direkte Datei. Ordner-Icon wählt eine .html."));
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
-	tpl_grp_layout->setContentsMargins(0, 0, 0, 0);
+	tpl_grp_layout->setContentsMargins(4, 0, 4, 4); // Johann 02.12: Vorlage-Unterboxen-Rand zurück
 	tpl_grp_layout->setSpacing(8);
 	auto *tpl_row = new QHBoxLayout();
 	tpl_row->setContentsMargins(0, 0, 0, 0);
