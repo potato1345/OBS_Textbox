@@ -79,6 +79,8 @@ public:
 	QSize minimumSizeHint() const override { return QSize(0, 0); }
 };
 
+struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QColor bg = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#464B59") : QColor("#3C404D"); const QColor bd = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D"); p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) p.drawPixmap((width() - pm.width()) / 2, (height() - pm.height()) / 2, pm); } } int sz_; };
+
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
 class DragBar : public QPushButton {
@@ -1913,7 +1915,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	 * ID-Zeile hinaus und wirkt zu hoch (Johann, 27.11). */
 	id_edit->setFixedHeight(btn_sz); // Johann 01.12: exakt gleiche Höhe wie alle Buttons
 
-	auto *style_toggle_btn = new QPushButton(id_bar);
+	auto *style_toggle_btn = new IconSquareButton(btn_sz, id_bar);
 	style_toggle_btn->setObjectName(QStringLiteral("tbStyleToggle"));
 	style_toggle_btn->setFixedSize(btn_sz, btn_sz);
 	style_toggle_btn->setIcon(theme_icon("chevron_down.svg"));
@@ -1922,7 +1924,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_toggle_btn->setAccessibleName(QStringLiteral("Stil-Optionen einklappen"));
 	style_toggle_btn->setProperty("class", "iconbtn");
 
-	auto *dup_btn = new QPushButton(id_bar);
+	auto *dup_btn = new IconSquareButton(btn_sz, id_bar);
 	dup_btn->setObjectName(QStringLiteral("tbDupBtn"));
 	dup_btn->setFixedSize(btn_sz, btn_sz);
 	dup_btn->setIcon(theme_icon("copy.svg"));
@@ -1931,7 +1933,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	dup_btn->setAccessibleName(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
 	dup_btn->setProperty("class", "iconbtn");
 
-	auto *del_btn = new QPushButton(id_bar);
+	auto *del_btn = new IconSquareButton(btn_sz, id_bar);
 	del_btn->setObjectName(QStringLiteral("tbDelBtn"));
 	del_btn->setFixedSize(btn_sz, btn_sz);
 	del_btn->setIcon(theme_icon("trash.svg"));
