@@ -1748,7 +1748,7 @@ void TextboxDock::refreshTheme()
 	 * tokens (grey4 button, grey1 border, grey6/grey7 inputs, grey5 disabled). */
 	if (dark) {
 		setStyleSheet(QStringLiteral(
-			"QPushButton { margin: 0px; padding: 0px; background-color: #3C404D; color: #FFFFFF;"
+			"QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #3C404D; color: #FFFFFF;"
 			" border: 1px solid #3C404D; border-radius: 4px; }"
 			"QPushButton:hover { background-color: #464B59; border-color: #5B6273; }"
 			"QPushButton:pressed { background-color: #1D1F26; }"
@@ -1788,7 +1788,7 @@ void TextboxDock::refreshTheme()
 			"QScrollBar::handle:vertical { background-color: #5B6273; border-radius: 4px; min-height: 30px; }"
 			"QScrollBar::handle:vertical:hover { background-color: #6E7A8D; }"
 			"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
-			"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"));
+			"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }").arg(tb_icon_sz(this)));
 	} else {
 		setStyleSheet(QString());
 	}
