@@ -1883,7 +1883,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *item = new QListWidgetItem(); // früh deklariert: refresh_item capturen ihn
 	auto *card_widget = new QWidget(this);
 	card_widget->setProperty("tbCardId", QString::fromUtf8(card.id.c_str()));
-	card_widget->setMinimumWidth(fontMetrics().averageCharWidth() * 28);
+	card_widget->setMinimumWidth(fontMetrics().averageCharWidth() * 18); // Johann 02.12: 28*acw≈490px war breiter als der 346px-Viewport -> ausgeklappte Karten liefen übers Dock
 	// KEIN WA_TransparentForMouseEvents: sonst fallen alle Clicks durch die
 	// Karte durch in den Viewport (QListWidget-Selektion = blau, Edit-Felder
 	// und DragBars empfangen nie Mouse-Events — genau die gemeldeten Bugs).
@@ -1959,10 +1959,18 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				mark_card_dirty_and_schedule(this, card_id);
 			};
 
-			auto refresh_item = [card_widget, item]() {
+			auto refresh_item = [this, card_widget, item]() {
 				// Item-Höhe nach Expand/Collapse/Row-Änderung neu berechnen — sonst bleibt das
 				// Listen-Item auf alter Größe stehen und stretcht den Content (ID-Luft, Johann 27.11).
-				item->setSizeHint(card_widget->sizeHint());
+				// Breiten-Cap: tbCardList malt Items bei sizeHint().width() und ignoriert den
+				// Viewport-Clip — ausgeklappte Regeln (17 Zeilen, HEX-Buttons) blähten die Karte
+				// auf 490px und der Inhalt lief übers Dock (Johann 02.12: Spacing/Overflow).
+				// Höhe bleibt ungecappt, Breite = Viewportbreite (ScrollArea passt sie ohnehin).
+				const int vw = tbCardList_->viewport()->width();
+				QSize sh = card_widget->sizeHint();
+				if (vw > 0)
+					sh.setWidth(vw);
+				item->setSizeHint(sh);
 			};
 
 	// Titel leer: der Header ist lbl_rows (mit Buttons). Der QGroupBox-Titel war ein
@@ -3221,7 +3229,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	// Als QListWidgetItem in die Liste einfügen
 	item->setData(Qt::UserRole, QString::fromUtf8(card.id.c_str()));
-	item->setSizeHint(card_widget->sizeHint());
+	QSize sh0 = card_widget->sizeHint();
+	const int vw0 = tbCardList_->viewport()->width();
+	if (vw0 > 0)
+		sh0.setWidth(vw0); // Breiten-Cap wie refresh_item
+	item->setSizeHint(sh0);
 	tbCardList_->addItem(item);
 	tbCardList_->setItemWidget(item, card_widget);
 	return item;
