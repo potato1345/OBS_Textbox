@@ -15,8 +15,18 @@
 #include "textbox-import.hpp"
 #include "textbox-state.hpp"
 
+#include <obs.h>
+#include <obs-frontend-api.h>
+#include <util/config-file.h>
+
 #include <QFrame>
+#include <QDockWidget>
+#include <QApplication>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QToolButton>
 #include <QPushButton>
+#include <QAbstractButton>
 #include <QIcon>
 #include <QWidget>
 #include <QTimer>
@@ -164,6 +174,20 @@ private:
 	QListWidgetItem *create_row_item(const TextboxCard &card);
 	// Entfernt alle Zeilen-Widgets und baut sie aus state_.cards neu auf.
 	void rebuild_rows();
+	// Johann 02.12: PTZ rechnet seine Button-Groesse erst nach dem Theme-Polish
+	// (QDockWidget font-size) im showEvent neu — unser Konstruktor maass den
+	// ungepolishten App-Font (30px). Diese Methode rechnet tb_icon_sz am
+	// gepolishten Font, resize alle IconSquareButtons/Combos/Edits und baut
+	// die Karten neu. showEvent ruft sie; refreshTheme ebenso.
+	void refresh_icon_sizes();
+	void apply_top_row_margins(); // Johann 02.12: Top-Row-Margins/Combo-Breite nach finaler Groesse
+	void rebuild_deferred(); // Johann 03.12: Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
+	int m_icon_sz_applied = -1;
+protected:
+	void showEvent(QShowEvent *event) override;
+	// PTZ recalct seine Groesse in resizeEvent — der Dock-Resize occurs erst
+	// nach Theme/Font-Anwendung, also fangt er die vergroesserte Schrift.
+	void resizeEvent(QResizeEvent *event) override;
 	// Aktualisiert die beiden Top-Combos (Schnellprofile + Kartensuche).
 	void refresh_top_row();
 	// Aktiviert/deaktiviert den Löschen-Button des Schnellprofil-Combos.
@@ -202,19 +226,65 @@ private:
 	QString icon_dir_;
 	TextboxState state_;
 	QComboBox *profil_select_ = nullptr;
+	QWidget *tb_top_row_ = nullptr; // Johann 02.12: Top-Leiste fuer symmetrische Rand-Margins
+	QHBoxLayout *top_row_ = nullptr;
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;
 	SearchPopup *search_popup_ = nullptr;
 	CardListWidget *tbCardList_ = nullptr;
 	QScrollArea *dock_scroll_ = nullptr;
 	QLabel *dock_status_lbl_ = nullptr;
-	QToolButton *dock_status_close_ = nullptr; // c1: Fehlermeldung per Hand schließen
+	QPushButton *dock_status_close_ = nullptr; // c1: Fehlermeldung per Hand schließen
 	QTimer *dock_status_timer_ = nullptr;      // c1: Auto-dismiss der Statusmeldung
 	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
 
 	};
 
-// Einheitliche Icon-Button-Größe: Höhe == Breite, mindestens 28px, font-basiert.
+// Einheitliche Icon-Button-Größe: Kopiert aus obs-ptz refreshTheme() — exakte
+// PTZ-Formel mit OBS-Density-Support (Classic/Compact/Normal/Comfortable).
 // Standalone (außerhalb der Klasse) damit alle Widget-Typen im Dock sie nutzen können.
-static int tb_icon_sz(const QWidget *w) { return qMax(28, w->fontMetrics().height() + 12); }
+static int tb_icon_sz(const QWidget *w)
+{
+	int floor_sz = 30;
+	int font_off = 8;
+	if (config_t *cfg = obs_frontend_get_user_config()) {
+		switch ((int)config_get_int(cfg, "Appearance", "Density")) {
+		case -2: floor_sz = 18; font_off = 2; break;   /* Classic */
+		case -3: floor_sz = 22; font_off = 4; break;   /* Compact */
+		case -5: floor_sz = 36; font_off = 10; break;  /* Comfortable */
+		default: floor_sz = 30; font_off = 8; break;   /* Normal */
+		}
+	}
+	QLabel probe;
+	// Johann 03.12: 'die kleinen Buttons wie in OBS' -> live-Geometrie der
+	// OBS-native Quelle-Kontrollknopfe ("Eigenschaften"/"Filter") uebernehmen
+	// (gemessen 46x46), NICHT die grossen PTZ-Knopfe. Quellen-Reihenfolge:
+	// OBS-native Kontrollknopf -> PTZControls-QToolButton -> Probe-Font.
+	for (QWidget *t : QApplication::allWidgets()) {
+		auto *b = qobject_cast<QAbstractButton *>(t);
+		if (!b || !b->isVisible() || b->width() <= 0)
+			continue;
+		const QString an = b->accessibleName().isEmpty() ? b->text() : b->accessibleName();
+		if (b->objectName() == QLatin1String("propertiesButton") ||
+		    b->objectName() == QLatin1String("filterButton") ||
+		    an.startsWith(QLatin1String("Eigenschaften")) ||
+		    an == QLatin1String("Filter")) {
+			return qMax(floor_sz, b->width());
+		}
+	}
+	for (QWidget *t : QApplication::allWidgets()) {
+		if (QString(t->metaObject()->className()) != QLatin1String("PTZControls"))
+			continue;
+		for (const QToolButton *b : t->findChildren<QToolButton *>()) {
+			if (b->isVisible() && b->width() > 0 && b->width() == b->height()) {
+				// Copy live PTZ size (Johann: not our invented size)
+				return qMax(floor_sz, b->width());
+			}
+		}
+		break;
+	}
+	probe.setFont(w->font());
+	probe.setText(QStringLiteral("Ag"));
+	return qMax(floor_sz, probe.sizeHint().height() + font_off);
+}
