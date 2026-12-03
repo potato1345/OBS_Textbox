@@ -257,6 +257,10 @@ protected:
 	QHash<QString, bool> m_rows_collapsed;
 	QHash<QString, bool> m_css_collapsed;
 
+	// Johann 03.12: per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
+	int m_split_rows_px = -1;
+	int m_split_css_px = -1;
+
 };
 
 // Einheitliche Icon-Button-Größe: Kopiert aus obs-ptz refreshTheme() — exakte
@@ -289,8 +293,10 @@ static int tb_icon_sz(const QWidget *w)
 		    an.startsWith(QLatin1String("Eigenschaften")) ||
 		    an == QLatin1String("Filter")) {
 		// Johann 03.12: Text-Knopfe sind breit; unsere Quadrat-Buttons brauchen
-		// deren HOEHE (gemessen 36px), nicht Breite.
-		return qMax(floor_sz, b->height());
+		// deren VISUELLE Hoehe. OBS malt propertiesButton/filterButton mit ~3px
+		// Margin oben/unten (gemessen: Widget 36px, sichtbar 30px in Density
+		// Normal). Also Widget-Hoehe minus Margin, nie unter dem Density-Floor.
+		return qMax(floor_sz, b->height() - 6);
 		}
 	}
 	for (QWidget *t : QApplication::allWidgets()) {

@@ -83,6 +83,64 @@ struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz,
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
+// Johann 03.12: verticaler Splitter-Strich zwischen Name-Feld und Wert-Box.
+// Dragen nach links/rechts stellt die Breite des linken Feldes ein; das rechte
+// Feld nimmt den Rest. Die Breite wird pro Abschnitt (Zeilen / CSS-Regeln)
+// global geteilt, damit alle Zeilen exakt gleich groß bleiben (Johann: Felder
+// sollen sich nicht von alleine umstellen).
+class SplitHandle : public QWidget {
+public:
+	SplitHandle(int h, QWidget *parent, std::function<int()> getter, std::function<void(int)> setter)
+		: getter_(std::move(getter)), setter_(std::move(setter))
+	{
+		setFixedWidth(5);
+		setFixedHeight(h);
+		setCursor(Qt::SizeHorCursor);
+		setToolTip(QStringLiteral("Ziehen: Breite des linken Feldes anpassen"));
+		setAccessibleName(QStringLiteral("Breite-Anfasser links"));
+	}
+
+protected:
+	void mousePressEvent(QMouseEvent *event) override
+	{
+		if (event->button() == Qt::LeftButton) {
+			grab_x_ = event->globalPosition().x();
+			pressed_ = true;
+			update();
+		}
+	}
+	void mouseMoveEvent(QMouseEvent *event) override
+	{
+		if (!pressed_)
+			return;
+		const int dx = int(event->globalPosition().x() - grab_x_);
+		if (dx != 0) {
+			setter_(getter_() + dx);
+			grab_x_ = event->globalPosition().x();
+		}
+	}
+	void mouseReleaseEvent(QMouseEvent *) override
+	{
+		pressed_ = false;
+		update();
+	}
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		const QColor c = pressed_ ? QColor(QStringLiteral("#C8CED8"))
+			: underMouse() ? QColor(QStringLiteral("#8A93A8"))
+			: QColor(QStringLiteral("#5B6273"));
+		p.setPen(c);
+		p.drawLine(width() / 2, 2, width() / 2, height() - 3);
+	}
+
+private:
+	std::function<int()> getter_;
+	std::function<void(int)> setter_;
+	bool pressed_ = false;
+	qreal grab_x_ = 0;
+};
+
 class DragBar : public IconSquareButton {
 public:
 	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
@@ -1170,7 +1228,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	auto *root_layout = new QVBoxLayout(this);
 	root_layout->setContentsMargins(0, 0, 0, 0);
-	root_layout->setSpacing(8);
+	// Johann 03.12: Root-spacing 0 — der Suchleisten->Karten-Abstand kommt
+	// jetzt aus List-Padding+Wrapper (4+4=8); Leiste->Buttons via Bar-Margin 8.
+	root_layout->setSpacing(0);
 	root_layout->addWidget(dock_scroll_);
 
 	auto *content = new QFrame();
@@ -1210,7 +1270,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tbTopRow->setAttribute(Qt::WA_StyledBackground, true);
 
 	auto *tb_layout = new QVBoxLayout(tbTopRow);
-	tb_layout->setContentsMargins(0, 0, 0, 0);
+	tb_layout->setContentsMargins(0, 8, 0, 0); // Johann 03.12: oberer Abstand zur ersten Box (Suche) = 8 wie Box-zu-Box-Abstand
 	tb_layout->setSpacing(8);
 
 	auto *top_row = new QHBoxLayout();
@@ -1355,14 +1415,14 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tbCardList_->setSelectionMode(QAbstractItemView::SingleSelection);
 	tbCardList_->setFocusPolicy(Qt::StrongFocus);
 	tbCardList_->setUniformItemSizes(false);
-	tbCardList_->setSpacing(4);
+	tbCardList_->setSpacing(4); // Johann 03.12: QListView::setItemWrapper randet jedes Karten-Widget mit +spacing (Qt ItemWidgetWrapper) — sichtbare Kartenlücke = 2*spacing = 8 wie Boxen-Abstand
 	tbCardList_->setContentsMargins(0, 0, 0, 0);
 	// Style-Default-Viewport-Margins (4,2) weg: sonst extra Luft über der ID-Zeile (Johann 27.11).
 	tbCardList_->set_viewport_margins(0, 0, 0, 0);
 	// Johann 02.12: Theme-QSS gab QListView padding 6 links / 2 rechts -> Karten
 	// asymmetrisch. Eigene Scoped-QSS erzwingt 6/6: Karten-Hintergrund
 	// 1562..1896 im Viewport 1556..1902 = centered, Rand symmetrisch.
-	tbCardList_->setStyleSheet(QStringLiteral("#OBSDock QListView#tbCardList { padding-left: 6px; padding-right: 6px; }")); // Johann 03.12: Theme-QSS (6/2) mit hoeherer Spezifika auf symmetrisch 6/6 overridden
+	tbCardList_->setStyleSheet(QStringLiteral("#OBSDock QListView#tbCardList { padding-left: 6px; padding-right: 6px; padding-top: 4px; }")); // Johann 03.12: symmetrisch 6/6; oben 4 + Wrapper-Rand 4 = Abstand Suchleiste->erste Karte 8
 	tbCardList_->setObjectName(QStringLiteral("tbCardList"));
 	// Eigene Mini-Scrollbar weg: scrollen läuft über die Dock-ScrollArea (Johann 28.11).
 	tbCardList_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -1461,7 +1521,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	content_layout->addWidget(tbCardList_, 1);
 
 	auto *bottom_toolbar = new QHBoxLayout();
-	bottom_toolbar->setContentsMargins(6, 4, 18, 4); // Johann 02.12: Rand = Karten-Rand (6 links / 18=Padding+Gutter rechts)
+	bottom_toolbar->setContentsMargins(6, 8, 18, 8); // Johann 03.12: Abstand Liste->Buttons = 8 (Root-spacing 0), unten 8 wie oben
 	bottom_toolbar->setSpacing(8);
 
 	auto make_tool_btn = [this, content](const QString &obj_name, const char *icon_name,
@@ -1955,7 +2015,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	id_layout->addWidget(dup_btn);
 	id_layout->addWidget(del_btn);
 	inner_layout->addWidget(id_bar);
-	inner_layout->addSpacing(2);
+	// Johann 03.12: kein extra addSpacing(2) — ID-Zeile→Spezifische-Box = einheitlich 8
 
 	// IMP-G: Zeilen dynamisch (1..8) — Label + Wert, mit +/- Steuerung.
 	const std::string card_id = card.id;
@@ -1987,9 +2047,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Titel leer: der Header ist lbl_rows (mit Buttons). Der QGroupBox-Titel war ein
 	// Duplikat der Zeile und blähte den Bereich unter der ID-Eingabe (Johann 27.11).
 	auto *rows_frame = new QGroupBox(QString(), card_widget);
-	// OBS-Theme reserviert QGroupBox padding-top für den (hier leeren) Titel —
-	// lokal auf 0 setzen, sonst bleibt die Luft unter der ID-Eingabe (Johann 27.11).
-	rows_frame->setStyleSheet(QStringLiteral("QGroupBox { padding-top: 0px; }"));
+	// OBS-Theme-Shorthand-padding/margin inflationiert die Box nach unten/rechts —
+	// nur padding-top:0 reichte nicht (Zeile→PROFIL-Lücke 30px statt 8px, Johann
+	// 03.12: "Spacing zwischen Boxen nicht gleich"). Voll override: Rand = Layout-margin.
+	rows_frame->setStyleSheet(QStringLiteral(
+		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid #3C404D; border-radius: 4px; }"));
 	// Vertikal nie über sizeHint wachsen — Item-Stretch darf Zeilen nicht auseinanderziehen.
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	rows_frame->setAttribute(Qt::WA_StyledBackground, true);
@@ -2077,11 +2139,26 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
 		ledit->setToolTip(QStringLiteral(
 			"CSS-Variablenname dieser Zeile (mit -- Präfix). Im gerenderten HTML als var(--…) referenzierbar; leer/ohne -- => --zeile-N."));
-		ledit->setFixedWidth(fontMetrics().averageCharWidth() * 10);
+		ledit->setFixedWidth(m_split_rows_px > 0 ? m_split_rows_px
+			: fontMetrics().averageCharWidth() * 10);
 		ledit->setFixedHeight(fh);
 		auto *vedit = new QLineEdit(value, card_widget);
 		vedit->setPlaceholderText(QStringLiteral("Text dieser Zeile"));
 		vedit->setFixedHeight(fh);
+		// Johann 03.12: verticaler Drag-Strich zwischen Regel-Name und Wert-Box.
+		auto *split = new SplitHandle(fh, card_widget,
+			[ledit]() { return ledit->width(); },
+			[this, ledit, card_widget](int w) {
+				const int cw = std::clamp(w, 24, card_widget->width() - 150);
+				// Johann 03.12: eine Zeile ziehen => alle Regelzeilen der Karte
+				// bekommen sofort exakt dieselbe Breite (alle gleich groß).
+				for (auto *e : card_widget->findChildren<QLineEdit*>())
+					if (e->placeholderText() == QStringLiteral("--zeile-N"))
+						e->setFixedWidth(cw);
+				m_split_rows_px = cw;
+			});
+		if (*rows_collapsed)
+			split->setVisible(false);
 		auto *drag_bar = new DragBar(btn_sz, card_widget);
 		drag_bar->row_index_cb = [label_edits, ledit]() {
 			for (size_t i = 0; i < label_edits->size(); ++i)
@@ -2163,6 +2240,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			drag_bar->setVisible(false);
 		}
 		row->addWidget(ledit, 0, Qt::AlignVCenter);
+		row->addWidget(split, 0, Qt::AlignVCenter);
 		row->addWidget(vedit, 1, Qt::AlignVCenter);
 		row->addWidget(drag_bar, 0, Qt::AlignVCenter);
 		rows_layout->addLayout(row);
@@ -2262,6 +2340,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *prof_grp = new QGroupBox(QStringLiteral("PROFIL"), style_section);
 	prof_grp->setToolTip(QStringLiteral("Karten-Farbprofil (Text/Box/Ecken/Deckkraft)"));
 	prof_grp->setAttribute(Qt::WA_StyledBackground, true);
+	// Theme-padding/margin-override: Titel braucht 14px Kopfzone, sonst 0 —
+	// Abstände zu den Nachbarboxen = layout spacing 8 (Johann 03.12).
+	prof_grp->setStyleSheet(QStringLiteral(
+		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid #3C404D; border-radius: 4px; }"));
 	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
 	prof_grp_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder
 	prof_grp_layout->setSpacing(8);
@@ -2330,7 +2412,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *css_frame = new QGroupBox(QString(), style_section);
 	css_frame->setObjectName(QStringLiteral("tbCssRules"));
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
-	css_frame->setStyleSheet(QStringLiteral("QGroupBox { padding-top: 0px; }"));
+	// Voll-padding/margin-override wie rows_frame — einheitliche 8px Boxabstände (Johann 03.12).
+	css_frame->setStyleSheet(QStringLiteral(
+		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid #3C404D; border-radius: 4px; }"));
 	auto *css_layout = new QVBoxLayout(css_frame);
 	css_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder
 	css_layout->setSpacing(8);
@@ -2619,7 +2703,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		row->setSpacing(6); // Johann 02.12: Zeilen mussten ins schmale Dock passen (8er Spacing + Min-Breiten erzeugten Overflow)
 		auto *nedit = new QLineEdit(name, css_frame);
 		nedit->setPlaceholderText(QStringLiteral("--variable"));
-		nedit->setMinimumWidth(fontMetrics().averageCharWidth() * 7); // Johann 02.12: kleiner, damit ausgeklappt kein Breiten-Overflow
+		// Johann 03.12: festes Name-Feld — bei Typwechsel (0-255 -> px -> 0-255)
+		// durfte das Feld sich nie mitumstellen; alle Zeilen bekommen exakt
+		// dieselbe Breite.
+		nedit->setFixedWidth(m_split_css_px > 0 ? m_split_css_px
+			: fontMetrics().averageCharWidth() * 10);
 		nedit->setFixedHeight(fh);
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
@@ -2631,6 +2719,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		// Johann 01.12: QComboBox hat minimumSize 0 — im schmalen Dock wurde der Typ-Dropdown
 		// auf 0 px gepresst und verschwand. Festes Minimum hält ihn sichtbar.
 		tcombo->setMinimumWidth(fontMetrics().averageCharWidth() * 7 + 12); // Johann 02.12: kleineres Minimum — ausgeklappte Zeilen passen jetzt ins Dock
+		// Johann 03.12: feste Breite — der Auto-Adjust auf den aktuellen Text
+		// ("px" vs "0-255") verschob sonst die Nachbarfelder.
+		tcombo->setFixedWidth(fontMetrics().horizontalAdvance(QStringLiteral("0-255")) + fontMetrics().averageCharWidth() + 18);
 		tcombo->setFixedHeight(fh);
 		tcombo->setToolTip(QStringLiteral(
 			"Wert-Eingarte: Text, Zahl 0-255 (Regler), HEX (Farbpicker), px (Dropdown), Bool, Enum (Dropdown), Datei (Picker)"));
@@ -2663,9 +2754,24 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			r.type_combo->hide();
 			r.value_widget->hide();
 		}
-		row->addWidget(r.name_edit, 3);
-		row->addWidget(r.value_widget, 4);
-		row->addWidget(r.type_combo);
+		// Johann 03.12: verticaler Drag-Strich zwischen Regel-Name und Wert-Box.
+		auto *split = new SplitHandle(fh, css_frame,
+			[nedit]() { return nedit->width(); },
+			[this, nedit, css_frame](int w) {
+				const int cw = std::clamp(w, 24, css_frame->width() - 170);
+				// Johann 03.12: eine Zeile ziehen => alle generellen CSS-Zeilen
+				// der Sektion bekommen sofort exakt dieselbe Breite.
+				for (auto *e : css_frame->findChildren<QLineEdit*>())
+					if (e->placeholderText() == QStringLiteral("--variable"))
+						e->setFixedWidth(cw);
+				m_split_css_px = cw;
+			});
+		if (*css_collapsed)
+			split->hide();
+		row->addWidget(r.name_edit, 0, Qt::AlignVCenter);
+		row->addWidget(split, 0, Qt::AlignVCenter);
+		row->addWidget(r.value_widget, 1, Qt::AlignVCenter);
+		row->addWidget(r.type_combo, 0, Qt::AlignVCenter);
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
 		css_drag->row_hit_cb = [css_rows](double global_y) {
@@ -2735,8 +2841,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				 [onchange](const QString &) { onchange(); });
 
 		// Typ-Wechsel: Wert-Widget neu aufbauen, bisherigen Wert übernehmen.
-		QObject::connect(tcombo, &QComboBox::textActivated, css_frame,
-			 [css_rows, build_value_widget, collect_css, schedule_save, nedit]() {
+		// Johann 03.12: currentIndexChanged statt textActivated — Tastatur
+		// (Down/Up im Dropdown) feuert textActivated nicht, sonst bleibt
+		// das alte Wert-Widget stehen und der Typ wird nicht gespeichert.
+		QObject::connect(tcombo, &QComboBox::currentIndexChanged, css_frame,
+		 [css_rows, build_value_widget, collect_css, schedule_save, nedit](int) {
 				 // Zeiger-Suche statt captured idx — nach Drag-Tausch ist der
 				 // alte Index stale und würde die falsche Zeile neu aufbauen.
 				 size_t k = 0;
@@ -2875,6 +2984,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		QStringLiteral("Pfad zur Vorlagen-HTML. Leer = index.html (classic). Einfacher Name (z.B. minimal) = "
 			       "Vorlagen-Ordner; voller Pfad = direkte Datei. Ordner-Icon wählt eine .html."));
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
+	// Theme-padding/margin-override wie prof_grp — einheitliche 8px Boxabstände (Johann 03.12).
+	tpl_grp->setStyleSheet(QStringLiteral(
+		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid #3C404D; border-radius: 4px; }"));
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
 	tpl_grp_layout->setContentsMargins(4, 0, 4, 4); // Johann 02.12: Vorlage-Unterboxen-Rand zurück
 	tpl_grp_layout->setSpacing(8);
