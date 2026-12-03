@@ -1975,7 +1975,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				// Höhe bleibt ungecappt, Breite = Viewportbreite (ScrollArea passt sie ohnehin).
 				card_widget->layout()->activate();
 				card_widget->updateGeometry();
-				const int vw = tbCardList_->viewport()->contentsRect().width();
+				// Johann 03.12 (Session 149): deterministische Breiten-Kappe auf Listenbreite-20 (fresh-Baseline 326px); contentsRect war nach Expand-Aufblaehung 334 und Collapse setzte sie nie zurueck.
+				const int vw = tbCardList_->width() - 20;
 				QSize sh = card_widget->sizeHint();
 				if (vw > 0)
 					sh.setWidth(vw);
