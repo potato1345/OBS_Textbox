@@ -92,6 +92,19 @@ public:
 	}
 	void set_viewport_margins(int l, int t, int r, int b) { setViewportMargins(l, t, r, b); }
 
+	// Johann 03.12: ausgeklappte Karten-Inhalte durften via viewportSizeHint die
+	// ScrollArea-Viewport-Breite permanent aufblaehen (Karten 326->334 px, Collapse
+	// setzte sie nicht zurueck). Breite wird auf die Viewport-Breite geklemmt;
+	// Hoehe bleibt wie bisher.
+	QSize viewportSizeHint() const override
+	{
+		QSize s = QListWidget::viewportSizeHint();
+		QWidget *vw = viewport();
+		if (vw && vw->width() > 0 && s.width() > vw->width())
+			s.setWidth(vw->width());
+		return s;
+	}
+
 protected:
 	void wheelEvent(QWheelEvent *event) override;
 
