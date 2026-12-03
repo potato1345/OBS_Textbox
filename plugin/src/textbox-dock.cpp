@@ -3236,7 +3236,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Als QListWidgetItem in die Liste einfügen
 	item->setData(Qt::UserRole, QString::fromUtf8(card.id.c_str()));
 	QSize sh0 = card_widget->sizeHint();
-	const int vw0 = tbCardList_->viewport()->contentsRect().width();
+	// Johann 03.12 (Session 149): deterministische Breiten-Kappe wie refresh_item; contentsRect war nach Expand-Aufblaehung 334.
+	const int vw0 = tbCardList_->width() - 20;
 	if (vw0 > 0)
 		sh0.setWidth(vw0); // Breiten-Cap wie refresh_item
 	item->setSizeHint(sh0);
