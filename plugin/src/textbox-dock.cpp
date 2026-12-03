@@ -79,7 +79,7 @@ public:
 	QSize minimumSizeHint() const override { return QSize(0, 0); }
 };
 
-struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QColor bg = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#464B59") : QColor("#3C404D"); const QColor bd = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D"); p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) p.drawPixmap((width() - pm.width()) / 2, (height() - pm.height()) / 2, pm); } } int sz_; };
+struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QColor bg = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#3C404D") : QColor("#272A33"); const QColor bd = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D"); p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) p.drawPixmap((width() - pm.width()) / 2, (height() - pm.height()) / 2, pm); } } int sz_; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
@@ -1362,7 +1362,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Johann 02.12: Theme-QSS gab QListView padding 6 links / 2 rechts -> Karten
 	// asymmetrisch. Eigene Scoped-QSS erzwingt 6/6: Karten-Hintergrund
 	// 1562..1896 im Viewport 1556..1902 = centered, Rand symmetrisch.
-	tbCardList_->setStyleSheet(QStringLiteral("QListView { padding-left: 2px; padding-right: 6px; }"));
+	tbCardList_->setStyleSheet(QStringLiteral("#OBSDock QListView#tbCardList { padding-left: 6px; padding-right: 6px; }")); // Johann 03.12: Theme-QSS (6/2) mit hoeherer Spezifika auf symmetrisch 6/6 overridden
 	tbCardList_->setObjectName(QStringLiteral("tbCardList"));
 	// Eigene Mini-Scrollbar weg: scrollen läuft über die Dock-ScrollArea (Johann 28.11).
 	tbCardList_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -1754,13 +1754,13 @@ void TextboxDock::refreshTheme()
 	 * tokens (grey4 button, grey1 border, grey6/grey7 inputs, grey5 disabled). */
 	if (dark) {
 		setStyleSheet(QStringLiteral(
-			"QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #3C404D; color: #FFFFFF;"
+			"QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #272A33; color: #FFFFFF;"
 			" border: 1px solid #3C404D; border-radius: 4px; }"
-			"QPushButton:hover { background-color: #464B59; border-color: #5B6273; }"
+			"QPushButton:hover { background-color: #3C404D; border-color: #5B6273; }"
 			"QPushButton:pressed { background-color: #1D1F26; }"
 			"QPushButton:disabled { background-color: #323540; color: #969696;"
 			" border-color: #323540; }"
-			"QComboBox { margin: 0px; padding: 0px; background-color: #3C404D; color: #FFFFFF;"
+			"QComboBox { margin: 0px; padding: 0px; background-color: #272A33; color: #FFFFFF;"
 			" border: 1px solid #3C404D; border-radius: 4px; }"
 			"QComboBox:hover { border-color: #5B6273; }"
 			"QComboBox::drop-down { border: none; width: 22px; }"
@@ -1896,7 +1896,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// und DragBars empfangen nie Mouse-Events — genau die gemeldeten Bugs).
 
 	auto *inner_layout = new QVBoxLayout(card_widget);
-	inner_layout->setContentsMargins(2, 0, 6, 2); // Johann 02.12: Unterbox-links-rand auf 6 (Paint-overshoot 4px) -> symmetrisch gecentert
+	inner_layout->setContentsMargins(4, 2, 4, 2); // Johann 03.12: symmetrische Innenraender statt 2/6
 	inner_layout->setSpacing(8);
 
 	auto *id_bar = new QFrame(card_widget);
@@ -1908,7 +1908,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *id_layout = new QHBoxLayout(id_bar);
 	id_layout->setContentsMargins(6, 0, 6, 0); // Johann 02.12: ID-Bar-Innenrand zurück
 	id_layout->setSpacing(8);
-	id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #3C404D; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #464B59; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz));
+	id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #272A33; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #3C404D; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz));
 
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
 	id_prefix->setObjectName(QStringLiteral("tbIdPrefix"));
@@ -1999,8 +1999,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *rows_bar = new QHBoxLayout();
 	rows_bar->setContentsMargins(0, 0, 0, 0);
 	rows_bar->setSpacing(8);
-	auto rows_collapsed = std::make_shared<bool>(false);
-	auto *lbl_rows = make_section_toolbtn(QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"), rows_frame);
+	// Johann 03.12: Collapse-Zustand pro Karte persistent — rebuild_rows
+	// darf Aus-/Einklappt nicht zurücksetzen (halb-leere Box + Reset-Bug).
+	auto rows_collapsed = std::make_shared<bool>(
+		m_rows_collapsed.value(QString::fromStdString(card_id), false));
+	auto *lbl_rows = make_section_toolbtn(
+		*rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
+		                : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"),
+		rows_frame);
 	lbl_rows->setToolTip(QStringLiteral("Spezifische CSS-Regeln ein-/ausklappen"));
 	auto *row_add_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_add_btn->setObjectName(QStringLiteral("tbRowAdd"));
@@ -2030,18 +2036,15 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto move_btns = std::make_shared<std::vector<QWidget *>>();
 
 	connect(lbl_rows, &QToolButton::clicked, rows_frame,
-		[rows_collapsed, label_edits, value_edits, move_btns, lbl_rows, rows_frame, refresh_item]() {
+		[this, card_id, rows_collapsed, lbl_rows]() {
 			*rows_collapsed = !*rows_collapsed;
+			m_rows_collapsed[QString::fromStdString(card_id)] = *rows_collapsed;
 			const QString title = *rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
-							      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN");
+						      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN");
 			lbl_rows->setText(title);
-			for (auto *e : *label_edits)
-				e->setVisible(!*rows_collapsed);
-			for (auto *e : *value_edits)
-				e->setVisible(!*rows_collapsed);
-			for (auto *b : *move_btns)
-				b->setVisible(!*rows_collapsed);
-			refresh_item();
+			// Johann 03.12: kompletter Rebuild — Item-Höhe folgt dem neuen
+			// sizeHint (versteckte Zeilen allein schrumpfen die Hint nicht).
+			rebuild_deferred();
 		});
 
 	auto collect_rows = [this, card_id, label_edits, value_edits]() -> bool {
@@ -2333,8 +2336,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
 	css_bar->setSpacing(8);
-	auto css_collapsed = std::make_shared<bool>(true);
-	auto *lbl_css = make_section_toolbtn(QStringLiteral("▶ GENERELLE CSS-REGELN"), css_frame);
+	auto css_collapsed = std::make_shared<bool>(
+		m_css_collapsed.value(QString::fromStdString(card_id), true));
+	auto *lbl_css = make_section_toolbtn(
+		*css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
+		               : QStringLiteral("▼ GENERELLE CSS-REGELN"),
+		css_frame);
 	lbl_css->setToolTip(QStringLiteral("CSS-Regeln ein-/ausklappen"));
 	auto *css_add_btn = new IconSquareButton(btn_sz, css_frame);
 	css_add_btn->setObjectName(QStringLiteral("tbCssAdd"));
@@ -2434,21 +2441,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	};
 
 	// Einklappen/ausklappen der CSS-Regelzeilen.
-	QObject::connect(lbl_css, &QToolButton::clicked, this, [this, lbl_css, css_collapsed, css_rows, css_frame, card_widget, item, refresh_item]() {
+	QObject::connect(lbl_css, &QToolButton::clicked, this, [this, card_id, lbl_css, css_collapsed]() {
 		*css_collapsed = !*css_collapsed;
+		m_css_collapsed[QString::fromStdString(card_id)] = *css_collapsed;
 		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
-				: QStringLiteral("▼ GENERELLE CSS-REGELN");
+			: QStringLiteral("▼ GENERELLE CSS-REGELN");
 		lbl_css->setText(title);
-		for (auto &r : *css_rows) {
-			r.name_edit->setVisible(!*css_collapsed);
-			r.type_combo->setVisible(!*css_collapsed);
-			r.value_widget->setVisible(!*css_collapsed);
-			if (r.drag_bar) {
-				r.drag_bar->setVisible(!*css_collapsed);
-				if (!*css_collapsed)
-					r.drag_bar->show();
-			}
-		}
 		// Johann 03.12: Collapse/Expand baut die Box komplett neu auf (halb leere Box gefixt).
 		rebuild_deferred();
 	});
@@ -3312,9 +3310,10 @@ void TextboxDock::apply_top_row_margins()
 	if (!top_row_ || !tb_top_row_ || !tbCardList_)
 		return;
 	const int vw = tbCardList_->viewport()->width();
-	// Karten-Paint endet bei viewport-rechts minus Gutter (vw-2); Top-Row-Content
-	// muss exakt dort enden -> rm = tw - vw - 2 (Johann 02.12: Rand gleich wie Karten).
-	const int rm = qMax(6, tb_top_row_->width() - vw - 2);
+	// Karten-Paint endet bei viewport-rechts minus 6px Karten-Padding -> Top-Row-
+	// Content muss exakt dort enden -> rm = (tw - vw) + 6 (Johann 03.12: Rand
+	// bündig mit Karten; alte Formel tw-vw-2 liess die Top-Row 8px überstehen).
+	const int rm = qMax(6, tb_top_row_->width() - vw + 6);
 	top_row_->setContentsMargins(6, 0, rm, 0);
 	if (profil_select_ && card_search_) {
 		const int each = qMax(60, (tb_top_row_->width() - 6 - rm - 48 - 16) / 2);

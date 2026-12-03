@@ -33,6 +33,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QComboBox>
+#include <QHash>
 #include <QStyledItemDelegate>
 #include <QScrollBar>
 #include <QMouseEvent>
@@ -238,8 +239,12 @@ protected:
 	QTimer *dock_status_timer_ = nullptr;      // c1: Auto-dismiss der Statusmeldung
 	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
+	// Johann 03.12: Collapse-Zustände pro Karte, überleben rebuild_rows
+	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
+	QHash<QString, bool> m_rows_collapsed;
+	QHash<QString, bool> m_css_collapsed;
 
-	};
+};
 
 // Einheitliche Icon-Button-Größe: Kopiert aus obs-ptz refreshTheme() — exakte
 // PTZ-Formel mit OBS-Density-Support (Classic/Compact/Normal/Comfortable).
@@ -270,7 +275,9 @@ static int tb_icon_sz(const QWidget *w)
 		    b->objectName() == QLatin1String("filterButton") ||
 		    an.startsWith(QLatin1String("Eigenschaften")) ||
 		    an == QLatin1String("Filter")) {
-			return qMax(floor_sz, b->width());
+		// Johann 03.12: Text-Knopfe sind breit; unsere Quadrat-Buttons brauchen
+		// deren HOEHE (gemessen 36px), nicht Breite.
+		return qMax(floor_sz, b->height());
 		}
 	}
 	for (QWidget *t : QApplication::allWidgets()) {
