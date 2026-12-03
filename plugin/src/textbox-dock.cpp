@@ -91,7 +91,7 @@ struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz,
 class SplitHandle : public QWidget {
 public:
 	SplitHandle(int h, QWidget *parent, std::function<int()> getter, std::function<void(int)> setter)
-		: getter_(std::move(getter)), setter_(std::move(setter))
+		: QWidget(parent), getter_(std::move(getter)), setter_(std::move(setter))
 	{
 		setFixedWidth(5);
 		setFixedHeight(h);
