@@ -1861,8 +1861,10 @@ void TextboxDock::refreshTheme()
 			"QListWidget#tbProfileList::item:hover { background-color: #3C404D; }"
 			"QListWidget#tbProfileList::item:selected { background-color: #5A6172; color: #FFFFFF; }"
 			"QComboBox QAbstractItemView::item { background-color: #464B59; color: #FFFFFF; }"
-			"QComboBox QAbstractItemView::item:hover { background-color: #464B59; }"
-			"QComboBox QAbstractItemView::item:selected { background-color: #464B59; color: #FFFFFF; }"
+			/* Hover/Auswahl grau aber unterscheidbar (#5A6172 wie Drag-Highlight):
+			 * identisch zum Ruhezustand war Pfeiltasten-Navigation unsichtbar. */
+			"QComboBox QAbstractItemView::item:hover { background-color: #5A6172; }"
+			"QComboBox QAbstractItemView::item:selected { background-color: #5A6172; color: #FFFFFF; }"
 			/* SearchPopup styling — identisch zum vorherigen Dropdown-Look */
 			"#tbSearchPopup { background-color: #1D1F26;"
 			" border: 1px solid #5B6273; }"
