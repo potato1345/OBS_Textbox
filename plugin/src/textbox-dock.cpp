@@ -1853,9 +1853,13 @@ void TextboxDock::refreshTheme()
 			" selection-color: #FFFFFF; }"
 			/* Johann 28.11: nichts färbt sich blau — Zeilen sind immer grau;
 			 * Theme-Hover und Selection-Blau sind neutralisiert. */
-			"QListWidget::item { background-color: #464B59; color: #FFFFFF; border: none; }"
-			"QListWidget::item:hover { background-color: #464B59; border: none; }"
-			"QListWidget::item:selected { background-color: #464B59; color: #FFFFFF; border: none; }"
+			/* Nur die Karten-Liste: ungescoped traf die Regel auch die Profil-Liste
+			 * im Einstellungen-Dialog (Kind des Docks) -> Auswahl unsichtbar. */
+			"QListWidget#tbCardList::item { background-color: #464B59; color: #FFFFFF; border: none; }"
+			"QListWidget#tbCardList::item:hover { background-color: #464B59; border: none; }"
+			"QListWidget#tbCardList::item:selected { background-color: #464B59; color: #FFFFFF; border: none; }"
+			"QListWidget#tbProfileList::item:hover { background-color: #3C404D; }"
+			"QListWidget#tbProfileList::item:selected { background-color: #5A6172; color: #FFFFFF; }"
 			"QComboBox QAbstractItemView::item { background-color: #464B59; color: #FFFFFF; }"
 			"QComboBox QAbstractItemView::item:hover { background-color: #464B59; }"
 			"QComboBox QAbstractItemView::item:selected { background-color: #464B59; color: #FFFFFF; }"
@@ -1878,8 +1882,10 @@ void TextboxDock::refreshTheme()
 		 * blauen Theme-Selektion (gleiche Regel wie im Dark-Zweig: Selection/
 		 * Hover immer grau, kein Blau; Farbe = Karten-Painter #E8ECF2). */
 		setStyleSheet(QStringLiteral(
-			"QListWidget::item, QListWidget::item:hover, QListWidget::item:selected"
+			"QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
+			" QListWidget#tbCardList::item:selected"
 			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"
+			"QListWidget#tbProfileList::item:selected { background-color: #C2C8D4; color: #1D1F26; }"
 			"#tbSearchPopup QListView::item, #tbSearchPopup QListView::item:hover,"
 			" #tbSearchPopup QListView::item:selected"
 			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"));
