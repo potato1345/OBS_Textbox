@@ -1888,6 +1888,8 @@ void TextboxDock::refreshTheme()
 			" QListWidget#tbCardList::item:selected"
 			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"
 			"QListWidget#tbProfileList::item:selected { background-color: #C2C8D4; color: #1D1F26; }"
+			"QComboBox QAbstractItemView::item:hover,"
+			" QComboBox QAbstractItemView::item:selected { background-color: #C2C8D4; color: #1D1F26; }"
 			"#tbSearchPopup QListView::item, #tbSearchPopup QListView::item:hover,"
 			" #tbSearchPopup QListView::item:selected"
 			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"));
