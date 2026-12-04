@@ -46,6 +46,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QDialogButtonBox>
 #include <QIcon>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -4319,19 +4320,20 @@ void TextboxDock::on_open_import_dialog()
 				checks.emplace_back(n, cb);
 			}
 
-			auto *btn_row = new QHBoxLayout();
-			btn_row->setSpacing(8);
-			auto *cancel_btn = new QPushButton(QStringLiteral("Abbrechen"), &edit_dlg);
-			cancel_btn->setObjectName(QStringLiteral("tbBtnKopfEditCancel"));
-			auto *ok_btn = new QPushButton(QStringLiteral("OK"), &edit_dlg);
+			/* QDialogButtonBox: plattform-native Reihenfolge (Windows OK|Abbrechen,
+			 * macOS Abbrechen|OK) und OK als Default-Button (Enter bestaetigt). */
+			auto *btn_box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &edit_dlg);
+			auto *ok_btn = btn_box->button(QDialogButtonBox::Ok);
+			ok_btn->setText(QStringLiteral("OK"));
 			ok_btn->setObjectName(QStringLiteral("tbBtnKopfEditOk"));
-			btn_row->addStretch(1);
-			btn_row->addWidget(cancel_btn);
-			btn_row->addWidget(ok_btn);
-			lay->addLayout(btn_row);
+			ok_btn->setDefault(true);
+			auto *cancel_btn = btn_box->button(QDialogButtonBox::Cancel);
+			cancel_btn->setText(QStringLiteral("Abbrechen"));
+			cancel_btn->setObjectName(QStringLiteral("tbBtnKopfEditCancel"));
+			lay->addWidget(btn_box);
 
-			connect(cancel_btn, &QPushButton::clicked, &edit_dlg, &QDialog::reject);
-			connect(ok_btn, &QPushButton::clicked, &edit_dlg, &QDialog::accept);
+			connect(btn_box, &QDialogButtonBox::accepted, &edit_dlg, &QDialog::accept);
+			connect(btn_box, &QDialogButtonBox::rejected, &edit_dlg, &QDialog::reject);
 
 			if (edit_dlg.exec() == QDialog::Accepted) {
 				std::vector<std::string> chosen;
