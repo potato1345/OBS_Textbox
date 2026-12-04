@@ -79,7 +79,7 @@ public:
 	QSize minimumSizeHint() const override { return QSize(0, 0); }
 };
 
-struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QColor bg = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#3C404D") : QColor("#272A33"); const QColor bd = !isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D"); p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) p.drawPixmap((width() - pm.width()) / 2, (height() - pm.height()) / 2, pm); } } int sz_; };
+struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette &pal = qApp ? qApp->palette() : palette(); const QColor win = pal.color(QPalette::Window); const bool dark = win.red() + win.green() + win.blue() < 384; /* Light-Themes: Farben aus der OBS-Palette ableiten statt fester Yami-Dark-Toene (sonst dunkle Buttons im hellen Dock). */ const QColor lbtn = pal.color(QPalette::Button); const QColor lmid = pal.color(QPalette::Mid); const QColor bg = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#3C404D") : QColor("#272A33")) : (!isEnabled() ? win : isDown() ? lbtn.darker(118) : underMouse() ? lbtn.darker(108) : lbtn); const QColor bd = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D")) : (!isEnabled() ? win.darker(110) : underMouse() ? lmid.darker(115) : lmid); p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) p.drawPixmap((width() - pm.width()) / 2, (height() - pm.height()) / 2, pm); } } int sz_; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
@@ -127,9 +127,15 @@ protected:
 	void paintEvent(QPaintEvent *) override
 	{
 		QPainter p(this);
-		const QColor c = pressed_ ? QColor(QStringLiteral("#C8CED8"))
+		const QColor win = qApp ? qApp->palette().color(QPalette::Window) : palette().color(QPalette::Window);
+		const bool dark = win.red() + win.green() + win.blue() < 384;
+		/* Light-Themes: dunkle Linie auf hellem Grund (feste Yami-Dark-Toene waren dort kaum sichtbar). */
+		const QColor c = dark ? (pressed_ ? QColor(QStringLiteral("#C8CED8"))
 			: underMouse() ? QColor(QStringLiteral("#8A93A8"))
-			: QColor(QStringLiteral("#5B6273"));
+			: QColor(QStringLiteral("#5B6273")))
+			: (pressed_ ? QColor(QStringLiteral("#3A3A3A"))
+			: underMouse() ? QColor(QStringLiteral("#6B6B6B"))
+			: QColor(QStringLiteral("#9AA0AC")));
 		p.setPen(c);
 		p.drawLine(width() / 2, 2, width() / 2, height() - 3);
 	}
