@@ -91,6 +91,19 @@ static QString tb_group_border_color()
 	return pal.color(QPalette::Mid).name();
 }
 
+/* Johann 04.12: Idle-Farbe der durchgehenden Breite-Anfasser-Linie eines
+ * Section-Frames. Yami-Dark grey5 im dunklen Theme, gedampftes Grau im hellen
+ * Theme (identische Werte wie der SplitHandle-Idle — nur neu gezeichnet vom
+ * Frame statt pro Zeile). */
+static QColor tb_handle_idle_color()
+{
+	const QPalette pal = qApp ? qApp->palette() : QPalette();
+	const QColor win = pal.color(QPalette::Window);
+	if (win.red() + win.green() + win.blue() < 384)
+		return QColor(QStringLiteral("#5B6273"));
+	return QColor(QStringLiteral("#9AA0AC"));
+}
+
 struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette &pal = qApp ? qApp->palette() : palette(); const QColor win = pal.color(QPalette::Window); const bool dark = win.red() + win.green() + win.blue() < 384; /* Light-Themes: Farben aus der OBS-Palette ableiten statt fester Yami-Dark-Toene (sonst dunkle Buttons im hellen Dock). */ const QColor lbtn = pal.color(QPalette::Button); const QColor lmid = pal.color(QPalette::Mid); const QColor bg = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#3C404D") : QColor("#272A33")) : (!isEnabled() ? win : isDown() ? lbtn.darker(118) : underMouse() ? lbtn.darker(108) : lbtn); const QColor bd = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D")) : (!isEnabled() ? win.darker(110) : underMouse() ? lmid.darker(115) : lmid); /* Tastatur-Fokus sichtbar machen wie native Buttons (nur nach Tab-Navigation, wie Qt's Fokusrahmen; grau statt blau). */ const bool kb_focus = hasFocus() && window() && window()->testAttribute(Qt::WA_KeyboardFocusChange); const QColor bd_eff = kb_focus ? (dark ? QColor("#C8CED8") : pal.color(QPalette::ButtonText)) : bd; p.setPen(QPen(bd_eff, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
@@ -107,9 +120,16 @@ public:
 	{
 		setFixedWidth(5);
 		setFixedHeight(h);
+		/* Johann 04.12: kein opaques Background-Fill — sonst ueberdeckt der
+		 * Handle die durchgehende Idle-Linie des Section-Frames. */
+		setAutoFillBackground(false);
 		setCursor(Qt::SizeHorCursor);
 		setToolTip(QStringLiteral("Ziehen: Breite des linken Feldes anpassen"));
 		setAccessibleName(QStringLiteral("Breite-Anfasser links"));
+		/* Johann 04.12: Marker — der Section-Frame findet seine Handles per
+		 * Property (findChildren<T> setzt Q_OBJECT voraus, das SplitHandle hat
+		 * keines). Reines Paint-Mittel, keine Layout-/Interaktions-Aenderung. */
+		setProperty("tbSplitHandle", true);
 	}
 
 protected:
@@ -138,18 +158,25 @@ protected:
 	}
 	void paintEvent(QPaintEvent *) override
 	{
+		/* Johann 04.12: im Idle malt der Handle NICHTS mehr — die durchgehende
+		 * Idle-Linie der Handle-Spalte zeichnet der Section-Frame
+		 * (tb_paint_continuous_handle_column), damit keine Zeilenluecke entsteht.
+		 * Nur Hover/Press malt der Handle ein Vollhoehen-Segment; Press gewinnt
+		 * gegen Hover. Der DragBar-Glyph (eigenes Widget) bleibt unberuehrt. */
+		if (!pressed_ && !underMouse())
+			return;
 		QPainter p(this);
 		const QColor win = qApp ? qApp->palette().color(QPalette::Window) : palette().color(QPalette::Window);
 		const bool dark = win.red() + win.green() + win.blue() < 384;
 		/* Light-Themes: dunkle Linie auf hellem Grund (feste Yami-Dark-Toene waren dort kaum sichtbar). */
 		const QColor c = dark ? (pressed_ ? QColor(QStringLiteral("#C8CED8"))
-			: underMouse() ? QColor(QStringLiteral("#8A93A8"))
-			: QColor(QStringLiteral("#5B6273")))
+			: QColor(QStringLiteral("#8A93A8")))
 			: (pressed_ ? QColor(QStringLiteral("#3A3A3A"))
-			: underMouse() ? QColor(QStringLiteral("#6B6B6B"))
-			: QColor(QStringLiteral("#9AA0AC")));
-		p.setPen(c);
-		p.drawLine(width() / 2, 2, width() / 2, height() - 3);
+			: QColor(QStringLiteral("#6B6B6B")));
+		/* Kraeftige Pixel-Run statt Antialiasing — 1px-Linie wie im Frame. */
+		p.setRenderHint(QPainter::Antialiasing, false);
+		p.setPen(QPen(c, 1));
+		p.drawLine(width() / 2, 0, width() / 2, height() - 1);
 	}
 
 private:
@@ -157,6 +184,66 @@ private:
 	std::function<void(int)> setter_;
 	bool pressed_ = false;
 	qreal grab_x_ = 0;
+};
+
+/* Johann 04.12: durchgehende Idle-Linie der Breite-Anfasser-Spalte eines
+ * Section-Frames (card_widget / css_frame). Die Zeilen-Handles malen im Idle
+ * nichts mehr, darum zeichnet der Frame EINE vertikale Linie ueber seine ganze
+ * Hoehe, mittig in der Handle-Spalte. Der Spalten-Mittelpunkt wird bei jedem
+ * Paint aus dem ersten sichtbaren Handle neu berechnet — nach einem
+ * Breiten-Drag folgt die Linie dem neuen Spaltenzentrum.
+ * Nur DIRECTE SplitHandle-Kinder des Frames zaehlen: CardList-Striche und die
+ * Handle-Spalte der jeweils anderen Section bleiben unberuehrt. */
+static void tb_paint_continuous_handle_column(QWidget *frame, const QColor &idle)
+{
+	if (!frame)
+		return;
+	int cx = -1;
+	for (QWidget *h : frame->findChildren<QWidget *>()) {
+		if (h->parentWidget() != frame || !h->property("tbSplitHandle").toBool() ||
+		    !h->isVisible())
+			continue;
+		cx = h->geometry().center().x();
+		break;
+	}
+	if (cx < 0)
+		return; // eingeklappt / keine Zeilen: keine Linie
+	QPainter p(frame);
+	/* Antialiasing aus: kraeftige, lueckenlose Pixel-Run (Harness-Pruefung). */
+	p.setRenderHint(QPainter::Antialiasing, false);
+	p.setPen(QPen(idle, 1));
+	p.drawLine(cx, 0, cx, frame->height() - 1);
+}
+
+/* Section-Frame mit durchgehender Idle-Handle-Linie. Malt erst den normalen
+ * Frame-Hintergrund, dann die Handle-Linie; die Kinder (Edit-Felder, Handles,
+ * DragBars) malen danach darueber. Nur paintEvent overridden — Layout, Spacing,
+ * Margins und Groessen-Hints bleiben unveraendert. */
+class HandleLineWidget : public QWidget {
+public:
+	explicit HandleLineWidget(QWidget *parent = nullptr) : QWidget(parent) {}
+
+protected:
+	void paintEvent(QPaintEvent *event) override
+	{
+		QWidget::paintEvent(event);
+		tb_paint_continuous_handle_column(this, tb_handle_idle_color());
+	}
+};
+
+/* Gleiches Paint-Verhalten fuer die gestylte CSS-Regel-Box (QGroupBox mit
+ * Stylesheet-Rahmen): QGroupBox::paintEvent zeichnet Rahmen/Hintergrund, dann
+ * die Handle-Linie. */
+class HandleLineGroupBox : public QGroupBox {
+public:
+	explicit HandleLineGroupBox(const QString &title, QWidget *parent = nullptr) : QGroupBox(title, parent) {}
+
+protected:
+	void paintEvent(QPaintEvent *event) override
+	{
+		QGroupBox::paintEvent(event);
+		tb_paint_continuous_handle_column(this, tb_handle_idle_color());
+	}
 };
 
 class DragBar : public IconSquareButton {
@@ -2025,7 +2112,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	const int btn_sz = tb_icon_sz(this);
 	const int fh = tb_icon_sz(this); // Johann 01.12: alle Inputs/Dropdowns gleich groß wie die Icon-Buttons
 	auto *item = new QListWidgetItem(); // früh deklariert: refresh_item capturen ihn
-	auto *card_widget = new QWidget(this);
+	// Johann 04.12: HandleLineWidget statt QWidget — durchgehende Idle-Linie der
+	// Breite-Anfasser-Spalte (nur paintEvent, keine Layout-Metrik geaendert).
+	auto *card_widget = new HandleLineWidget(this);
 	card_widget->setProperty("tbCardId", QString::fromUtf8(card.id.c_str()));
 	card_widget->setMinimumWidth(fontMetrics().averageCharWidth() * 18); // Johann 02.12: 28*acw≈490px war breiter als der 346px-Viewport -> ausgeklappte Karten liefen übers Dock
 	// KEIN WA_TransparentForMouseEvents: sonst fallen alle Clicks durch die
@@ -2132,7 +2221,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	// Titel leer: der Header ist lbl_rows (mit Buttons). Der QGroupBox-Titel war ein
 	// Duplikat der Zeile und blähte den Bereich unter der ID-Eingabe (Johann 27.11).
-	auto *rows_frame = new QGroupBox(QString(), card_widget);
+	auto *rows_frame = new HandleLineGroupBox(QString(), card_widget);
 	// OBS-Theme-Shorthand-padding/margin inflationiert die Box nach unten/rechts —
 	// nur padding-top:0 reichte nicht (Zeile→PROFIL-Lücke 30px statt 8px, Johann
 	// 03.12: "Spacing zwischen Boxen nicht gleich"). Voll override: Rand = Layout-margin.
@@ -2215,9 +2304,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		return true;
 	};
 
-	auto add_row_edit = [this, card_widget, rows_layout, rows_collapsed, move_btns, collect_rows,
-			     label_edits, value_edits, schedule_save, fh,
-			     btn_sz](const QString &label, const QString &value) {
+	auto add_row_edit = [this, card_widget, rows_frame, rows_layout, rows_collapsed, move_btns, collect_rows,
+		     label_edits, value_edits, schedule_save, fh,
+		     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
 		row->setSpacing(8);
@@ -2234,7 +2323,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		// Johann 03.12: verticaler Drag-Strich zwischen Regel-Name und Wert-Box.
 		auto *split = new SplitHandle(fh, card_widget,
 			[ledit]() { return ledit->width(); },
-			[this, ledit, card_widget](int w) {
+			[this, ledit, card_widget, rows_frame](int w) {
 				const int cw = std::clamp(w, 24, card_widget->width() - 150);
 				// Johann 03.12: eine Zeile ziehen => alle Regelzeilen der Karte
 				// bekommen sofort exakt dieselbe Breite (alle gleich groß).
@@ -2242,6 +2331,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 					if (e->placeholderText() == QStringLiteral("--zeile-N"))
 						e->setFixedWidth(cw);
 				m_split_rows_px = cw;
+				// Johann 04.12: Frame neu malen — die durchgehende Handle-Linie
+				// folgt dem neuen Spaltenzentrum. Die Handles sitzen nach der
+				// Layout-Installation in rows_frame, nicht in card_widget.
+				rows_frame->update();
 			});
 		if (*rows_collapsed)
 			split->setVisible(false);
@@ -2496,7 +2589,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// IMP-G: generelle CSS-Regeln (--variable = wert), einklappbar im Styling-Block.
 	// Titel leer: lbl_css ist der Header. Der QGroupBox-Titel war ein Duplikat
 	// direkt über der Toggle-Zeile (Johann 28.11: "Spacing komplett falsch").
-	auto *css_frame = new QGroupBox(QString(), style_section);
+	// Johann 04.12: HandleLineGroupBox statt QGroupBox — durchgehende Idle-Linie
+	// der Breite-Anfasser-Spalte (nur paintEvent, keine Layout-Metrik geaendert).
+	auto *css_frame = new HandleLineGroupBox(QString(), style_section);
 	css_frame->setObjectName(QStringLiteral("tbCssRules"));
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	// Voll-padding/margin-override wie rows_frame — einheitliche 8px Boxabstände (Johann 03.12).
@@ -2855,6 +2950,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 					if (e->placeholderText() == QStringLiteral("--variable"))
 						e->setFixedWidth(cw);
 				m_split_css_px = cw;
+				// Johann 04.12: Frame neu malen — die durchgehende Handle-Linie
+				// folgt dem neuen Spaltenzentrum.
+				css_frame->update();
 			});
 		if (*css_collapsed)
 			split->hide();
