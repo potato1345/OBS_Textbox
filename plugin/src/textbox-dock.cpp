@@ -1899,6 +1899,20 @@ void TextboxDock::refreshTheme()
 	/* Johann 02.12: alle Icon-Buttons/Karten auf die PTZ-Formel-Groesse am
 	 * aktuell gebpolishten Font bringen (showEvent-Pfad, Idempotenz uber m_icon_sz_applied). */
 	refresh_icon_sizes();
+	/* Theme-Wechsel zur Laufzeit: statische Icons (ausserhalb der Karten-Rows)
+	 * neu setzen, damit die Light/Dark-Einfaerbung aus theme_icon greift. */
+	if (auto *bar = findChild<QWidget *>(QStringLiteral("tbBottomBar"))) {
+		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolAdd")))
+			b->setIcon(theme_icon("plus.svg"));
+		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolImport")))
+			b->setIcon(theme_icon("download.svg"));
+		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolSettings")))
+			b->setIcon(theme_icon("cogs.svg"));
+	}
+	if (dock_status_close_)
+		dock_status_close_->setIcon(theme_icon("close.svg"));
+	if (profil_del_btn_)
+		profil_del_btn_->setIcon(theme_icon("trash.svg"));
 	blog(LOG_INFO, "[textbox] Theme refresh%s", dark ? " (dark)" : " (light)");
 }
 
@@ -1937,6 +1951,27 @@ QIcon TextboxDock::theme_icon(const char *name) const
 	if (icon_dir_.isEmpty())
 		return QIcon();
 	QIcon icon(icon_dir_ + QLatin1Char('/') + QLatin1String(name));
+	/* Light-Themes: die mitgelieferten SVGs sind weiss (#fefefe) und auf hellen
+	 * Buttons praktisch unsichtbar — Pixmaps in der Palette-ButtonText-Farbe
+	 * einfaerben (wie OBS' eigene Light-Icons). Dark bleibt unveraendert. */
+	const QPalette &pal = qApp ? qApp->palette() : palette();
+	const QColor win = pal.color(QPalette::Window);
+	if (win.red() + win.green() + win.blue() >= 384) {
+		const QColor fg = pal.color(QPalette::ButtonText);
+		QIcon tinted;
+		for (int s : {16, 18, 20, 24, 32, 48, 64}) {
+			QPixmap pm = icon.pixmap(QSize(s, s));
+			if (pm.isNull())
+				continue;
+			QPainter tp(&pm);
+			tp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+			tp.fillRect(pm.rect(), fg);
+			tp.end();
+			tinted.addPixmap(pm, QIcon::Normal);
+		}
+		if (!tinted.isNull())
+			icon = tinted;
+	}
 	/* Deaktivierte Buttons: Qt dimmt SVG-Icons nicht zuverlässig; explizite
 	 *_disabled.svg-Variante (grau #969696) als Disabled-Mode hinterlegen. */
 	const QString base = QLatin1String(name);
