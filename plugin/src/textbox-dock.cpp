@@ -1833,7 +1833,7 @@ void TextboxDock::refreshTheme()
 			"QComboBox::drop-down { border: none; width: 22px; }"
 			"QLineEdit { background-color: #1D1F26; color: #FFFFFF;"
 			" border: 1px solid #5B6273; border-radius: 4px; }"
-			"QLineEdit:focus { border-color: #5B6273; }"
+			"QLineEdit:focus { border-color: #8A93A8; }" /* Fokus sichtbar (heller als Ruhe-Rand #5B6273, grau statt blau) */
 			"QListWidget { background-color: transparent; border: none; }"
 			"QListWidget QLineEdit { background-color: #1D1F26;"
 			" border: 1px solid #5B6273; }"
