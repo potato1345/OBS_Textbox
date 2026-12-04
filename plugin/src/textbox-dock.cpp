@@ -2431,6 +2431,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	new_prof_btn->setIcon(theme_icon("plus.svg"));
 	new_prof_btn->setIconSize(QSize(18, 18));
 	new_prof_btn->setToolTip(QStringLiteral("Aktuelles Karten-Farbprofil (Text/Box/Ecken/Deckkraft) speichern"));
+	new_prof_btn->setAccessibleName(QStringLiteral("Farbprofil speichern"));
 
 	auto *prof_rename_btn = new IconSquareButton(btn_sz, style_section);
 	prof_rename_btn->setObjectName(QStringLiteral("tbBtnRenameProfile"));
@@ -2718,6 +2719,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			pick->setIcon(theme_icon("download.svg"));
 			pick->setIconSize(QSize(22, 22));
 			pick->setToolTip(QStringLiteral("Animationsdatei auswählen"));
+			pick->setAccessibleName(QStringLiteral("Animationsdatei auswählen"));
 			hl->addWidget(edit, 1);
 			hl->addWidget(pick);
 			QObject::connect(edit, &QLineEdit::textChanged, edit,
@@ -3988,6 +3990,7 @@ void TextboxDock::on_open_import_dialog()
 	kopf_edit_btn->setIcon(theme_icon("rename.svg"));
 	kopf_edit_btn->setIconSize(QSize(22, 22));
 	kopf_edit_btn->setToolTip(QStringLiteral("Anzuzeigende Kopfdaten-Felder auswählen"));
+	kopf_edit_btn->setAccessibleName(QStringLiteral("Kopfdaten-Felder auswählen"));
 
 	kopf_fields_row->addWidget(kopf_fields_box, 1);
 	kopf_fields_row->addWidget(kopf_edit_btn, 0, Qt::AlignTop);
@@ -5199,6 +5202,8 @@ void TextboxDock::on_open_settings_dialog()
 	del_prof_btn->setIcon(theme_icon("trash.svg"));
 	del_prof_btn->setIconSize(QSize(22, 22));
 	del_prof_btn->setProperty("tbDanger", true);
+	del_prof_btn->setToolTip(QStringLiteral("Ausgewähltes Profil löschen"));
+	del_prof_btn->setAccessibleName(QStringLiteral("Ausgewähltes Profil löschen"));
 	del_prof_btn->setEnabled(false);
 
 	auto *lbl_yaml_profiles = new QLabel(QStringLiteral("YAML-EXPORT / -IMPORT"), profiles_group);
