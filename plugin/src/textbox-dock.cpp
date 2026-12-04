@@ -80,6 +80,17 @@ public:
 	QSize minimumSizeHint() const override { return QSize(0, 0); }
 };
 
+/* Rahmenfarbe fuer Karten-Gruppen: Yami-Dark grey4 im dunklen Theme,
+ * im hellen Theme die Palette-Mid-Farbe (sonst schwerer dunkler Rahmen). */
+static QString tb_group_border_color()
+{
+	const QPalette pal = qApp ? qApp->palette() : QPalette();
+	const QColor win = pal.color(QPalette::Window);
+	if (win.red() + win.green() + win.blue() < 384)
+		return QStringLiteral("#3C404D");
+	return pal.color(QPalette::Mid).name();
+}
+
 struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette &pal = qApp ? qApp->palette() : palette(); const QColor win = pal.color(QPalette::Window); const bool dark = win.red() + win.green() + win.blue() < 384; /* Light-Themes: Farben aus der OBS-Palette ableiten statt fester Yami-Dark-Toene (sonst dunkle Buttons im hellen Dock). */ const QColor lbtn = pal.color(QPalette::Button); const QColor lmid = pal.color(QPalette::Mid); const QColor bg = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#3C404D") : QColor("#272A33")) : (!isEnabled() ? win : isDown() ? lbtn.darker(118) : underMouse() ? lbtn.darker(108) : lbtn); const QColor bd = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D")) : (!isEnabled() ? win.darker(110) : underMouse() ? lmid.darker(115) : lmid); /* Tastatur-Fokus sichtbar machen wie native Buttons (nur nach Tab-Navigation, wie Qt's Fokusrahmen; grau statt blau). */ const bool kb_focus = hasFocus() && window() && window()->testAttribute(Qt::WA_KeyboardFocusChange); const QColor bd_eff = kb_focus ? (dark ? QColor("#C8CED8") : pal.color(QPalette::ButtonText)) : bd; p.setPen(QPen(bd_eff, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) p.drawPixmap((width() - pm.width()) / 2, (height() - pm.height()) / 2, pm); } } int sz_; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
@@ -2102,7 +2113,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// nur padding-top:0 reichte nicht (Zeile→PROFIL-Lücke 30px statt 8px, Johann
 	// 03.12: "Spacing zwischen Boxen nicht gleich"). Voll override: Rand = Layout-margin.
 	rows_frame->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid #3C404D; border-radius: 4px; }"));
+		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	// Vertikal nie über sizeHint wachsen — Item-Stretch darf Zeilen nicht auseinanderziehen.
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	rows_frame->setAttribute(Qt::WA_StyledBackground, true);
@@ -2394,7 +2405,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Theme-padding/margin-override: Titel braucht 14px Kopfzone, sonst 0 —
 	// Abstände zu den Nachbarboxen = layout spacing 8 (Johann 03.12).
 	prof_grp->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid #3C404D; border-radius: 4px; }"));
+		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
 	prof_grp_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder
 	prof_grp_layout->setSpacing(8);
@@ -2466,7 +2477,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	// Voll-padding/margin-override wie rows_frame — einheitliche 8px Boxabstände (Johann 03.12).
 	css_frame->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid #3C404D; border-radius: 4px; }"));
+		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	auto *css_layout = new QVBoxLayout(css_frame);
 	css_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder
 	css_layout->setSpacing(8);
@@ -3041,7 +3052,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
 	// Theme-padding/margin-override wie prof_grp — einheitliche 8px Boxabstände (Johann 03.12).
 	tpl_grp->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid #3C404D; border-radius: 4px; }"));
+		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
 	tpl_grp_layout->setContentsMargins(4, 0, 4, 4); // Johann 02.12: Vorlage-Unterboxen-Rand zurück
 	tpl_grp_layout->setSpacing(8);
