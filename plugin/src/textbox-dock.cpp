@@ -1634,6 +1634,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	};
 
 	auto *undo_shortcut = new QShortcut(QKeySequence::Undo, this);
+	/* Nur wenn der Fokus im Dock liegt: der Default (WindowShortcut) kollidierte
+	 * mit OBS' eigenem Strg+Z (Bearbeiten > Rueckgaengig) im Hauptfenster —
+	 * mehrdeutiger Shortcut, keiner der beiden feuerte. */
+	undo_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
 	connect(tool_undo, &QPushButton::clicked, this, perform_undo);
 	connect(undo_shortcut, &QShortcut::activated, this, perform_undo);
 
