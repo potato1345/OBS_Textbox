@@ -2537,7 +2537,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	auto paint_color_swatch = [](QPushButton *btn, const QString &hex) {
 		const QColor col(hex);
-		const bool light = (col.red() + col.green() + col.blue()) > 160;
+		// Wahrgenommene Helligkeit (Rec. 601) statt r+g+b>160: sonst bekamen
+		// z.B. #0000FF oder #505050 dunkle Schrift auf dunklem Grund.
+		const bool light = (0.299 * col.red() + 0.587 * col.green() + 0.114 * col.blue()) > 140.0;
 		QPalette pal = btn->palette();
 		pal.setColor(QPalette::Button, col);
 		pal.setColor(QPalette::ButtonText,
