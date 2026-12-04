@@ -5,7 +5,7 @@ Karten erstellen, bearbeiten, importieren und live in die Szene senden. Reines C
 (C++17, Qt-freier Core) — kein Server, keine externen Prozesse außer dem optionalen
 AI-Sidecar (Python).
 
-Aktuelle Version: **1.2.62** · [Releases](https://github.com/potato1345/OBS_Textbox/releases) · [Issues](https://github.com/potato1345/OBS_Textbox/issues)
+Aktuelle Version: **1.2.63** · [Releases](https://github.com/potato1345/OBS_Textbox/releases) · [Issues](https://github.com/potato1345/OBS_Textbox/issues)
 
 ## Vorlagen-Galerie
 

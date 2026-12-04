@@ -1874,7 +1874,15 @@ void TextboxDock::refreshTheme()
 			"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
 			"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }").arg(tb_icon_sz(this)));
 	} else {
-		setStyleSheet(QString());
+		/* Light-Themes: Karten-/Such-Items ebenfalls neutral grau statt der
+		 * blauen Theme-Selektion (gleiche Regel wie im Dark-Zweig: Selection/
+		 * Hover immer grau, kein Blau; Farbe = Karten-Painter #E8ECF2). */
+		setStyleSheet(QStringLiteral(
+			"QListWidget::item, QListWidget::item:hover, QListWidget::item:selected"
+			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"
+			"#tbSearchPopup QListView::item, #tbSearchPopup QListView::item:hover,"
+			" #tbSearchPopup QListView::item:selected"
+			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"));
 	}
 	/* Re-write icons for the current palette if needed */
 	if (!state_path_.empty() && !icon_dir_.isEmpty()) {
