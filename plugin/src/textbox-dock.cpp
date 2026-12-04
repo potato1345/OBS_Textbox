@@ -4801,6 +4801,11 @@ void TextboxDock::on_open_import_dialog()
 			}).detach();
 		});
 
+	/* Enter in einem Eingabefeld darf keine beliebige Aktion ausloesen: QDialog
+	 * macht sonst den ersten autoDefault-Button nach dem Fokusfeld zum Default
+	 * (z.B. "Durchsuchen"). Native Dialoge haben nur einen expliziten Default. */
+	for (auto *b : dlg.findChildren<QPushButton *>())
+		b->setAutoDefault(false);
 	dlg.exec();
 	if (dlg.result() == QDialog::Accepted) {
 		tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Datenarchiv geschlossen");
@@ -5452,6 +5457,11 @@ void TextboxDock::on_open_settings_dialog()
 			dlg.accept();
 		});
 
+	/* "Speichern" explizit als Default (Enter bestaetigt) statt des ersten
+	 * autoDefault-Buttons nach dem Fokusfeld (z.B. "Durchsuchen"). */
+	for (auto *b : dlg.findChildren<QPushButton *>())
+		b->setAutoDefault(b == save_btn);
+	save_btn->setDefault(true);
 	dlg.exec();
 	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Einstellungen geschlossen");
 }
