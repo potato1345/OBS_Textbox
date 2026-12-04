@@ -1989,8 +1989,10 @@ QIcon TextboxDock::theme_icon(const char *name) const
 	if (win.red() + win.green() + win.blue() >= 384) {
 		const QColor fg = pal.color(QPalette::ButtonText);
 		QIcon tinted;
-		for (int s : {16, 18, 20, 24, 32, 48, 64}) {
-			QPixmap pm = icon.pixmap(QSize(s, s));
+		/* Explizit DPR 1 und genug Stufen: QIcon waehlt fuer jede Skalierung
+		 * (100..200 %) die passende physische Groesse. */
+		for (int s : {16, 18, 20, 22, 24, 27, 32, 36, 44, 48, 64, 96}) {
+			QPixmap pm = icon.pixmap(QSize(s, s), 1.0);
 			if (pm.isNull())
 				continue;
 			QPainter tp(&pm);
