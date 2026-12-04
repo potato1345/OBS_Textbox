@@ -2009,7 +2009,16 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *id_layout = new QHBoxLayout(id_bar);
 	id_layout->setContentsMargins(6, 0, 6, 0); // Johann 02.12: ID-Bar-Innenrand zurück
 	id_layout->setSpacing(8);
-	id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #272A33; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #3C404D; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz));
+	{
+		/* Yami-Dark-Farben nur im dunklen Theme; im hellen Theme nur die
+		 * Groessen fixieren und Farben dem OBS-Theme ueberlassen (sonst
+		 * dunkle Header-Buttons in hellen Karten). */
+		const QColor win = qApp ? qApp->palette().color(QPalette::Window) : palette().color(QPalette::Window);
+		const bool dark_ui = win.red() + win.green() + win.blue() < 384;
+		id_bar->setStyleSheet(dark_ui
+			? QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #272A33; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #3C404D; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz)
+			: QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }").arg(btn_sz));
+	}
 
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
 	id_prefix->setObjectName(QStringLiteral("tbIdPrefix"));
