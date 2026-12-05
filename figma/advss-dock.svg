@@ -1,15 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="200" height="174" viewBox="0 0 200 174" font-family="Segoe UI, sans-serif">
-  <rect id="bg" width="200" height="174" fill="#272a33"/>
-  <g id="dock-title">
-    <text x="8" y="20" font-size="12" fill="#e0e0e0">Erweiterter Automatischer Szenen…</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 1:1 Nachbau aus Quellcode: WarmUpTill/SceneSwitcher
+     lib/utils/status-control.cpp (Dock: StatusPrefixLabel, StatusLabel, Start/Stop QPushButton)
+     + data/locale/de-DE.ini exakte Strings -->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="174" viewBox="0 0 200 174">
+  <rect id="dock-bg" x="0" y="0" width="200" height="174" fill="#2d2d2d"/>
+  <g id="dock-chrome">
+    <rect x="0" y="0" width="200" height="24" fill="#2b2b32"/>
+    <text x="8" y="16" font-family="Segoe UI" font-size="11" fill="#d6dbe4">Erweiterter Automatischer Szenen…</text>
   </g>
-  <g id="status">
-    <text id="status-label" x="100" y="46" font-size="11" fill="#d6dbe4" text-anchor="middle">Erweiterter Automatischer</text>
-    <text x="100" y="60" font-size="11" fill="#d6dbe4" text-anchor="middle">Szenenwechsler ist:</text>
-    <rect id="btn-aktiv" x="40" y="66" width="120" height="26" rx="13" fill="none" stroke="#ffffff" stroke-width="2"/>
-    <text x="100" y="83" font-size="12" fill="#ffffff" text-anchor="middle">Aktiv</text>
-    <rect id="btn-stop" x="40" y="100" width="120" height="26" rx="13" fill="#4a5568"/>
-    <text x="86" y="117" font-size="12" fill="#ffffff" text-anchor="middle">Stop</text>
-    <text x="170" y="117" font-size="15" fill="#ffffff">*</text>
+  <g id="status-prefix">
+    <!-- StatusPrefixLabel: generalTab.status.currentStatus, zentriert, 2 Zeilen -->
+    <text x="100" y="48" font-family="Segoe UI" font-size="12" fill="#d6dbe4" text-anchor="middle">Erweiterter Automatischer</text>
+    <text x="100" y="62" font-family="Segoe UI" font-size="12" fill="#d6dbe4" text-anchor="middle">Szenenwechsler ist:</text>
+  </g>
+  <g id="btn-aktiv">
+    <!-- StatusLabel (aktiver Zustand): fast volle Breite, weiße abgerundete Outline -->
+    <rect x="8" y="72" width="184" height="24" rx="6" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <text x="100" y="89" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Aktiv</text>
+  </g>
+  <g id="btn-stop">
+    <!-- QPushButton Stop: volle Breite, kleines Settings-Icon innerhalb am rechten Rand -->
+    <rect x="8" y="106" width="184" height="26" fill="#4a5568"/>
+    <text x="86" y="124" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Stop</text>
+    <g stroke="#ffffff" stroke-width="1.6">
+      <line x1="172" y1="113" x2="182" y2="123"/><line x1="182" y1="113" x2="172" y2="123"/>
+    </g>
   </g>
 </svg>

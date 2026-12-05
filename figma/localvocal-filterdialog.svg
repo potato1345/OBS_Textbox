@@ -1,107 +1,122 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="877" height="765" viewBox="0 0 877 765" font-family="Segoe UI, sans-serif">
-  <rect id="bg" width="877" height="765" fill="#1d1f26"/>
-  <g id="titlebar">
-    <rect x="0" y="0" width="877" height="34" fill="#2b2e37"/>
-    <circle cx="16" cy="17" r="6" fill="none" stroke="#c9ccd6" stroke-width="1.5"/>
-    <circle cx="16" cy="17" r="2.5" fill="#c9ccd6"/>
-    <text x="34" y="22" font-size="13" fill="#e0e0e0">Filter für „Videoaufnahmegerät“</text>
-    <text x="850" y="22" font-size="13" fill="#c9ccd6">✕</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 1:1 Nachbau aus Quellcode: royshil/obs-localvocal transcription-filter-properties.cpp
+     transcription_filter_properties(): advanced_settings_mode("Modus"),
+     general_group("Allgemein"): subtitle_sources("Ausgabedestination"), whisper_language_select("Eingabesprache"),
+     backend_group("Whisper Backend Configuration"): backend_device("GPU device"), enable_flash_attn (mit ?-Help),
+     transcription_group("Transkription"): whisper_model("Modell"), translation checkbox ("Local Translation")
+     + OBS-Filterdialog-Chrome (obs33/qt: Titel "Filter für „Quelle“", Audio-/Videofilter + Effektfilter Listen
+     mit Auge-Icon und Toolbar add/remove/top/bottom, Source-Preview, Zurücksetzen/Schließen)
+     Werte wie im Live-Capture gefüllt -->
+<svg xmlns="http://www.w3.org/2000/svg" width="877" height="765" viewBox="0 0 877 765">
+  <rect id="lv-bg" x="0" y="0" width="877" height="765" fill="#272a33"/>
+  <g id="lv-titlebar">
+    <rect x="0" y="0" width="877" height="36" fill="#2b2b32"/>
+    <circle cx="18" cy="18" r="6" fill="none" stroke="#9a9a9a" stroke-width="1.5"/>
+    <text x="30" y="23" font-family="Segoe UI" font-size="13" fill="#d6dbe4">Filter für „Videoaufnahmegerät“</text>
+    <text x="850" y="24" font-family="Segoe UI" font-size="14" fill="#d6dbe4">✕</text>
   </g>
-  <g id="sidebar">
-    <rect x="0" y="34" width="250" height="731" fill="#272a33"/>
-    <text id="h-audiofilters" x="14" y="60" font-size="13" fill="#e0e0e0">Audio-/Videofilter</text>
-    <rect x="14" y="70" width="222" height="64" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <g id="filter-item">
-      <rect x="16" y="72" width="218" height="24" rx="3" fill="#4a90d9"/>
-      <circle cx="28" cy="84" r="5" fill="none" stroke="#e6eef7" stroke-width="1.4"/>
-      <circle cx="28" cy="84" r="2" fill="#e6eef7"/>
-      <text x="40" y="89" font-size="12" fill="#f2f6fb">LocalVocal Transkription</text>
-    </g>
-    <g id="toolbar-audio">
-      <rect x="14" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M27 146 v14 M20 153 h14" stroke="#d6dbe4" stroke-width="1.6"/>
-      <rect x="44" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M52 148 h10 M53 148 v10 h8 v-10 M56 151 v4 M59 151 v4 M51 146 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
-      <rect x="74" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M81 157 l6 -9 l6 9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
-      <rect x="104" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M111 149 l6 9 l6 -9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
-    </g>
-    <text id="h-effectfilters" x="14" y="200" font-size="13" fill="#e0e0e0">Effektfilter</text>
-    <rect x="14" y="210" width="222" height="64" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <g id="toolbar-effect">
-      <rect x="14" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M27 288 v14 M20 295 h14" stroke="#d6dbe4" stroke-width="1.6"/>
-      <rect x="44" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M52 290 h10 M53 290 v10 h8 v-10 M56 293 v4 M59 293 v4 M51 288 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
-      <rect x="74" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M81 299 l6 -9 l6 9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
-      <rect x="104" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
-      <path d="M111 291 l6 9 l6 -9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
-    </g>
-  </g>
-  <g id="preview">
-    <defs>
-      <linearGradient id="previewgrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#2f3238"/><stop offset="1" stop-color="#17181c"/>
-      </linearGradient>
-    </defs>
-    <rect x="262" y="46" width="560" height="210" rx="4" fill="#121317" stroke="#363945"/>
-    <rect x="262" y="46" width="560" height="210" rx="4" fill="url(#previewgrad)" opacity="0.4"/>
-  </g>
-  <g id="properties">
-    <text x="262" y="290" font-size="13" fill="#e0e0e0">Modus</text>
-    <rect x="420" y="274" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <text x="430" y="291" font-size="12" fill="#e0e0e0">Einfach</text>
-    <path d="M706 285 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
 
-    <text id="grp-allgemein" x="262" y="330" font-size="13" font-weight="600" fill="#e0e0e0">Allgemein</text>
-    <rect x="262" y="340" width="460" height="1" fill="#363945"/>
-    <text x="262" y="366" font-size="12" fill="#e0e0e0">Ausgabedestination</text>
-    <rect x="420" y="350" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <text x="430" y="367" font-size="12" fill="#e0e0e0">Keine / Keine Ausgabe</text>
-    <path d="M706 361 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
-    <text x="262" y="400" font-size="12" fill="#e0e0e0">Eingabesprache</text>
-    <rect x="420" y="384" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <text x="430" y="401" font-size="12" fill="#e0e0e0">English</text>
-    <path d="M706 395 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+  <g id="lv-list-audio-video">
+    <!-- obs33 Filterdialog: Kategorie "Audio-/Videofilter" -->
+    <rect x="0" y="36" width="230" height="660" fill="#1d1f26"/>
+    <rect x="0" y="60" width="2" height="120" fill="#3a6ea5"/>
+    <text x="10" y="54" font-family="Segoe UI" font-size="11" fill="#98a0b0">Audio-/Videofilter</text>
+    <!-- QListView Eintrag: selektierter Filter mit blauer Hervorhebung, gefülltes Auge -->
+    <rect x="8" y="62" width="252" height="28" rx="8" fill="#3a6ea5"/>
+    <ellipse cx="18" cy="75" rx="5.5" ry="3.5" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+    <circle cx="18" cy="75" r="2" fill="#ffffff"/>
+    <text x="34" y="79" font-family="Segoe UI" font-size="12" fill="#ffffff">LocalVocal Transkription</text>
+    <!-- Toolbar: Icons in abgerundeten Button-Boxen -->
+    <rect x="0" y="88" width="230" height="30" fill="#363945"/>
+    <g>
+      <rect x="8" y="92" width="22" height="22" rx="4" fill="#4a5568"/>
+      <g stroke="#ffffff" stroke-width="1.5"><line x1="14" y1="103" x2="22" y2="103"/><line x1="18" y1="99" x2="18" y2="107"/></g>
+      <rect x="34" y="92" width="22" height="22" rx="4" fill="#4a5568"/>
+      <path d="M40 108 h10 M42 99 h6 l1 9 h-8 z M44 96 h2" fill="none" stroke="#ffffff" stroke-width="1.3"/>
+      <rect x="60" y="92" width="22" height="22" rx="4" fill="#4a5568"/>
+      <path d="M66 105 l5 -6 l5 6" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+      <rect x="86" y="92" width="22" height="22" rx="4" fill="#4a5568"/>
+      <path d="M92 99 l5 6 l5 -6" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+    </g>
+  </g>
+  <g id="lv-list-effect">
+    <text x="10" y="132" font-family="Segoe UI" font-size="11" fill="#98a0b0">Effektfilter</text>
+    <rect x="0" y="140" width="230" height="586" fill="#1d1f26"/>
+    <rect x="0" y="720" width="230" height="30" fill="#363945"/>
+    <g>
+      <rect x="8" y="724" width="22" height="22" rx="4" fill="#4a5568"/>
+      <g stroke="#ffffff" stroke-width="1.5"><line x1="14" y1="735" x2="22" y2="735"/><line x1="18" y1="731" x2="18" y2="739"/></g>
+      <rect x="34" y="724" width="22" height="22" rx="4" fill="#4a5568"/>
+      <path d="M40 740 h10 M42 731 h6 l1 9 h-8 z M44 728 h2" fill="none" stroke="#ffffff" stroke-width="1.3"/>
+      <rect x="60" y="724" width="22" height="22" rx="4" fill="#4a5568"/>
+      <path d="M66 737 l5 -6 l5 6" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+      <rect x="86" y="724" width="22" height="22" rx="4" fill="#4a5568"/>
+      <path d="M92 731 l5 6 l5 -6" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+    </g>
+  </g>
 
-    <text id="grp-whisper" x="262" y="440" font-size="13" font-weight="600" fill="#e0e0e0">Whisper Backend Configuration</text>
-    <rect x="262" y="450" width="460" height="1" fill="#363945"/>
-    <text x="262" y="476" font-size="12" fill="#e0e0e0">GPU device</text>
-    <rect x="420" y="460" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <text x="430" y="477" font-size="12" fill="#e0e0e0">CPU only</text>
-    <path d="M706 471 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
-    <rect x="262" y="496" width="16" height="16" rx="3" fill="#1d1f26" stroke="#515151"/>
-    <text x="286" y="509" font-size="12" fill="#e0e0e0">Enable Flash Attention</text>
-    <circle cx="420" cy="504" r="8" fill="none" stroke="#9a9a9a" stroke-width="1.4"/>
-    <text x="416" y="509" font-size="11" fill="#9a9a9a">?</text>
+  <g id="lv-preview">
+    <!-- OBS Source-Preview (Vektor-Placeholder, kein Raster) -->
+    <rect x="246" y="44" width="580" height="240" fill="#14161c" stroke="#363945"/>
+    <text x="300" y="170" font-family="Segoe UI" font-size="12" fill="#5a6172">Preview Videoaufnahmegerät</text>
+  </g>
 
-    <text id="grp-transcription" x="262" y="548" font-size="13" font-weight="600" fill="#e0e0e0">Transkription</text>
-    <rect x="262" y="558" width="460" height="1" fill="#363945"/>
-    <text x="262" y="584" font-size="12" fill="#e0e0e0">Modell</text>
-    <rect x="420" y="568" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
-    <text x="430" y="585" font-size="12" fill="#e0e0e0">Whisper Tiny English (74Mb)</text>
-    <path d="M706 579 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
-    <rect x="262" y="604" width="16" height="16" rx="3" fill="#1d1f26" stroke="#515151"/>
-    <text x="286" y="617" font-size="12" fill="#e0e0e0">Local Translation</text>
+  <g id="lv-properties">
+    <!-- advanced_settings_mode: "Modus" -->
+    <text x="250" y="322" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Modus</text>
+    <rect x="430" y="308" width="390" height="26" rx="4" fill="#3f434c"/>
+    <text x="440" y="325" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Einfach</text>
+    <rect x="808" y="308" width="12" height="26" fill="#1d1f26"/><path d="M810 316 h8 l-4 6 z" fill="#9a9a9a"/>
+
+    <!-- group general_group -->
+    <rect x="246" y="356" width="580" height="104" rx="8" fill="#202228" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="258" y="372" font-family="Segoe UI" font-size="13" font-weight="bold" fill="#d6dbe4">Allgemein</text>
+    
+    <text x="258" y="404" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Ausgabedestination</text>
+    <rect x="430" y="390" width="320" height="26" rx="4" fill="#3f434c"/>
+    <text x="440" y="407" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Keine / Keine Ausgabe</text>
+    <rect x="738" y="390" width="12" height="26" fill="#1d1f26"/><path d="M740 398 h8 l-4 6 z" fill="#9a9a9a"/>
+    <text x="258" y="438" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Eingabesprache</text>
+    <rect x="430" y="424" width="320" height="26" rx="4" fill="#3f434c"/>
+    <text x="440" y="441" font-family="Segoe UI" font-size="12" fill="#d6dbe4">English</text>
+    <rect x="738" y="424" width="12" height="26" fill="#1d1f26"/><path d="M740 432 h8 l-4 6 z" fill="#9a9a9a"/>
+
+    <!-- group backend_group (EN-Fallback, kein de-DE-Eintrag) -->
+    <rect x="246" y="470" width="580" height="108" rx="8" fill="#202228" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="258" y="486" font-family="Segoe UI" font-size="13" font-weight="bold" fill="#d6dbe4">Whisper Backend Configuration</text>
+    
+    <text x="258" y="520" font-family="Segoe UI" font-size="12" fill="#d6dbe4">GPU device</text>
+    <rect x="430" y="506" width="320" height="26" rx="4" fill="#3f434c"/>
+    <text x="440" y="523" font-family="Segoe UI" font-size="12" fill="#d6dbe4">CPU only</text>
+    <rect x="738" y="506" width="12" height="26" fill="#1d1f26"/><path d="M740 514 h8 l-4 6 z" fill="#9a9a9a"/>
+    <rect x="430" y="541" width="16" height="16" rx="3" fill="#1d1f26" stroke="#8b93a3"/>
+    <text x="452" y="554" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Enable Flash Attention</text>
+    <!-- obs_property help -->
+    <circle cx="612" cy="549" r="7" fill="none" stroke="#9a9a9a" stroke-width="1.4"/>
+    <text x="612" y="553" font-family="Segoe UI" font-size="10" fill="#9a9a9a" text-anchor="middle">?</text>
+
+    <!-- group transcription_group -->
+    <rect x="246" y="586" width="580" height="80" rx="8" fill="#202228" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="258" y="602" font-family="Segoe UI" font-size="13" font-weight="bold" fill="#d6dbe4">Transkription</text>
+    
+    <text x="258" y="616" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Modell</text>
+    <rect x="430" y="600" width="320" height="26" rx="4" fill="#3f434c"/>
+    <text x="440" y="617" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Whisper Tiny English (74Mb)</text>
+    <rect x="738" y="600" width="12" height="26" fill="#1d1f26"/><path d="M740 608 h8 l-4 6 z" fill="#9a9a9a"/>
+    <!-- translation checkbox (unchecked: translate=false) -->
+    <rect x="430" y="636" width="14" height="14" fill="#1d1f26" stroke="#5a6172"/>
+    <text x="452" y="648" font-family="Segoe UI" font-size="12" fill="#d6dbe4">Local Translation</text>
   </g>
-  <g id="bottom">
-    <rect x="262" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
-    <path d="M275 732 v14 M268 739 h14" stroke="#d6dbe4" stroke-width="1.6"/>
-    <rect x="292" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
-    <path d="M300 734 h10 M301 734 v10 h8 v-10 M304 737 v4 M307 737 v4 M299 732 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
-    <rect x="322" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
-    <path d="M329 743 l6 -9 l6 9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
-    <rect x="352" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
-    <path d="M359 735 l6 9 l6 -9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
-    <rect id="btn-reset" x="600" y="726" width="110" height="28" rx="4" fill="#3a3f4b" stroke="#515151"/>
-    <text x="628" y="744" font-size="12" fill="#e0e0e0">Zurücksetzen</text>
-    <rect id="btn-close" x="722" y="726" width="100" height="28" rx="4" fill="#3a3f4b" stroke="#515151"/>
-    <text x="748" y="744" font-size="12" fill="#e0e0e0">Schließen</text>
+
+  <g id="lv-dialog-buttons">
+    <!-- OBS-Dialog-Buttons -->
+    <rect x="560" y="726" width="130" height="26" fill="#4a5568"/>
+    <text x="625" y="743" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Zurücksetzen</text>
+    <rect x="700" y="726" width="140" height="26" fill="#4a5568"/>
+    <text x="770" y="743" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Schließen</text>
   </g>
-  <g id="scrollbar">
-    <rect x="866" y="36" width="6" height="720" fill="#2b2e37"/>
-    <rect x="866" y="36" width="6" height="300" fill="#5a6172"/>
-  </g>
+
+  <!-- Content-Scrollbar innerhalb des Properties-Bereichs -->
+  <rect x="838" y="44" width="8" height="676" fill="#1d1f26"/>
+  <rect x="840" y="46" width="4" height="150" fill="#3a6ea5"/>
 </svg>
