@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="630" viewBox="0 0 1000 630" font-family="Segoe UI, sans-serif">
+  <rect id="bg" width="1000" height="630" fill="#1f1f1f"/>
+  <g id="titlebar">
+    <rect x="0" y="0" width="1000" height="34" fill="#2ea4a4"/>
+    <circle cx="16" cy="17" r="6" fill="#1d1f26"/>
+    <circle cx="16" cy="17" r="2.5" fill="#2ea4a4"/>
+    <text x="34" y="22" font-size="13" fill="#f2f6f5">Erweiterter Automatischer Szenenwechsler - 1.37.2</text>
+    <text x="976" y="22" font-size="13" fill="#f2f6f5">✕</text>
+  </g>
+  <g id="tabs">
+    <rect id="tab-allgemein" x="12" y="44" width="90" height="26" rx="8" fill="#2b2e37"/>
+    <text x="57" y="61" font-size="12" fill="#9a9a9a" text-anchor="middle">Allgemein</text>
+    <rect id="tab-makro" x="108" y="44" width="70" height="26" rx="8" fill="#4a90d9"/>
+    <text x="143" y="61" font-size="12" fill="#ffffff" text-anchor="middle">Makro</text>
+  </g>
+  <g id="card-makros">
+    <rect x="14" y="80" width="260" height="536" rx="8" fill="#272a33" stroke="#363945"/>
+    <text x="28" y="106" font-size="13" font-weight="600" fill="#e0e0e0">Makros</text>
+    <text id="desc1" x="144" y="132" font-size="11" fill="#9a9a9a" text-anchor="middle">Mit Makros können eine Reihe von Aktionen</text>
+    <text x="144" y="146" font-size="11" fill="#9a9a9a" text-anchor="middle">in Abhängigkeit von mehreren</text>
+    <text x="144" y="160" font-size="11" fill="#9a9a9a" text-anchor="middle">Bedingungen ausgeführt werden.</text>
+    <text id="desc2" x="144" y="184" font-size="11" fill="#9a9a9a" text-anchor="middle">Klicke auf das hervorgehobene Plus-Symbol,</text>
+    <text x="144" y="198" font-size="11" fill="#9a9a9a" text-anchor="middle">um ein neues Makro hinzuzufügen.</text>
+    <g id="toolbar-makros">
+      <rect x="28" y="520" width="26" height="24" rx="3" fill="#3a3f4b"/>
+      <path d="M41 524 v16 M33 532 h16" stroke="#d6dbe4" stroke-width="1.8"/>
+      <rect x="58" y="520" width="26" height="24" rx="3" fill="#3a3f4b"/>
+      <path d="M66 528 h10 M67 528 v10 h8 v-10 M70 531 v4 M73 531 v4 M65 526 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
+      <rect x="88" y="520" width="26" height="24" rx="3" fill="#3a3f4b"/>
+      <path d="M96 536 l5 -8 l5 8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+      <rect x="118" y="520" width="26" height="24" rx="3" fill="#3a3f4b"/>
+      <path d="M126 526 l5 8 l5 -8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    </g>
+  </g>
+  <g id="card-macro-edit">
+    <rect x="286" y="80" width="664" height="536" rx="8" fill="#272a33" stroke="#363945"/>
+    <text x="300" y="106" font-size="13" font-weight="600" fill="#e0e0e0">Makro bearbeiten</text>
+    <text x="300" y="140" font-size="12" fill="#e0e0e0">Name:</text>
+    <rect x="360" y="124" width="260" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <rect id="btn-run" x="636" y="124" width="140" height="26" rx="4" fill="#3a3f4b" stroke="#515151"/>
+    <text x="706" y="141" font-size="12" fill="#e0e0e0" text-anchor="middle">Makro ausführen</text>
+    <rect x="300" y="166" width="16" height="16" rx="3" fill="#1d1f26" stroke="#515151"/>
+    <text x="324" y="179" font-size="12" fill="#e0e0e0">Parallel zu anderen Makros ausführen</text>
+    <text x="636" y="179" font-size="12" fill="#e0e0e0">Perform actions:</text>
+    <rect x="740" y="162" width="150" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <text x="752" y="179" font-size="12" fill="#e0e0e0">always</text>
+    <path d="M874 172 h12 l-6 8 z" fill="#9a9a9a"/>
+    <rect x="898" y="162" width="26" height="26" rx="3" fill="#3a3f4b"/>
+    <g id="gear-icon" transform="translate(911,175)">
+      <circle r="5" fill="none" stroke="#d6dbe4" stroke-width="1.4"/>
+      <circle r="1.6" fill="#d6dbe4"/>
+      <path d="M0 -8 v3 M0 5 v3 M-8 0 h3 M5 0 h3 M-6 -6 l2 2 M4 4 l2 2 M6 -6 l-2 2 M-4 4 l-2 2" stroke="#d6dbe4" stroke-width="1.2"/>
+    </g>
+    <g id="panel-conditions">
+      <rect x="300" y="204" width="636" height="150" rx="4" fill="#1d1f26" stroke="#363945"/>
+      <text x="618" y="232" font-size="11" fill="#9a9a9a" text-anchor="middle">In diesem Abschnitt können Bedingungen für die Makros definiert werden.</text>
+      <text x="618" y="248" font-size="11" fill="#9a9a9a" text-anchor="middle">Wähle auf der linken Seite ein vorhandenes Makro aus oder füge ein neues hinzu.</text>
+      <text x="618" y="264" font-size="11" fill="#9a9a9a" text-anchor="middle">Klicke dann auf die Plus-Schaltfläche unten, um eine neue Bedingung hinzuzufügen.</text>
+      <g id="toolbar-conditions">
+        <rect x="300" y="358" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M313 362 v16 M305 370 h16" stroke="#4a90d9" stroke-width="1.8"/>
+        <rect x="330" y="358" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M338 366 h10 M339 366 v10 h8 v-10 M342 369 v4 M345 369 v4 M337 364 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
+        <rect x="360" y="358" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M368 374 l5 -8 l5 8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+        <rect x="390" y="358" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M398 364 l5 8 l5 -8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+        <rect x="420" y="358" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M428 363 l5 6 l5 -6 M428 370 l5 6 l5 -6" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+      </g>
+    </g>
+    <g id="panel-actions">
+      <rect x="300" y="394" width="636" height="150" rx="4" fill="#1d1f26" stroke="#363945"/>
+      <text x="618" y="422" font-size="11" fill="#9a9a9a" text-anchor="middle">In diesem Abschnitt können Aktionen für die Makros definiert werden.</text>
+      <text x="618" y="438" font-size="11" fill="#9a9a9a" text-anchor="middle">Wähle auf der linken Seite ein vorhandenes Makro aus oder füge ein neues hinzu.</text>
+      <text x="618" y="454" font-size="11" fill="#9a9a9a" text-anchor="middle">Klicke dann auf die Plus-Schaltfläche unten, um eine neue Aktion hinzuzufügen.</text>
+      <g id="toolbar-actions">
+        <rect x="300" y="548" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M313 552 v16 M305 560 h16" stroke="#4a90d9" stroke-width="1.8"/>
+        <rect x="330" y="548" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M338 556 h10 M339 556 v10 h8 v-10 M342 559 v4 M345 559 v4 M337 554 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
+        <rect x="360" y="548" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M368 564 l5 -8 l5 8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+        <rect x="390" y="548" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M398 554 l5 8 l5 -8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+        <rect x="420" y="548" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M428 553 l5 6 l5 -6 M428 560 l5 6 l5 -6" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+        <rect x="910" y="548" width="26" height="24" rx="3" fill="#3a3f4b"/>
+        <path d="M916 556 h14 M916 564 h14" stroke="#d6dbe4" stroke-width="1.6"/>
+      </g>
+    </g>
+  </g>
+  <g id="scrollbar">
+    <rect x="990" y="76" width="6" height="540" fill="#2b2e37"/>
+    <rect x="990" y="76" width="6" height="260" fill="#5a6172"/>
+  </g>
+  <path id="resize-handle" d="M988 620 l8 -8 l0 8 z" fill="#5a6172"/>
+</svg>

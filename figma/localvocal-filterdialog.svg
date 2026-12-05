@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="877" height="765" viewBox="0 0 877 765" font-family="Segoe UI, sans-serif">
+  <rect id="bg" width="877" height="765" fill="#1d1f26"/>
+  <g id="titlebar">
+    <rect x="0" y="0" width="877" height="34" fill="#2b2e37"/>
+    <circle cx="16" cy="17" r="6" fill="none" stroke="#c9ccd6" stroke-width="1.5"/>
+    <circle cx="16" cy="17" r="2.5" fill="#c9ccd6"/>
+    <text x="34" y="22" font-size="13" fill="#e0e0e0">Filter für „Videoaufnahmegerät“</text>
+    <text x="850" y="22" font-size="13" fill="#c9ccd6">✕</text>
+  </g>
+  <g id="sidebar">
+    <rect x="0" y="34" width="250" height="731" fill="#272a33"/>
+    <text id="h-audiofilters" x="14" y="60" font-size="13" fill="#e0e0e0">Audio-/Videofilter</text>
+    <rect x="14" y="70" width="222" height="64" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <g id="filter-item">
+      <rect x="16" y="72" width="218" height="24" rx="3" fill="#4a90d9"/>
+      <circle cx="28" cy="84" r="5" fill="none" stroke="#e6eef7" stroke-width="1.4"/>
+      <circle cx="28" cy="84" r="2" fill="#e6eef7"/>
+      <text x="40" y="89" font-size="12" fill="#f2f6fb">LocalVocal Transkription</text>
+    </g>
+    <g id="toolbar-audio">
+      <rect x="14" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M27 146 v14 M20 153 h14" stroke="#d6dbe4" stroke-width="1.6"/>
+      <rect x="44" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M52 148 h10 M53 148 v10 h8 v-10 M56 151 v4 M59 151 v4 M51 146 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
+      <rect x="74" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M81 157 l6 -9 l6 9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+      <rect x="104" y="140" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M111 149 l6 9 l6 -9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    </g>
+    <text id="h-effectfilters" x="14" y="200" font-size="13" fill="#e0e0e0">Effektfilter</text>
+    <rect x="14" y="210" width="222" height="64" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <g id="toolbar-effect">
+      <rect x="14" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M27 288 v14 M20 295 h14" stroke="#d6dbe4" stroke-width="1.6"/>
+      <rect x="44" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M52 290 h10 M53 290 v10 h8 v-10 M56 293 v4 M59 293 v4 M51 288 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
+      <rect x="74" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M81 299 l6 -9 l6 9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+      <rect x="104" y="282" width="26" height="26" rx="3" fill="#3a3f4b"/>
+      <path d="M111 291 l6 9 l6 -9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    </g>
+  </g>
+  <g id="preview">
+    <defs>
+      <linearGradient id="previewgrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#2f3238"/><stop offset="1" stop-color="#17181c"/>
+      </linearGradient>
+    </defs>
+    <rect x="262" y="46" width="560" height="210" rx="4" fill="#121317" stroke="#363945"/>
+    <rect x="262" y="46" width="560" height="210" rx="4" fill="url(#previewgrad)" opacity="0.4"/>
+  </g>
+  <g id="properties">
+    <text x="262" y="290" font-size="13" fill="#e0e0e0">Modus</text>
+    <rect x="420" y="274" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <text x="430" y="291" font-size="12" fill="#e0e0e0">Einfach</text>
+    <path d="M706 285 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+
+    <text id="grp-allgemein" x="262" y="330" font-size="13" font-weight="600" fill="#e0e0e0">Allgemein</text>
+    <rect x="262" y="340" width="460" height="1" fill="#363945"/>
+    <text x="262" y="366" font-size="12" fill="#e0e0e0">Ausgabedestination</text>
+    <rect x="420" y="350" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <text x="430" y="367" font-size="12" fill="#e0e0e0">Keine / Keine Ausgabe</text>
+    <path d="M706 361 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+    <text x="262" y="400" font-size="12" fill="#e0e0e0">Eingabesprache</text>
+    <rect x="420" y="384" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <text x="430" y="401" font-size="12" fill="#e0e0e0">English</text>
+    <path d="M706 395 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+
+    <text id="grp-whisper" x="262" y="440" font-size="13" font-weight="600" fill="#e0e0e0">Whisper Backend Configuration</text>
+    <rect x="262" y="450" width="460" height="1" fill="#363945"/>
+    <text x="262" y="476" font-size="12" fill="#e0e0e0">GPU device</text>
+    <rect x="420" y="460" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <text x="430" y="477" font-size="12" fill="#e0e0e0">CPU only</text>
+    <path d="M706 471 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+    <rect x="262" y="496" width="16" height="16" rx="3" fill="#1d1f26" stroke="#515151"/>
+    <text x="286" y="509" font-size="12" fill="#e0e0e0">Enable Flash Attention</text>
+    <circle cx="420" cy="504" r="8" fill="none" stroke="#9a9a9a" stroke-width="1.4"/>
+    <text x="416" y="509" font-size="11" fill="#9a9a9a">?</text>
+
+    <text id="grp-transcription" x="262" y="548" font-size="13" font-weight="600" fill="#e0e0e0">Transkription</text>
+    <rect x="262" y="558" width="460" height="1" fill="#363945"/>
+    <text x="262" y="584" font-size="12" fill="#e0e0e0">Modell</text>
+    <rect x="420" y="568" width="300" height="26" rx="4" fill="#1d1f26" stroke="#363945"/>
+    <text x="430" y="585" font-size="12" fill="#e0e0e0">Whisper Tiny English (74Mb)</text>
+    <path d="M706 579 l6 6 l6 -6" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+    <rect x="262" y="604" width="16" height="16" rx="3" fill="#1d1f26" stroke="#515151"/>
+    <text x="286" y="617" font-size="12" fill="#e0e0e0">Local Translation</text>
+  </g>
+  <g id="bottom">
+    <rect x="262" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
+    <path d="M275 732 v14 M268 739 h14" stroke="#d6dbe4" stroke-width="1.6"/>
+    <rect x="292" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
+    <path d="M300 734 h10 M301 734 v10 h8 v-10 M304 737 v4 M307 737 v4 M299 732 h12" stroke="#d6dbe4" stroke-width="1.3" fill="none"/>
+    <rect x="322" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
+    <path d="M329 743 l6 -9 l6 9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    <rect x="352" y="726" width="26" height="26" rx="3" fill="#3a3f4b"/>
+    <path d="M359 735 l6 9 l6 -9" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    <rect id="btn-reset" x="600" y="726" width="110" height="28" rx="4" fill="#3a3f4b" stroke="#515151"/>
+    <text x="628" y="744" font-size="12" fill="#e0e0e0">Zurücksetzen</text>
+    <rect id="btn-close" x="722" y="726" width="100" height="28" rx="4" fill="#3a3f4b" stroke="#515151"/>
+    <text x="748" y="744" font-size="12" fill="#e0e0e0">Schließen</text>
+  </g>
+  <g id="scrollbar">
+    <rect x="866" y="36" width="6" height="720" fill="#2b2e37"/>
+    <rect x="866" y="36" width="6" height="300" fill="#5a6172"/>
+  </g>
+</svg>

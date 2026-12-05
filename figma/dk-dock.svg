@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="286" viewBox="0 0 200 286" font-family="Segoe UI, sans-serif">
+  <rect id="bg" width="200" height="286" fill="#272a33"/>
+  <g id="title">
+    <text x="10" y="22" font-size="12" fill="#e0e0e0">Downstream Keyer</text>
+  </g>
+  <g id="key-row">
+    <rect id="btn-dsk1" x="10" y="32" width="70" height="26" rx="4" fill="#4a90d9"/>
+    <text x="26" y="49" font-size="12" fill="#f2f6fb">DSK 1</text>
+    <rect x="150" y="32" width="26" height="26" rx="3" fill="#3a3f4b"/>
+    <g id="gear-icon" transform="translate(163,45)">
+      <circle r="5" fill="none" stroke="#d6dbe4" stroke-width="1.6"/>
+      <circle r="1.8" fill="#d6dbe4"/>
+      <path d="M0 -8 v3 M0 5 v3 M-8 0 h3 M5 0 h3 M-6 -6 l2 2 M4 4 l2 2 M6 -6 l-2 2 M-4 4 l-2 2" stroke="#d6dbe4" stroke-width="1.4"/>
+    </g>
+  </g>
+  <rect id="keyer-area" x="8" y="66" width="184" height="190" rx="4" fill="#1d1f26" stroke="#363945"/>
+  <g id="bottom-toolbar">
+    <rect x="10" y="260" width="26" height="22" rx="3" fill="#3a3f4b"/>
+    <path d="M23 264 v14 M16 271 h14" stroke="#d6dbe4" stroke-width="1.6"/>
+    <rect x="38" y="260" width="26" height="22" rx="3" fill="#3a3f4b"/>
+    <path d="M44 271 h14" stroke="#d6dbe4" stroke-width="1.6"/>
+    <rect x="66" y="260" width="26" height="22" rx="3" fill="#3a3f4b"/>
+    <path d="M74 276 l5 -8 l5 8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    <rect x="94" y="260" width="26" height="22" rx="3" fill="#3a3f4b"/>
+    <path d="M102 266 l5 8 l5 -8" stroke="#d6dbe4" stroke-width="2" fill="none"/>
+    <rect x="122" y="260" width="26" height="22" rx="3" fill="#3a3f4b"/>
+    <path d="M131 264 v14 M139 264 v14" stroke="#d6dbe4" stroke-width="2"/>
+    <rect x="150" y="260" width="26" height="22" rx="3" fill="#3a3f4b"/>
+    <rect x="157" y="267" width="12" height="8" fill="#d6dbe4"/>
+  </g>
+</svg>
