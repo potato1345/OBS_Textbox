@@ -1,29 +1,65 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 1:1 Nachbau aus Quellcode: WarmUpTill/SceneSwitcher
-     lib/utils/status-control.cpp (Dock: StatusPrefixLabel, StatusLabel, Start/Stop QPushButton)
-     + data/locale/de-DE.ini exakte Strings -->
-<svg xmlns="http://www.w3.org/2000/svg" width="200" height="174" viewBox="0 0 200 174">
-  <rect id="dock-bg" x="0" y="0" width="200" height="174" fill="#2d2d2d"/>
+     lib/utils/status-control.cpp:
+       StatusControl(_statusPrefix, _status, _button/_buttonLayout)
+       + StatusDockWidget (QToolBar with cogs icon via QAction "cogsIcon")
+       + SetupDock -> obs_frontend_add_dock_by_id("advss-status-dock",
+         obs_module_text("AdvSceneSwitcher.windowTitle"))
+     data/locale/de-DE.ini verbatim:
+       AdvSceneSwitcher.windowTitle="Erweiterter Automatischer Szenenwechsler"
+       AdvSceneSwitcher.generalTab.status.currentStatus="Erweiterter Automatischer Szenenwechsler ist:"
+       AdvSceneSwitcher.status.active="Aktiv"
+       AdvSceneSwitcher.generalTab.status.stop="Stop"
+     Reihenfolge: _statusPrefix (zentriert, wordwrap) => _status (zentriert, 2px
+       border-radius 7px outline) => QHBoxLayout: _button (stretch 100) + QToolBar (16px cogs)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="180" viewBox="0 0 200 180">
+  <rect id="dock-bg" x="0" y="0" width="200" height="180" fill="#2d2d2d"/>
+  <!-- OBS-Dock-Chrome (QDockWidget: DockWidgetClosable|Movable|Floatable) -->
   <g id="dock-chrome">
     <rect x="0" y="0" width="200" height="24" fill="#2b2b32"/>
-    <text x="8" y="16" font-family="Segoe UI" font-size="11" fill="#d6dbe4">Erweiterter Automatischer Szenen…</text>
+    <text x="8" y="16" font-family="Segoe UI" font-size="11" fill="#d6dbe4">Erweiterter Automatischer Szenenwechsler</text>
   </g>
+  <!-- StatusControl Layout: QVBoxLayout -> _statusPrefix, _status, _buttonLayout (QHBoxLayout) -->
   <g id="status-prefix">
-    <!-- StatusPrefixLabel: generalTab.status.currentStatus, zentriert, 2 Zeilen -->
+    <!-- _statusPrefix: QLabel, Alignment AlignCenter, WordWrap=true
+         advss::StatusControl::StatusControl() Zeile 89-92, 104 -->
     <text x="100" y="48" font-family="Segoe UI" font-size="12" fill="#d6dbe4" text-anchor="middle">Erweiterter Automatischer</text>
     <text x="100" y="62" font-family="Segoe UI" font-size="12" fill="#d6dbe4" text-anchor="middle">Szenenwechsler ist:</text>
   </g>
-  <g id="btn-aktiv">
-    <!-- StatusLabel (aktiver Zustand): fast volle Breite, weiße abgerundete Outline -->
-    <rect x="8" y="72" width="184" height="24" rx="6" fill="none" stroke="#ffffff" stroke-width="2"/>
-    <text x="100" y="89" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Aktiv</text>
+  <g id="status-label">
+    <!-- _status: QLabel, SetStarted() -> "Aktiv" weißes Border-Outline (2px, radius 7px)
+         SetStatusStyleSheet(false): background transparent, border-style outset, border-width 2,
+         border-radius 7px, border-color defaultTextColor -->
+    <rect x="8" y="72" width="184" height="22" rx="7" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <text x="100" y="87" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Aktiv</text>
   </g>
-  <g id="btn-stop">
-    <!-- QPushButton Stop: volle Breite, kleines Settings-Icon innerhalb am rechten Rand -->
-    <rect x="8" y="106" width="184" height="26" fill="#4a5568"/>
-    <text x="86" y="124" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Stop</text>
-    <g stroke="#ffffff" stroke-width="1.6">
-      <line x1="172" y1="113" x2="182" y2="123"/><line x1="182" y1="113" x2="172" y2="123"/>
+  <g id="status-button-layout">
+    <!-- QHBoxLayout _buttonLayout: _button (QPushButton) stretch 100 + QToolBar (16px cogsIcon)
+         SetStarted(): _button->setText("Stop") -->
+    <g id="btn-stop">
+      <rect x="8" y="104" width="158" height="26" fill="#4a5568"/>
+      <text x="87" y="122" font-family="Segoe UI" font-size="12" fill="#ffffff" text-anchor="middle">Stop</text>
+    </g>
+    <g id="toolbar-cogs">
+      <!-- QToolBar: iconSize 16x16, QAction "cogsIcon" "icon-cogs"
+           StatusDockWidget Z. 201-213 -->
+      <rect x="172" y="104" width="24" height="26" fill="#4a5568"/>
+      <!-- cogs icon -->
+      <circle cx="184" cy="117" r="4.5" fill="none" stroke="#e6e9ef" stroke-width="1.5"/>
+      <circle cx="184" cy="117" r="1.5" fill="#e6e9ef"/>
+      <g stroke="#e6e9ef" stroke-width="1.5">
+        <line x1="184" y1="110.2" x2="184" y2="112.2"/>
+        <line x1="184" y1="121.8" x2="184" y2="123.8"/>
+        <line x1="177.2" y1="117" x2="179.2" y2="117"/>
+        <line x1="188.8" y1="117" x2="190.8" y2="117"/>
+        <line x1="179.2" y1="112.2" x2="180.6" y2="113.6"/>
+        <line x1="187.4" y1="120.4" x2="188.8" y2="121.8"/>
+        <line x1="188.8" y1="112.2" x2="187.4" y2="113.6"/>
+        <line x1="180.6" y1="120.4" x2="179.2" y2="121.8"/>
+      </g>
     </g>
   </g>
+  <!-- Dock-Footer: QFrame StyledPanel/Sunken (StatusDockWidget) -->
+  <rect x="0" y="136" width="200" height="2" fill="#363945"/>
 </svg>
