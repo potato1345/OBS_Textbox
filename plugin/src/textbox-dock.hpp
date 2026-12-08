@@ -201,6 +201,7 @@ private:
 	// die Karten neu. showEvent ruft sie; refreshTheme ebenso.
 	void refresh_icon_sizes();
 	void apply_top_row_margins(); // Johann 02.12: Top-Row-Margins/Combo-Breite nach finaler Groesse
+	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
 	void rebuild_deferred(); // Johann 03.12: Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
 	int m_icon_sz_applied = -1;
 protected:
@@ -253,6 +254,7 @@ protected:
 	QComboBox *profil_select_ = nullptr;
 	QWidget *tb_top_row_ = nullptr; // Johann 02.12: Top-Leiste fuer symmetrische Rand-Margins
 	QHBoxLayout *top_row_ = nullptr;
+	QFrame *header_bar_ = nullptr; // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;
 	SearchPopup *search_popup_ = nullptr;
@@ -324,4 +326,12 @@ static int tb_icon_sz(const QWidget *w)
 	probe.setFont(w->font());
 	probe.setText(QStringLiteral("Ag"));
 	return qMax(floor_sz, probe.sizeHint().height() + font_off);
+}
+
+// Figma Runde 6: Bar-/Combo-/Chip-Hoehe des Docks = Theme-Hoehe minus 3
+// (Density Normal: 30 -> 27 = Figma @1x). Yami setzt fuer QComboBox/QLineEdit
+// nur 'height: var(--input_height)' (sizeHint, kein Minimum) — setFixedHeight gewinnt.
+static int tb_bar_h(const QWidget *w)
+{
+	return qMax(16, tb_icon_sz(w) - 3);
 }
