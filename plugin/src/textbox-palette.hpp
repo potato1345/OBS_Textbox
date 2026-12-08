@@ -97,51 +97,54 @@ inline QString css(const QColor &c)
  * Palette. Wird bei jedem Palette-Wechsel neu erzeugt. */
 inline QString dock_qss(int btn_sz, const QPalette &p = current())
 {
+	/* Johanns Regel: keine Hover-/Click-/Selektions-Farbe. Alle Zustaende
+	 * (hover/pressed/focus/selected) sind farblich identisch zum Normalzustand. */
 	const QString btn = css(button_bg(p)), btn_fg = css(p.color(QPalette::ButtonText)),
-		      btn_bd = css(button_border(p)), btn_hv = css(button_hover(p)),
-		      btn_bd_hv = css(button_border_hover(p)), btn_pr = css(button_pressed(p)),
-		      dis_bg = css(button_disabled_bg(p)), dis_fg = css(button_disabled_fg(p)),
-		      base = css(p.color(QPalette::Base)), text = css(p.color(QPalette::Text)),
-		      in_bd = css(input_border(p)), in_bd_f = css(input_border_focus(p)),
-		      it_bg = css(item_bg(p)), it_fg = css(item_fg(p)), it_act = css(item_active(p)),
-		      scr_h = css(handle_idle(p)), scr_hh = css(handle_hover(p));
+		      btn_bd = css(button_border(p)), dis_bg = css(button_disabled_bg(p)),
+		      dis_fg = css(button_disabled_fg(p)), base = css(p.color(QPalette::Base)),
+		      text = css(p.color(QPalette::Text)), in_bd = css(input_border(p)),
+		      it_bg = css(item_bg(p)), it_fg = css(item_fg(p)), scr_h = css(handle_idle(p));
 	return QStringLiteral(
 		       "QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px;"
 		       " background-color: %2; color: %3; border: 1px solid %4; border-radius: 4px; }"
-		       "QPushButton:hover { background-color: %5; border-color: %6; }"
-		       "QPushButton:pressed { background-color: %7; }"
-		       "QPushButton:disabled { background-color: %8; color: %9; border-color: %8; }"
+		       "QPushButton:hover, QPushButton:pressed, QPushButton:checked, QPushButton:focus"
+		       " { background-color: %2; color: %3; border-color: %4; }"
+		       "QPushButton:disabled { background-color: %5; color: %6; border-color: %5; }"
 		       "QComboBox { margin: 0px; padding: 0px; background-color: %2; color: %3;"
 		       " border: 1px solid %4; border-radius: 4px; }"
-		       "QComboBox:hover { border-color: %6; }"
+		       "QComboBox:hover, QComboBox:focus, QComboBox:on { background-color: %2; border-color: %4; }"
 		       "QComboBox::drop-down { border: none; width: 22px; }")
-		       .arg(QString::number(btn_sz), btn, btn_fg, btn_bd, btn_hv, btn_bd_hv, btn_pr, dis_bg, dis_fg) +
+		       .arg(QString::number(btn_sz), btn, btn_fg, btn_bd, dis_bg, dis_fg) +
 	       QStringLiteral(
 		       "QLineEdit { background-color: %1; color: %2; border: 1px solid %3; border-radius: 4px; }"
-		       "QLineEdit:focus { border-color: %4; }"
+		       "QLineEdit:hover, QLineEdit:focus { background-color: %1; border-color: %3; }"
 		       "QListWidget { background-color: transparent; border: none; }"
 		       "QListWidget QLineEdit { background-color: %1; border: 1px solid %3; }"
 		       "QComboBox QAbstractItemView { background-color: %1; color: %2; border: 1px solid %3;"
-		       " selection-background-color: %5; selection-color: %6; }"
+		       " selection-background-color: %4; selection-color: %5; }"
 		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
-		       " QListWidget#tbCardList::item:selected { background-color: %5; color: %6; border: none; }"
-		       "QListWidget#tbProfileList::item:hover { background-color: %5; }"
-		       "QListWidget#tbProfileList::item:selected { background-color: %7; color: %6; }"
-		       "QComboBox QAbstractItemView::item { background-color: %5; color: %6; }"
-		       "QComboBox QAbstractItemView::item:hover,"
-		       " QComboBox QAbstractItemView::item:selected { background-color: %7; color: %6; }")
-		       .arg(base, text, in_bd, in_bd_f, it_bg, it_fg, it_act) +
+		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
+		       " { background-color: %4; color: %5; border: none; }"
+		       "QListWidget#tbProfileList::item, QListWidget#tbProfileList::item:hover,"
+		       " QListWidget#tbProfileList::item:selected, QListWidget#tbProfileList::item:pressed"
+		       " { background-color: %4; color: %5; }"
+		       "QComboBox QAbstractItemView::item, QComboBox QAbstractItemView::item:hover,"
+		       " QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:pressed"
+		       " { background-color: %4; color: %5; }")
+		       .arg(base, text, in_bd, it_bg, it_fg) +
 	       QStringLiteral(
 		       "#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
-		       "#tbSearchPopup QListView { background-color: transparent; color: %3; border: none; }"
+		       "#tbSearchPopup QListView { background-color: transparent; color: %3; border: none;"
+		       " selection-background-color: %4; selection-color: %3; }"
 		       "#tbSearchPopup QListView::item, #tbSearchPopup QListView::item:hover,"
-		       " #tbSearchPopup QListView::item:selected { background-color: %4; color: %3; border: none; }"
+		       " #tbSearchPopup QListView::item:selected, #tbSearchPopup QListView::item:pressed"
+		       " { background-color: %4; color: %3; border: none; }"
 		       "QScrollBar:vertical { background-color: %1; width: 12px; margin: 0px; }"
-		       "QScrollBar::handle:vertical { background-color: %5; border-radius: 4px; min-height: 30px; }"
-		       "QScrollBar::handle:vertical:hover { background-color: %6; }"
+		       "QScrollBar::handle:vertical, QScrollBar::handle:vertical:hover,"
+		       " QScrollBar::handle:vertical:pressed { background-color: %5; border-radius: 4px; min-height: 30px; }"
 		       "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
 		       "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }")
-		       .arg(base, in_bd, it_fg, it_bg, scr_h, scr_hh);
+		       .arg(base, in_bd, it_fg, it_bg, scr_h);
 }
 
 /* Icon-Engine: faerbt die mitgelieferten SVG-Glyphen bei JEDEM Zeichnen in der

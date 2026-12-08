@@ -154,7 +154,7 @@ static QColor tb_handle_idle_color()
 	return tb_palette::handle_idle();
 }
 
-struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette pal = tb_palette::current(); /* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : isDown() ? tb_palette::button_pressed(pal) : underMouse() ? tb_palette::button_hover(pal) : tb_palette::button_bg(pal); const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : isDown() ? tb_palette::button_pressed(pal) : underMouse() ? tb_palette::button_border_hover(pal) : tb_palette::button_border(pal); /* Tastatur-Fokus sichtbar machen wie native Buttons (nur nach Tab-Navigation, wie Qt's Fokusrahmen). */ const bool kb_focus = hasFocus() && window() && window()->testAttribute(Qt::WA_KeyboardFocusChange); const QColor bd_eff = kb_focus ? tb_palette::focus_border(pal) : bd; p.setPen(QPen(bd_eff, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; };
+struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette pal = tb_palette::current(); /* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ /* Johanns Regel: keine Hover-/Press-/Fokus-Farbe — immer Normalzustand. */ const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_bg(pal); const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_border(pal); p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
@@ -211,16 +211,9 @@ protected:
 		/* Johann 04.12: im Idle malt der Handle NICHTS mehr — die durchgehende
 		 * Idle-Linie der Handle-Spalte zeichnet der Section-Frame
 		 * (tb_paint_continuous_handle_column), damit keine Zeilenluecke entsteht.
-		 * Nur Hover/Press malt der Handle ein Vollhoehen-Segment; Press gewinnt
-		 * gegen Hover. Der DragBar-Glyph (eigenes Widget) bleibt unberuehrt. */
-		if (!pressed_ && !underMouse())
-			return;
-		QPainter p(this);
-		const QColor c = pressed_ ? tb_palette::handle_pressed() : tb_palette::handle_hover();
-		/* Kraeftige Pixel-Run statt Antialiasing — 1px-Linie wie im Frame. */
-		p.setRenderHint(QPainter::Antialiasing, false);
-		p.setPen(QPen(c, 1));
-		p.drawLine(width() / 2, 0, width() / 2, height() - 1);
+		 * Der DragBar-Glyph (eigenes Widget) bleibt unberuehrt. */
+		/* Johanns Regel: keine Hover-/Press-Farbe — der Handle malt nie ein
+		 * eigenes Segment, die Idle-Linie des Frames bleibt unveraendert. */
 	}
 
 private:
@@ -314,7 +307,7 @@ protected:
 		 * Registry-Guidance (open-design ui-animation / emil-design-eng): Pressed-
 		 * State braucht Feedback — die Striche hellen nur NUR während des Ziehens
 		 * auf (Press != Hover). */
-		const QColor line_color = pressed_ ? tb_palette::handle_pressed() : tb_palette::handle_idle();
+		const QColor line_color = tb_palette::handle_idle(); // keine Press-Farbe (Johanns Regel)
 		p.setPen(Qt::NoPen);
 		p.setBrush(line_color);
 		const int w = width();
@@ -338,7 +331,7 @@ protected:
 			update();
 			press_global_y_ = event->globalPosition().y();
 			start_row_ = row_index_cb ? row_index_cb() : -1;
-			// Highlight ab Press — wie im Such-Popup (Johann 28.11)
+			// Drag-Start ab Press (ohne Farb-Hervorhebung)
 			if (drag_to_cb && start_row_ >= 0)
 				drag_to_cb(start_row_);
 			// qApp-Filter: der Drag läuft auch weiter, wenn der Cursor den
@@ -709,7 +702,6 @@ protected:
 		const QPalette tb_pal = tb_palette::current();
 		const QColor item_bg = tb_palette::item_bg(tb_pal);
 		const QColor item_fg = tb_palette::item_fg(tb_pal);
-		const QColor drag_bg = tb_palette::item_active(tb_pal);
 		p.setPen(Qt::NoPen);
 		p.setFont(font());
 		const int handle_w = 22;
@@ -742,14 +734,14 @@ protected:
 				top += int(double(anim_dir_) * double(rh) * (1.0 - ease));
 			}
 			const QRect r(base.left(), top, base.width(), rh);
-			p.setBrush(is_dragged ? drag_bg : item_bg);
+			p.setBrush(item_bg); // gezogene Zeile wie unselektiert (keine Press-Farbe)
 			p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 3, 3);
 			const QString text = model()->index(i, 0).data(Qt::DisplayRole).toString();
 			p.setPen(item_fg);
 			p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
 				   Qt::AlignVCenter | Qt::AlignLeft, text);
 			p.setPen(Qt::NoPen);
-			const QColor line_color = is_dragged ? tb_palette::handle_pressed(tb_pal) : tb_palette::handle_idle(tb_pal);
+			const QColor line_color = tb_palette::handle_idle(tb_pal);
 			p.setBrush(line_color);
 			const int x = r.right() - margin_right - handle_w;
 			const int cy = r.center().y();
@@ -2323,9 +2315,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				return;
 			const int sz = int(labs.size());
 			const int target = std::clamp(target_raw, 0, sz - 1);
-			// Helleres Flächen-Highlight nur auf der gezogenen Zeile — 1:1 wie
-			// im Such-Popup (Johann 28.11).
-			const QString hs = QStringLiteral("background-color:%1;").arg(tb_palette::css(tb_palette::item_active()));
+			// Keine Flächen-Hervorhebung der gezogenen Zeile (Johanns Regel).
 			for (size_t k = 0; k < labs.size(); ++k) {
 				labs[k]->setStyleSheet(QString());
 				vals[k]->setStyleSheet(QString());
@@ -2344,8 +2334,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				QLayoutItem *it = rows_layout->takeAt(int(i) + 1);
 				rows_layout->insertItem(target + 1, it);
 			}
-			labs[target]->setStyleSheet(hs);
-			vals[target]->setStyleSheet(hs);
 		};
 		drag_bar->drag_end_cb = [label_edits, value_edits, collect_rows, schedule_save]() {
 			for (auto *e : *label_edits)
@@ -2633,12 +2621,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	};
 	auto css_rows = std::make_shared<std::vector<CssRuleRow>>();
 
-	// Helleres Flächen-Highlight nur auf der gezogenen Zeile — 1:1 wie im
-	// Such-Popup (Johann 28.11).
+	// Keine Flächen-Hervorhebung der gezogenen Zeile (Johanns Regel).
 	auto set_dragged = [](CssRuleRow &r, bool on) {
-		const QString s = on
-			? QStringLiteral("background-color:%1;").arg(tb_palette::css(tb_palette::item_active()))
-			: QString();
+		(void)on; // keine Drag-Hervorhebung (Johanns Regel: keine Press-Farbe)
+		const QString s;
 		QWidget *ws[4] = {r.name_edit, r.type_combo, r.value_widget, r.drag_bar};
 		for (QWidget *w : ws)
 			if (w) {
