@@ -232,6 +232,14 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       " QLineEdit[tbInBar=\"true\"], QLineEdit[tbInBar=\"true\"]:hover,"
 		       " QLineEdit[tbInBar=\"true\"]:focus"
 		       " { background: transparent; border: none; }"
+		       /* Runde 9: Header-Combos (Schnellprofil + Karten-Suche) zeigen den
+			* nativen OBS-Combo-Pfeil (Theme-Glyph collapse.svg, Variante Dark/Light
+			* nach Palette) — explizit, damit kein Override ihn verdeckt. */
+		       "QComboBox[tbInBar=\"true\"]::drop-down, QComboBox[tbInBar=\"true\"]::drop-down:editable"
+		       " { subcontrol-origin: padding; subcontrol-position: center right; border: none; width: 22px; }"
+		       "QComboBox[tbInBar=\"true\"]::down-arrow, QComboBox[tbInBar=\"true\"]::down-arrow:editable,"
+		       " QComboBox[tbInBar=\"true\"]::down-arrow:on"
+		       " { image: url(theme:%7/collapse.svg); width: 16px; height: 16px; }"
 		       "QLineEdit[tbChip=\"true\"], QLineEdit[tbChip=\"true\"]:hover,"
 		       " QLineEdit[tbChip=\"true\"]:focus, QPushButton[tbChip=\"true\"],"
 		       " QPushButton[tbChip=\"true\"]:hover, QPushButton[tbChip=\"true\"]:pressed,"
@@ -265,7 +273,7 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QLineEdit#tbIdValue, QLineEdit#tbIdValue:hover, QLineEdit#tbIdValue:focus"
 		       " { border-top-left-radius: 0px; border-bottom-left-radius: 0px; padding: 0px 8px; }")
 		       .arg(css(chip_bg(p)), css(chip_border(p)), it_fg, css(placeholder(p)), css(inset_field(p)),
-			    css(accent(p)));
+			    css(accent(p)), is_dark(p) ? QStringLiteral("Dark") : QStringLiteral("Light"));
 }
 
 /* Icon-Engine: faerbt die mitgelieferten SVG-Glyphen bei JEDEM Zeichnen in der

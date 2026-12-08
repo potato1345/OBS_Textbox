@@ -254,6 +254,9 @@ protected:
 	QComboBox *profil_select_ = nullptr;
 	QWidget *tb_top_row_ = nullptr; // Johann 02.12: Top-Leiste fuer symmetrische Rand-Margins
 	QHBoxLayout *top_row_ = nullptr;
+	// Runde 9: Anker-Layouts um Header-/Toolbar-Band — Seitenraender = Card-Flucht.
+	QHBoxLayout *top_anchor_ = nullptr;
+	QHBoxLayout *bottom_anchor_ = nullptr;
 	QFrame *header_bar_ = nullptr; // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;

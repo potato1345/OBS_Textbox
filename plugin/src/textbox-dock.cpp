@@ -505,10 +505,18 @@ namespace tb_metrics {
 // Figma Group 1 — SVG-Grundtruth (figma/group1.svg, 1x = Dock-Pixel 404x557).
 // Hoehen: tb_bar_h() = 29 (Felder/Chips/Combos), Pill = tb_icon_sz() = 30.
 constexpr int kGap = 7;             // Header-Combos Profil|Suche, ID-Chips (Gap 7)
-constexpr int kStripPadX = 6;       // Header-Band x1: Profil x6.5, Suche endet x397.5
+// Runde 9: Header-/Toolbar-Band ankern an der Card-Flucht (Karten-Item Pane-x
+// 12..402 bei 428er Pane), nicht an der Pane-Breite. Scrollbar/Rand bleiben frei.
+// Rechts wird live aus der Karten-Geometrie gemessen (apply_top_row_margins);
+// die Konstanten sind der Startwert bzw. Fallback ohne Karten.
+constexpr int kCardAnchorL = 12;    // Band links = Card-left (Pane-x 12)
+constexpr int kCardAnchorR = 26;    // Band rechts = Card-right (Pane-x 402 = 428 - 26)
+constexpr int kStripPadX = 6;       // Header-Band 12..402: Profil x18, Suche endet x396
 constexpr int kStripPadY = 6;       // Header-Band y21..62 (h41) = 6 + 29 + 6
-constexpr int kBottomPadL = 6;      // Toolbar-Band x1: „+"-Chip x7.5
-constexpr int kBottomPadR = 9;      // Toolbar-Band: Zahnrad-Chip endet x394.5 (Band x404.5)
+constexpr int kHeaderProfStretch = 148;   // Profil-Combo x18..166 (~148)
+constexpr int kHeaderSearchStretch = 223; // Gap 7 -> Karten-Suche x173..396 (~223)
+constexpr int kBottomPadL = 6;      // Toolbar-Band 12..402: „+"-Chip x18
+constexpr int kBottomPadR = 6;      // Toolbar-Band: Zahnrad-Chip endet x396
 constexpr int kBottomRightGap = 9;  // Toolbar: Import x327.5..356.5 -> Zahnrad x365.5
 constexpr int kUndoW = 90;          // Toolbar: „↶ Rückgängig" x43.5..133.5
 constexpr int kListItemSpacing = 4; // Qt-Item-Wrapper (Listen-Rand oben = Padding + 4)
@@ -1596,9 +1604,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		bl->addWidget(combo, 1);
 		return bar;
 	};
-	// Figma Group 1 (SVG): Profil 149 breit, Suche 235 breit, Gap 7.
-	header_layout->addWidget(make_header_inset_bar(profil_select_), 149);
-	header_layout->addWidget(make_header_inset_bar(card_search_), 235);
+	// Runde 9: Band an Card-Flucht (12..402) -> Profil ~148, Gap 7, Suche ~223.
+	header_layout->addWidget(make_header_inset_bar(profil_select_), tb_metrics::kHeaderProfStretch);
+	header_layout->addWidget(make_header_inset_bar(card_search_), tb_metrics::kHeaderSearchStretch);
 	top_row->addWidget(header_bar_, 1);
 	{
 		const int sz = tb_bar_h(this);
@@ -1659,7 +1667,12 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tb_layout->addLayout(status_row);
 
 	// Johann 01.12: obere Leiste fest über dem Scroll-View (nicht mitscrollend).
-	root_layout->insertWidget(0, tbTopRow);
+	// Runde 9: Band in Anker-Layout — Seitenraender = Card-Flucht statt Pane-Breite.
+	top_anchor_ = new QHBoxLayout();
+	top_anchor_->setContentsMargins(tb_metrics::kCardAnchorL, 0, tb_metrics::kCardAnchorR, 0);
+	top_anchor_->setSpacing(0);
+	top_anchor_->addWidget(tbTopRow);
+	root_layout->insertLayout(0, top_anchor_);
 
 	tbCardList_ = new CardListWidget(content);
 	tbCardList_->setAttribute(Qt::WA_StyledBackground, true);
@@ -1778,7 +1791,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	content_layout->addWidget(tbCardList_, 1);
 
 	auto *bottom_toolbar = new QHBoxLayout();
-	// Figma Group 1 (SVG): Toolbar-Band y516..557 (h41), Chips y522 (h29), „+" x7.5, Zahnrad endet x394.5.
+	// Figma Group 1 (SVG): Toolbar-Band h41, Chips h29; Runde 9: Band an Card-Flucht, „+" x18, Zahnrad endet x396.
 	bottom_toolbar->setContentsMargins(tb_metrics::kBottomPadL, tb_metrics::kStripPadY, tb_metrics::kBottomPadR,
 					   tb_metrics::kStripPadY);
 	bottom_toolbar->setSpacing(tb_metrics::kGap);
@@ -1829,9 +1842,13 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_bar->setObjectName(QStringLiteral("tbBottomBar"));
 	bottom_bar->setAttribute(Qt::WA_StyledBackground, true);
 	bottom_bar->setLayout(bottom_toolbar);
-	// Figma Group 1 (SVG): Toolbar-Band mit eigenem Rahmen, volle Breite unter dem
-	// Panel (wie das Header-Band darueber) — kein doppelter Seitenrahmen.
-	root_layout->addWidget(bottom_bar);
+	// Figma Group 1 (SVG): Toolbar-Band mit eigenem Rahmen unter dem Panel.
+	// Runde 9: wie das Header-Band an der Card-Flucht verankert (Anker-Layout).
+	bottom_anchor_ = new QHBoxLayout();
+	bottom_anchor_->setContentsMargins(tb_metrics::kCardAnchorL, 0, tb_metrics::kCardAnchorR, 0);
+	bottom_anchor_->setSpacing(0);
+	bottom_anchor_->addWidget(bottom_bar);
+	root_layout->addLayout(bottom_anchor_);
 
 	// Gemeinsamer Handler für den Undo-Button und das Tastenkürzel Strg+Z
 	auto perform_undo = [this, tool_undo]() {
@@ -3730,6 +3747,8 @@ void TextboxDock::rebuild_rows()
 	h += tbCardList_->spacing() * (tbCardList_->count() - 1);
 	tbCardList_->setMinimumHeight(h + 4);
 	refresh_top_row();
+	// Runde 9: Scrollbar kann nach Rebuild ein-/ausblenden -> Card-Flucht neu messen.
+	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
 }
 
 /* Johann 02.12: PTZ steuert seine quadratische Button-Groesse ueber den
@@ -3782,10 +3801,30 @@ void TextboxDock::apply_top_row_margins()
 	// Karten-Paint endet bei viewport-rechts minus 6px Karten-Padding -> Top-Row-
 	// Content muss exakt dort enden -> rm = (tw - vw) + 6 (Johann 03.12: Rand
 	// bündig mit Karten; alte Formel tw-vw-2 liess die Top-Row 8px überstehen).
-	// Figma Group 1 (SVG): die Header-Combos haben ihren eigenen festen Rand
-	// (tb_layout, 6) und enden bei x397.5 — NICHT buendig mit der Karte (x386.5).
 	(void)vw;
 	top_row_->setContentsMargins(0, 0, 0, 0);
+	// Runde 9: Header-/Toolbar-Band an der Card-Flucht verankern. Links/rechts =
+	// gemessene Karten-Item-Kante (Pane-x 12..402 bei 428er Pane); ohne Karte
+	// gelten die tb_metrics-Fallbacks. Band-Innenrand (kStripPadX/kBottomPad*)
+	// setzt Combos/Chips dann 6 px innerhalb der Card-Kanten.
+	int anchor_l = tb_metrics::kCardAnchorL;
+	int anchor_r = tb_metrics::kCardAnchorR;
+	if (tbCardList_->count() > 0 && tbCardList_->viewport()) {
+		const QRect ir = tbCardList_->visualItemRect(tbCardList_->item(0));
+		if (ir.isValid() && ir.width() > 0) {
+			const QPoint tl = tbCardList_->viewport()->mapTo(this, ir.topLeft());
+			const int l = tl.x();
+			const int r = width() - (tl.x() + ir.width());
+			if (l >= 0 && r >= 0 && l + r < width()) {
+				anchor_l = l;
+				anchor_r = r;
+			}
+		}
+	}
+	if (top_anchor_)
+		top_anchor_->setContentsMargins(anchor_l, 0, anchor_r, 0);
+	if (bottom_anchor_)
+		bottom_anchor_->setContentsMargins(anchor_l, 0, anchor_r, 0);
 	// Combo-Breiten aus den Stretch-Faktoren 149:235 im Header-Bar; der
 	// Papierkorb liegt als Overlay in der Profil-Combo.
 	position_profil_del_btn();
