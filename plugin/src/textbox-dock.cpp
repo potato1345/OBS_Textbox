@@ -458,6 +458,26 @@ namespace {
 
 constexpr int kDefaultCardCount = 12;
 
+// Figma „Group 1" (Dock 404x557 @1x, figma/group1_regions.json): Layout-Raster.
+// Hoehen kommen weiterhin ausschliesslich aus tb_icon_sz() (Theme/Density) —
+// die 27er-Felder der Vorlage sind die sichtbare Flaeche des 30er-Widgets
+// (Regelzeilen-Pitch 38 = 30 + kGap). Hier nur Abstaende/Raender.
+namespace tb_metrics {
+constexpr int kGap = 8;             // Box-zu-Box und Element-Abstand (Rhythmus)
+constexpr int kStripPadX = 7;       // Suchleiste: profil x=7, Suche endet x=397
+constexpr int kStripPadY = 6;       // Such-/Bottom-Leiste: Strip 22..62, Combo y=28
+constexpr int kBottomPadL = 8;      // Bottom-Toolbar: „+" x=8
+constexpr int kBottomPadR = 10;     // Bottom-Toolbar: Zahnrad endet x=394
+constexpr int kListItemSpacing = 4; // Qt-Item-Wrapper: Kartenluecke = 2*4 = kGap
+constexpr int kListPadX = 6;        // Karte x=6 im Content-Panel
+constexpr int kCardPad = 6;         // Karte x=6/y=69 -> Inhalt x=12, ID-Bar y=75
+constexpr int kListPadTop = kCardPad - kListItemSpacing; // Panel y=63 -> Karte y=69
+constexpr int kFramePadX = 4;       // Regel-Frame x=13 -> Label-Pill x=17
+constexpr int kFramePadY = 2;       // eingeklappter Frame h=37 um 27er-Buttons
+constexpr int kGroupPadX = 6;       // VORLAGE x=13 -> Feld x=21 / Icon endet x=373
+constexpr int kActionGap = 14;      // „Zu Szene" endet x=190, „Leeren" x=204
+} // namespace tb_metrics
+
 // M7-1: Label-Format der Karten-Suche ("id · titel", Titel getrimmt + auf 20
 // Zeichen gekürzt; leer = nur id). Ein Helper für beide Aufrufstellen
 // (textChanged-Lambda + refresh_top_row).
@@ -1395,12 +1415,14 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tbTopRow->setAttribute(Qt::WA_StyledBackground, true);
 
 	auto *tb_layout = new QVBoxLayout(tbTopRow);
-	tb_layout->setContentsMargins(0, 8, 0, 0); // Johann 03.12: oberer Abstand zur ersten Box (Suche) = 8 wie Box-zu-Box-Abstand
-	tb_layout->setSpacing(8);
+	// Figma Group 1: Such-Strip y22..62, Combos y=28, Rand links/rechts 7.
+	tb_layout->setContentsMargins(tb_metrics::kStripPadX, tb_metrics::kStripPadY, tb_metrics::kStripPadX,
+				      tb_metrics::kStripPadY);
+	tb_layout->setSpacing(tb_metrics::kGap);
 
 	auto *top_row = new QHBoxLayout();
-	top_row->setContentsMargins(6, 0, 6, 0);
-	top_row->setSpacing(8);
+	top_row->setContentsMargins(0, 0, 0, 0); // Rand kommt aus tb_layout
+	top_row->setSpacing(tb_metrics::kGap);
 	top_row_ = top_row;
 
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
@@ -1524,8 +1546,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	});
 
 	auto *status_row = new QHBoxLayout();
-	status_row->setContentsMargins(6, 0, 6, 0);
-	status_row->setSpacing(8);
+	status_row->setContentsMargins(0, 0, 0, 0); // Rand kommt aus tb_layout
+	status_row->setSpacing(tb_metrics::kGap);
 	status_row->addWidget(dock_status_lbl_, 1);
 	status_row->addWidget(dock_status_close_, 0);
 	tb_layout->addLayout(status_row);
@@ -1540,14 +1562,18 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tbCardList_->setSelectionMode(QAbstractItemView::SingleSelection);
 	tbCardList_->setFocusPolicy(Qt::StrongFocus);
 	tbCardList_->setUniformItemSizes(false);
-	tbCardList_->setSpacing(4); // Johann 03.12: QListView::setItemWrapper randet jedes Karten-Widget mit +spacing (Qt ItemWidgetWrapper) — sichtbare Kartenlücke = 2*spacing = 8 wie Boxen-Abstand
+	tbCardList_->setSpacing(tb_metrics::kListItemSpacing); // Johann 03.12: QListView::setItemWrapper randet jedes Karten-Widget mit +spacing (Qt ItemWidgetWrapper) — sichtbare Kartenlücke = 2*spacing = 8 wie Boxen-Abstand
 	tbCardList_->setContentsMargins(0, 0, 0, 0);
 	// Style-Default-Viewport-Margins (4,2) weg: sonst extra Luft über der ID-Zeile (Johann 27.11).
 	tbCardList_->set_viewport_margins(0, 0, 0, 0);
 	// Johann 02.12: Theme-QSS gab QListView padding 6 links / 2 rechts -> Karten
 	// asymmetrisch. Eigene Scoped-QSS erzwingt 6/6: Karten-Hintergrund
 	// 1562..1896 im Viewport 1556..1902 = centered, Rand symmetrisch.
-	tbCardList_->setStyleSheet(QStringLiteral("#OBSDock QListView#tbCardList { padding-left: 6px; padding-right: 6px; padding-top: 4px; }")); // Johann 03.12: symmetrisch 6/6; oben 4 + Wrapper-Rand 4 = Abstand Suchleiste->erste Karte 8
+	// Figma Group 1: Karte x=6 / y=69 im Panel (x=1 / y=63) — oben Padding + Wrapper-Rand = kCardPad.
+	tbCardList_->setStyleSheet(
+		QStringLiteral("#OBSDock QListView#tbCardList { padding-left: %1px; padding-right: %1px; padding-top: %2px; }")
+			.arg(tb_metrics::kListPadX)
+			.arg(tb_metrics::kListPadTop));
 	tbCardList_->setObjectName(QStringLiteral("tbCardList"));
 	// Eigene Mini-Scrollbar weg: scrollen läuft über die Dock-ScrollArea (Johann 28.11).
 	tbCardList_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -1646,8 +1672,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	content_layout->addWidget(tbCardList_, 1);
 
 	auto *bottom_toolbar = new QHBoxLayout();
-	bottom_toolbar->setContentsMargins(6, 8, 18, 8); // Johann 03.12: Abstand Liste->Buttons = 8 (Root-spacing 0), unten 8 wie oben
-	bottom_toolbar->setSpacing(8);
+	// Figma Group 1: Bottom-Strip y517..557, „+" x=8 y=523, Zahnrad endet x=394.
+	bottom_toolbar->setContentsMargins(tb_metrics::kBottomPadL, tb_metrics::kStripPadY, tb_metrics::kBottomPadR,
+					   tb_metrics::kStripPadY);
+	bottom_toolbar->setSpacing(tb_metrics::kGap);
 
 	auto make_tool_btn = [this, content](const QString &obj_name, const char *icon_name,
 						 const QString &tooltip) -> QPushButton * {
@@ -2066,8 +2094,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// und DragBars empfangen nie Mouse-Events — genau die gemeldeten Bugs).
 
 	auto *inner_layout = new QVBoxLayout(card_widget);
-	inner_layout->setContentsMargins(4, 2, 4, 2); // Johann 03.12: symmetrische Innenraender statt 2/6
-	inner_layout->setSpacing(8);
+	// Figma Group 1: Karte x=6 -> ID-Chip x=12, Actionbuttons enden 6 vor Kartenunterkante.
+	inner_layout->setContentsMargins(tb_metrics::kCardPad, tb_metrics::kCardPad, tb_metrics::kCardPad,
+					 tb_metrics::kCardPad);
+	inner_layout->setSpacing(tb_metrics::kGap);
 
 	auto *id_bar = new QFrame(card_widget);
 	id_bar->setObjectName(QStringLiteral("tbIdBar"));
@@ -2076,8 +2106,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// (Johann 27.11: Luft oben/unten der ID-Eingabe).
 	id_bar->setFixedHeight(btn_sz);
 	auto *id_layout = new QHBoxLayout(id_bar);
-	id_layout->setContentsMargins(6, 0, 6, 0); // Johann 02.12: ID-Bar-Innenrand zurück
-	id_layout->setSpacing(8);
+	id_layout->setContentsMargins(0, 0, 0, 0); // Figma: Chip x=12 = Karten-Innenrand, letzter Button endet am Frame-Rand
+	id_layout->setSpacing(tb_metrics::kGap);
 	{
 		/* Farben aus dem Dock-QSS (Palette-abgeleitet); hier nur Groessen fixieren. */
 		id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }").arg(btn_sz));
@@ -2122,8 +2152,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	del_btn->setAccessibleName(QStringLiteral("Karte löschen"));
 	del_btn->setProperty("tbDanger", true);
 
-	id_layout->addWidget(id_prefix, 0, Qt::AlignVCenter);
-	id_layout->addWidget(id_edit, 1, Qt::AlignVCenter);
+	// Figma: ID-Chip (x=12 w=31) stößt direkt an das ID-Feld (x=41) — kein Gap.
+	auto *id_field = new QHBoxLayout();
+	id_field->setContentsMargins(0, 0, 0, 0);
+	id_field->setSpacing(0);
+	id_field->addWidget(id_prefix, 0, Qt::AlignVCenter);
+	id_field->addWidget(id_edit, 1, Qt::AlignVCenter);
+	id_layout->addLayout(id_field, 1);
 	id_layout->addWidget(style_toggle_btn);
 	id_layout->addWidget(dup_btn);
 	id_layout->addWidget(del_btn);
@@ -2169,12 +2204,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	rows_frame->setAttribute(Qt::WA_StyledBackground, true);
 	auto *rows_layout = new QVBoxLayout(rows_frame);
-	rows_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder (links/rechts=6, innen=4)
-	rows_layout->setSpacing(8);
+	// Figma Group 1: Frame x=13 -> Label-Pill x=17, Header-Buttons y=121 bei Frame y=116.
+	rows_layout->setContentsMargins(tb_metrics::kFramePadX, tb_metrics::kFramePadY, tb_metrics::kFramePadX,
+					tb_metrics::kFramePadY);
+	rows_layout->setSpacing(tb_metrics::kGap);
 
 	auto *rows_bar = new QHBoxLayout();
 	rows_bar->setContentsMargins(0, 0, 0, 0);
-	rows_bar->setSpacing(8);
+	rows_bar->setSpacing(tb_metrics::kGap);
 	// Johann 03.12: Collapse-Zustand pro Karte persistent — rebuild_rows
 	// darf Aus-/Einklappt nicht zurücksetzen (halb-leere Box + Reset-Bug).
 	auto rows_collapsed = std::make_shared<bool>(
@@ -2247,7 +2284,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(8);
+		row->setSpacing(tb_metrics::kGap); // Figma: Regelzeilen-Pitch 38 = Feldhöhe + kGap
 		auto *ledit = new QLineEdit(label, card_widget);
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
 		ledit->setToolTip(QStringLiteral(
@@ -2444,7 +2481,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_section->setAttribute(Qt::WA_StyledBackground, true);
 	auto *style_layout = new QVBoxLayout(style_section);
 	style_layout->setContentsMargins(0, 0, 0, 0);
-	style_layout->setSpacing(8);
+	style_layout->setSpacing(tb_metrics::kGap);
 
 	auto *prof_grp = new QGroupBox(QStringLiteral("PROFIL"), style_section);
 	prof_grp->setToolTip(QStringLiteral("Karten-Farbprofil (Text/Box/Ecken/Deckkraft)"));
@@ -2454,8 +2491,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_grp->setStyleSheet(QStringLiteral(
 		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
-	prof_grp_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder
-	prof_grp_layout->setSpacing(8);
+	// Gleicher Boxtyp wie VORLAGE (Titel-GroupBox) -> gleiche Ränder.
+	prof_grp_layout->setContentsMargins(tb_metrics::kGroupPadX, 0, tb_metrics::kGroupPadX, tb_metrics::kFramePadY);
+	prof_grp_layout->setSpacing(tb_metrics::kGap);
 
 	auto *prof_row = new QHBoxLayout();
 	prof_row->setContentsMargins(0, 0, 0, 0);
@@ -2528,11 +2566,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setStyleSheet(QStringLiteral(
 		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	auto *css_layout = new QVBoxLayout(css_frame);
-	css_layout->setContentsMargins(6, 4, 6, 4); // Johann 02.12: einheitliche Boxen-Ränder
-	css_layout->setSpacing(8);
+	// Figma Group 1: eingeklappt h=37, Buttons y=280 bei Frame y=275 — wie rows_frame.
+	css_layout->setContentsMargins(tb_metrics::kFramePadX, tb_metrics::kFramePadY, tb_metrics::kFramePadX,
+				       tb_metrics::kFramePadY);
+	css_layout->setSpacing(tb_metrics::kGap);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
-	css_bar->setSpacing(8);
+	css_bar->setSpacing(tb_metrics::kGap);
 	auto css_collapsed = std::make_shared<bool>(
 		m_css_collapsed.value(QString::fromStdString(card_id), true));
 	auto *lbl_css = make_section_toolbtn(
@@ -3100,11 +3140,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	tpl_grp->setStyleSheet(QStringLiteral(
 		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
-	tpl_grp_layout->setContentsMargins(4, 0, 4, 4); // Johann 02.12: Vorlage-Unterboxen-Rand zurück
-	tpl_grp_layout->setSpacing(8);
+	// Figma Group 1: Frame x=13 y=320 h=51 -> Feld x=21 y=339, Icon endet x=373.
+	tpl_grp_layout->setContentsMargins(tb_metrics::kGroupPadX, 0, tb_metrics::kGroupPadX, tb_metrics::kFramePadY);
+	tpl_grp_layout->setSpacing(tb_metrics::kGap);
 	auto *tpl_row = new QHBoxLayout();
 	tpl_row->setContentsMargins(0, 0, 0, 0);
-	tpl_row->setSpacing(8);
+	tpl_row->setSpacing(tb_metrics::kGap);
 	auto *tpl_edit = new QLineEdit(style_section);
 	tpl_edit->setObjectName(QStringLiteral("tbTemplatePath"));
 	tpl_edit->setPlaceholderText(QStringLiteral("index.html (leer = classic) oder Pfad zur Vorlage"));
@@ -3174,7 +3215,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	auto *actions_layout = new QHBoxLayout();
 	actions_layout->setContentsMargins(0, 0, 0, 0);
-	actions_layout->setSpacing(8);
+	actions_layout->setSpacing(tb_metrics::kActionGap); // Figma: „Zu Szene" x=13 w=177, „Leeren" x=204 w=176
 
 	auto *to_scene_btn = new QPushButton(QStringLiteral("Zu Szene"), card_widget);
 	to_scene_btn->setObjectName(QStringLiteral("tbBtnGreen"));
