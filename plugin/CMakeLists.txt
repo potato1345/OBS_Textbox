@@ -57,6 +57,7 @@ if(ENABLE_QT)
     PRIVATE
       src/textbox-dock.hpp
       src/textbox-dock.cpp
+      src/textbox-palette.hpp
       src/square-tool-button.hpp
       src/textbox-render.hpp
       src/textbox-render.cpp
@@ -128,8 +129,8 @@ add_test(NAME textbox-state COMMAND textbox-tests)
 add_executable(textbox-textfmt-tests src/tests/test-textbox-textfmt.cpp)
 add_test(NAME textbox-textfmt COMMAND textbox-textfmt-tests)
 
-add_executable(textbox-theme-icons-tests src/tests/test-textbox-theme-icons.cpp)
-add_test(NAME textbox-theme-icons COMMAND textbox-theme-icons-tests)
+add_executable(textbox-icons-tests src/tests/test-textbox-icons.cpp)
+add_test(NAME textbox-icons COMMAND textbox-icons-tests)
 
 add_executable(
   textbox-import-tests

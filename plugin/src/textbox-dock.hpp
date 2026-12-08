@@ -177,8 +177,14 @@ public:
 	void ensure_card_sources();
 
 public slots:
-	/* Refresh icon variants on theme change (no color painting). */
+	/* Dock + offene Dialoge nach OBS-Palette-Wechsel neu einfaerben. */
 	void refreshTheme();
+	/* Buendelt Palette-/Theme-Events zu einem Refresh im naechsten Event-Loop. */
+	void schedule_palette_refresh();
+
+protected:
+	/* qApp-EventFilter: QEvent::ApplicationPaletteChange -> schedule_palette_refresh. */
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
 	// Durchsucht state_.cards nach der ID; nullptr bei Nichtfund (mutable access).
@@ -237,8 +243,9 @@ protected:
 	// Serialisiert state_ als JSON nach state_path_ + schreibt dirty Card-HTMLs.
 	void save_state();
 
-	/* Ui4: OBS-Theme-Icon laden (leeres QIcon, falls kein Icon-Dir vorhanden). */
-	QIcon theme_icon(const char *name) const;
+	/* Ui4: Icon laden, live in Palette-Farbe eingefaerbt (leeres QIcon ohne Icon-Dir). */
+	QIcon palette_icon(const char *name) const;
+	bool palette_refresh_pending_ = false;
 
 	std::string state_path_;
 	QString icon_dir_;

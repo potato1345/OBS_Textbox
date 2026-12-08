@@ -17,7 +17,8 @@
 #include "textbox-html.hpp"
 #include "textbox-profiles.hpp"
 #include "textbox-scene.hpp"
-#include "textbox-theme-icons.hpp"
+#include "textbox-icons.hpp"
+#include "textbox-palette.hpp"
 #include "textbox-state.hpp"
 #include "textbox-log.hpp"
 
@@ -25,6 +26,7 @@
 
 #ifdef ENABLE_FRONTEND_API
 #include <obs-frontend-api.h>
+#include <util/config-file.h>
 #endif
 
 #include <QAction>
@@ -139,31 +141,20 @@ static void tb_save_ui_int(const std::string &state_path, const char *key, int v
 	obs_data_release(data);
 }
 
-/* Rahmenfarbe fuer Karten-Gruppen: Yami-Dark grey4 im dunklen Theme,
- * im hellen Theme die Palette-Mid-Farbe (sonst schwerer dunkler Rahmen). */
+/* Rahmenfarbe fuer Karten-Gruppen: aus der OBS-Palette (Window -> WindowText). */
 static QString tb_group_border_color()
 {
-	const QPalette pal = qApp ? qApp->palette() : QPalette();
-	const QColor win = pal.color(QPalette::Window);
-	if (win.red() + win.green() + win.blue() < 384)
-		return QStringLiteral("#3C404D");
-	return pal.color(QPalette::Mid).name();
+	return tb_palette::css(tb_palette::group_border());
 }
 
 /* Johann 04.12: Idle-Farbe der durchgehenden Breite-Anfasser-Linie eines
- * Section-Frames. Yami-Dark grey5 im dunklen Theme, gedampftes Grau im hellen
- * Theme (identische Werte wie der SplitHandle-Idle — nur neu gezeichnet vom
- * Frame statt pro Zeile). */
+ * Section-Frames — aus der OBS-Palette abgeleitet. */
 static QColor tb_handle_idle_color()
 {
-	const QPalette pal = qApp ? qApp->palette() : QPalette();
-	const QColor win = pal.color(QPalette::Window);
-	if (win.red() + win.green() + win.blue() < 384)
-		return QColor(QStringLiteral("#5B6273"));
-	return QColor(QStringLiteral("#9AA0AC"));
+	return tb_palette::handle_idle();
 }
 
-struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette &pal = qApp ? qApp->palette() : palette(); const QColor win = pal.color(QPalette::Window); const bool dark = win.red() + win.green() + win.blue() < 384; /* Light-Themes: Farben aus der OBS-Palette ableiten statt fester Yami-Dark-Toene (sonst dunkle Buttons im hellen Dock). */ const QColor lbtn = pal.color(QPalette::Button); const QColor lmid = pal.color(QPalette::Mid); const QColor bg = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#3C404D") : QColor("#272A33")) : (!isEnabled() ? win : isDown() ? lbtn.darker(118) : underMouse() ? lbtn.darker(108) : lbtn); const QColor bd = dark ? (!isEnabled() ? QColor("#323540") : isDown() ? QColor("#1D1F26") : underMouse() ? QColor("#5B6273") : QColor("#3C404D")) : (!isEnabled() ? win.darker(110) : underMouse() ? lmid.darker(115) : lmid); /* Tastatur-Fokus sichtbar machen wie native Buttons (nur nach Tab-Navigation, wie Qt's Fokusrahmen; grau statt blau). */ const bool kb_focus = hasFocus() && window() && window()->testAttribute(Qt::WA_KeyboardFocusChange); const QColor bd_eff = kb_focus ? (dark ? QColor("#C8CED8") : pal.color(QPalette::ButtonText)) : bd; p.setPen(QPen(bd_eff, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; };
+struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(s, s); } } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(sz_, sz_); } void resizeEvent(QResizeEvent *) override { if (width() != sz_ || height() != sz_) setFixedSize(sz_, sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette pal = tb_palette::current(); /* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : isDown() ? tb_palette::button_pressed(pal) : underMouse() ? tb_palette::button_hover(pal) : tb_palette::button_bg(pal); const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : isDown() ? tb_palette::button_pressed(pal) : underMouse() ? tb_palette::button_border_hover(pal) : tb_palette::button_border(pal); /* Tastatur-Fokus sichtbar machen wie native Buttons (nur nach Tab-Navigation, wie Qt's Fokusrahmen). */ const bool kb_focus = hasFocus() && window() && window()->testAttribute(Qt::WA_KeyboardFocusChange); const QColor bd_eff = kb_focus ? tb_palette::focus_border(pal) : bd; p.setPen(QPen(bd_eff, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
@@ -225,13 +216,7 @@ protected:
 		if (!pressed_ && !underMouse())
 			return;
 		QPainter p(this);
-		const QColor win = qApp ? qApp->palette().color(QPalette::Window) : palette().color(QPalette::Window);
-		const bool dark = win.red() + win.green() + win.blue() < 384;
-		/* Light-Themes: dunkle Linie auf hellem Grund (feste Yami-Dark-Toene waren dort kaum sichtbar). */
-		const QColor c = dark ? (pressed_ ? QColor(QStringLiteral("#C8CED8"))
-			: QColor(QStringLiteral("#8A93A8")))
-			: (pressed_ ? QColor(QStringLiteral("#3A3A3A"))
-			: QColor(QStringLiteral("#6B6B6B")));
+		const QColor c = pressed_ ? tb_palette::handle_pressed() : tb_palette::handle_hover();
 		/* Kraeftige Pixel-Run statt Antialiasing — 1px-Linie wie im Frame. */
 		p.setRenderHint(QPainter::Antialiasing, false);
 		p.setPen(QPen(c, 1));
@@ -324,20 +309,12 @@ protected:
 	void paintEvent(QPaintEvent *) override
 	{
 		QPainter p(this);
-		const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
-				    qApp->palette().color(QPalette::Window).green() +
-				    qApp->palette().color(QPalette::Window).blue() < 384;
 		/* Keine Hover-Farbe auf den Drag-Strichen (Johann, 27.11): sie bleiben
 		 * im Idle immer in der Basisfarbe; der OpenHand-Cursor ist die Rückmeldung.
 		 * Registry-Guidance (open-design ui-animation / emil-design-eng): Pressed-
 		 * State braucht Feedback — die Striche hellen nur NUR während des Ziehens
 		 * auf (Press != Hover). */
-		QColor line_color;
-		if (dark) {
-			line_color = pressed_ ? QColor(QStringLiteral("#C8CED8")) : QColor(QStringLiteral("#969696"));
-		} else {
-			line_color = pressed_ ? QColor(QStringLiteral("#3A3A3A")) : QColor(QStringLiteral("#6B6B6B"));
-		}
+		const QColor line_color = pressed_ ? tb_palette::handle_pressed() : tb_palette::handle_idle();
 		p.setPen(Qt::NoPen);
 		p.setBrush(line_color);
 		const int w = width();
@@ -729,15 +706,10 @@ protected:
 		// 28.11: "Box folgt dem Cursor komplett, andere Boxen live mit").
 		QPainter p(viewport());
 		p.setRenderHint(QPainter::Antialiasing);
-		const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
-				  qApp->palette().color(QPalette::Window).green() +
-				  qApp->palette().color(QPalette::Window).blue() < 384;
-		const QColor item_bg = dark ? QColor(QStringLiteral("#464B59"))
-                           : QColor(QStringLiteral("#E8ECF2"));
-		const QColor item_fg = dark ? QColor(QStringLiteral("#FFFFFF"))
-                           : QColor(QStringLiteral("#1D1F26"));
-		const QColor drag_bg = dark ? QColor(QStringLiteral("#5A6172"))
-                           : QColor(QStringLiteral("#C2C8D4"));
+		const QPalette tb_pal = tb_palette::current();
+		const QColor item_bg = tb_palette::item_bg(tb_pal);
+		const QColor item_fg = tb_palette::item_fg(tb_pal);
+		const QColor drag_bg = tb_palette::item_active(tb_pal);
 		p.setPen(Qt::NoPen);
 		p.setFont(font());
 		const int handle_w = 22;
@@ -777,14 +749,7 @@ protected:
 			p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
 				   Qt::AlignVCenter | Qt::AlignLeft, text);
 			p.setPen(Qt::NoPen);
-			QColor line_color;
-			if (dark) {
-				line_color = is_dragged ? QColor(QStringLiteral("#C8CED8"))
-					: QColor(QStringLiteral("#969696"));
-			} else {
-				line_color = is_dragged ? QColor(QStringLiteral("#3A3A3A"))
-					: QColor(QStringLiteral("#6B6B6B"));
-			}
+			const QColor line_color = is_dragged ? tb_palette::handle_pressed(tb_pal) : tb_palette::handle_idle(tb_pal);
 			p.setBrush(line_color);
 			const int x = r.right() - margin_right - handle_w;
 			const int cy = r.center().y();
@@ -1410,11 +1375,15 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	connect(save_timer, &QTimer::timeout, this, &TextboxDock::save_state);
 	connect(this, &QObject::destroyed, [this]() { g_dock_schedulers.erase(this); });
 
-	/* OBS-Theme-Icons aus der DLL nach <config>/textbox-studio/icons/ schreiben. */
+	/* Live-Folge des OBS-Designs: Palette-Wechsel der Anwendung abfangen. */
+	if (qApp)
+		qApp->installEventFilter(this);
+
+	/* Icon-Glyphen aus der DLL nach <config>/textbox-studio/icons/ schreiben. */
 	if (!state_path_.empty()) {
 		const std::filesystem::path icons_dir = std::filesystem::u8path(state_path_).parent_path() / "icons";
 		std::string icon_err;
-		if (textbox_theme_icons::write_icons(icons_dir, false, &icon_err)) {
+		if (textbox_icons::write_icons(icons_dir, false, &icon_err)) {
 			const auto u8 = icons_dir.u8string();
 			icon_dir_ = QString::fromUtf8(u8.data(), static_cast<int>(u8.size()));
 		} else {
@@ -1522,7 +1491,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	}
 	profil_del_btn_->setAttribute(Qt::WA_StyledBackground, true);
 	profil_del_btn_->setObjectName(QStringLiteral("tbProfilDelBtn"));
-	profil_del_btn_->setIcon(theme_icon("trash.svg"));
+	profil_del_btn_->setIcon(palette_icon("trash.svg"));
 	profil_del_btn_->setIconSize(QSize(18, 18));
 	profil_del_btn_->setToolTip(QStringLiteral("Gewähltes Schnell-Profil löschen"));
 	profil_del_btn_->setAccessibleName(QStringLiteral("Gewähltes Schnell-Profil löschen"));
@@ -1548,7 +1517,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	}
 	dock_status_close_->setAttribute(Qt::WA_StyledBackground, true);
 	dock_status_close_->setObjectName(QStringLiteral("tbDockStatusClose"));
-	dock_status_close_->setIcon(theme_icon("close.svg"));
+	dock_status_close_->setIcon(palette_icon("close.svg"));
 	dock_status_close_->setIconSize(QSize(12, 12));
 	dock_status_close_->setToolTip(QStringLiteral("Meldung schlie??en"));
 	dock_status_close_->setAccessibleName(QStringLiteral("Meldung schlie??en"));
@@ -1692,7 +1661,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 						 const QString &tooltip) -> QPushButton * {
 		auto *btn = new IconSquareButton(tb_icon_sz(this), content);
 		btn->setObjectName(obj_name);
-		btn->setIcon(theme_icon(icon_name));
+		btn->setIcon(palette_icon(icon_name));
 		btn->setIconSize(QSize(18, 18));
 		btn->setToolTip(tooltip);
 		btn->setAccessibleName(tooltip);
@@ -1953,87 +1922,12 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 void TextboxDock::refreshTheme()
 {
-	/* The OBS theme paints QFrame#OBSDock (background #272A33,
-	 * rounded bottom corners). We only pick dark/light icon variants
-	 * here; no color QSS is applied. */
-	bool dark = qApp && qApp->palette().color(QPalette::Window).red()
-		          + qApp->palette().color(QPalette::Window).green()
-		          + qApp->palette().color(QPalette::Window).blue()
-		    < 384;
-	/* Theme-inherited painting does not reach controls inside tbCardList:
-	 * the OBS theme only styles them globally via palette, so buttons inside
-	 * card rows render without fill and QListWidget QLineEdits get the theme's
-	 * white rename border. Apply a scoped stylesheet mirroring the Yami dark
-	 * tokens (grey4 button, grey1 border, grey6/grey7 inputs, grey5 disabled). */
-	if (dark) {
-		setStyleSheet(QStringLiteral(
-			"QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #272A33; color: #FFFFFF;"
-			" border: 1px solid #3C404D; border-radius: 4px; }"
-			"QPushButton:hover { background-color: #3C404D; border-color: #5B6273; }"
-			"QPushButton:pressed { background-color: #1D1F26; }"
-			"QPushButton:disabled { background-color: #323540; color: #969696;"
-			" border-color: #323540; }"
-			"QComboBox { margin: 0px; padding: 0px; background-color: #272A33; color: #FFFFFF;"
-			" border: 1px solid #3C404D; border-radius: 4px; }"
-			"QComboBox:hover { border-color: #5B6273; }"
-			"QComboBox::drop-down { border: none; width: 22px; }"
-			"QLineEdit { background-color: #1D1F26; color: #FFFFFF;"
-			" border: 1px solid #5B6273; border-radius: 4px; }"
-			"QLineEdit:focus { border-color: #8A93A8; }" /* Fokus sichtbar (heller als Ruhe-Rand #5B6273, grau statt blau) */
-			"QListWidget { background-color: transparent; border: none; }"
-			"QListWidget QLineEdit { background-color: #1D1F26;"
-			" border: 1px solid #5B6273; }"
-			"QComboBox QAbstractItemView { background-color: #1D1F26; color: #FFFFFF;"
-			" border: 1px solid #5B6273; selection-background-color: #464B59;"
-			" selection-color: #FFFFFF; }"
-			/* Johann 28.11: nichts färbt sich blau — Zeilen sind immer grau;
-			 * Theme-Hover und Selection-Blau sind neutralisiert. */
-			/* Nur die Karten-Liste: ungescoped traf die Regel auch die Profil-Liste
-			 * im Einstellungen-Dialog (Kind des Docks) -> Auswahl unsichtbar. */
-			"QListWidget#tbCardList::item { background-color: #464B59; color: #FFFFFF; border: none; }"
-			"QListWidget#tbCardList::item:hover { background-color: #464B59; border: none; }"
-			"QListWidget#tbCardList::item:selected { background-color: #464B59; color: #FFFFFF; border: none; }"
-			"QListWidget#tbProfileList::item:hover { background-color: #3C404D; }"
-			"QListWidget#tbProfileList::item:selected { background-color: #5A6172; color: #FFFFFF; }"
-			"QComboBox QAbstractItemView::item { background-color: #464B59; color: #FFFFFF; }"
-			/* Hover/Auswahl grau aber unterscheidbar (#5A6172 wie Drag-Highlight):
-			 * identisch zum Ruhezustand war Pfeiltasten-Navigation unsichtbar. */
-			"QComboBox QAbstractItemView::item:hover { background-color: #5A6172; }"
-			"QComboBox QAbstractItemView::item:selected { background-color: #5A6172; color: #FFFFFF; }"
-			/* SearchPopup styling — identisch zum vorherigen Dropdown-Look */
-			"#tbSearchPopup { background-color: #1D1F26;"
-			" border: 1px solid #5B6273; }"
-			"#tbSearchPopup QListView { background-color: transparent; color: #FFFFFF;"
-			" border: none; }"
-			"#tbSearchPopup QListView::item { background-color: #464B59; color: #FFFFFF; border: none; }"
-			"#tbSearchPopup QListView::item:hover { background-color: #464B59; }"
-			"#tbSearchPopup QListView::item:selected { background-color: #464B59; color: #FFFFFF; }"
-			/* Johann 01.12: sichtbare Scrollbar im Dock — dunkle Spur, heller Griff */
-			"QScrollBar:vertical { background-color: #1D1F26; width: 12px; margin: 0px; }"
-			"QScrollBar::handle:vertical { background-color: #5B6273; border-radius: 4px; min-height: 30px; }"
-			"QScrollBar::handle:vertical:hover { background-color: #6E7A8D; }"
-			"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
-			"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }").arg(tb_icon_sz(this)));
-	} else {
-		/* Light-Themes: Karten-/Such-Items ebenfalls neutral grau statt der
-		 * blauen Theme-Selektion (gleiche Regel wie im Dark-Zweig: Selection/
-		 * Hover immer grau, kein Blau; Farbe = Karten-Painter #E8ECF2). */
-		setStyleSheet(QStringLiteral(
-			"QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
-			" QListWidget#tbCardList::item:selected"
-			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"
-			"QListWidget#tbProfileList::item:selected { background-color: #C2C8D4; color: #1D1F26; }"
-			"QComboBox QAbstractItemView::item:hover,"
-			" QComboBox QAbstractItemView::item:selected { background-color: #C2C8D4; color: #1D1F26; }"
-			"#tbSearchPopup QListView::item, #tbSearchPopup QListView::item:hover,"
-			" #tbSearchPopup QListView::item:selected"
-			" { background-color: #E8ECF2; color: #1D1F26; border: none; }"));
-	}
-	/* Re-write icons for the current palette if needed */
-	if (!state_path_.empty() && !icon_dir_.isEmpty()) {
-		std::string icon_err;
-		textbox_theme_icons::write_icons(std::filesystem::u8path(icon_dir_.toStdString()), false, &icon_err);
-	}
+	/* Kein plugin-eigenes Theme: das Design kommt ausschliesslich aus den
+	 * OBS-Einstellungen. Controls in tbCardList erreicht das OBS-QSS nicht
+	 * vollstaendig, daher ein scoped Stylesheet, dessen Farben komplett aus
+	 * der aktuellen OBS-Palette abgeleitet werden (bei jedem Wechsel neu). */
+	const QPalette pal = tb_palette::current();
+	setStyleSheet(tb_palette::dock_qss(tb_icon_sz(this), pal));
 	/* Rebuild row items to refresh icons on buttons */
 	rebuild_rows();
 	/* Johann 02.12: OBS setzt die App-Schrift erst nach Dock-Konstruktion —
@@ -2064,26 +1958,70 @@ void TextboxDock::refreshTheme()
 	/* Johann 02.12: alle Icon-Buttons/Karten auf die PTZ-Formel-Groesse am
 	 * aktuell gebpolishten Font bringen (showEvent-Pfad, Idempotenz uber m_icon_sz_applied). */
 	refresh_icon_sizes();
-	/* Theme-Wechsel zur Laufzeit: statische Icons (ausserhalb der Karten-Rows)
-	 * neu setzen, damit die Light/Dark-Einfaerbung aus theme_icon greift. */
+	/* Palette-Wechsel zur Laufzeit: statische Icons (ausserhalb der Karten-Rows)
+	 * neu setzen (Icons faerben sich beim Zeichnen in der Palette-Farbe). */
 	if (auto *bar = findChild<QWidget *>(QStringLiteral("tbBottomBar"))) {
 		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolAdd")))
-			b->setIcon(theme_icon("plus.svg"));
+			b->setIcon(palette_icon("plus.svg"));
 		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolImport")))
-			b->setIcon(theme_icon("download.svg"));
+			b->setIcon(palette_icon("download.svg"));
 		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolSettings")))
-			b->setIcon(theme_icon("cogs.svg"));
+			b->setIcon(palette_icon("cogs.svg"));
 	}
 	if (dock_status_close_)
-		dock_status_close_->setIcon(theme_icon("close.svg"));
+		dock_status_close_->setIcon(palette_icon("close.svg"));
 	if (profil_del_btn_)
-		profil_del_btn_->setIcon(theme_icon("trash.svg"));
-	blog(LOG_INFO, "[textbox] Theme refresh%s", dark ? " (dark)" : " (light)");
+		profil_del_btn_->setIcon(palette_icon("trash.svg"));
+	/* Dialoge (Parent = OBS-Main-Window) erben die Palette nativ — nur neu zeichnen. */
+	for (QWidget *w : QApplication::topLevelWidgets()) {
+		if (!w || !w->isVisible() || !w->property("tbPluginDialog").toBool())
+			continue;
+		w->update();
+		for (QWidget *c : w->findChildren<QWidget *>())
+			c->update();
+	}
+	update();
+	/* Design-Name aus der OBS-User-Config (Erscheinungsbild), sonst hell/dark
+	 * aus der Lichtheit der Palette-Window-Farbe. */
+	QString design;
+#ifdef ENABLE_FRONTEND_API
+	if (config_t *cfg = obs_frontend_get_user_config()) {
+		if (const char *id = config_get_string(cfg, "Appearance", "Theme"))
+			design = QString::fromUtf8(id);
+	}
+#endif
+	if (design.isEmpty())
+		design = QString::fromLatin1(tb_palette::design_name(pal));
+	blog(LOG_INFO, "[textbox] Theme refresh (%s)", design.toUtf8().constData());
+}
+
+void TextboxDock::schedule_palette_refresh()
+{
+	/* OBS-Theme-Event und ApplicationPaletteChange kommen beim Wechsel
+	 * zusammen — zu EINEM Refresh im naechsten Event-Loop buendeln. */
+	if (palette_refresh_pending_)
+		return;
+	palette_refresh_pending_ = true;
+	QTimer::singleShot(0, this, [this]() {
+		palette_refresh_pending_ = false;
+		refreshTheme();
+	});
+}
+
+bool TextboxDock::eventFilter(QObject *watched, QEvent *event)
+{
+	/* OBS setzt beim Design-Wechsel (Einstellungen -> Erscheinungsbild) die
+	 * QApplication-Palette live; darauf ohne Neustart neu einfaerben. */
+	if (watched == qApp && event->type() == QEvent::ApplicationPaletteChange)
+		schedule_palette_refresh();
+	return QFrame::eventFilter(watched, event);
 }
 
 
 TextboxDock::~TextboxDock()
 {
+	if (qApp)
+		qApp->removeEventFilter(this);
 #ifdef ENABLE_FRONTEND_API
 	obs_frontend_remove_event_callback(&textbox_self_heal_event, this);
 #endif
@@ -2111,44 +2049,14 @@ TextboxCard *TextboxDock::find_card_mut(const std::string &id)
 	return nullptr;
 }
 
-QIcon TextboxDock::theme_icon(const char *name) const
+QIcon TextboxDock::palette_icon(const char *name) const
 {
 	if (icon_dir_.isEmpty())
 		return QIcon();
-	QIcon icon(icon_dir_ + QLatin1Char('/') + QLatin1String(name));
-	/* Light-Themes: die mitgelieferten SVGs sind weiss (#fefefe) und auf hellen
-	 * Buttons praktisch unsichtbar — Pixmaps in der Palette-ButtonText-Farbe
-	 * einfaerben (wie OBS' eigene Light-Icons). Dark bleibt unveraendert. */
-	const QPalette &pal = qApp ? qApp->palette() : palette();
-	const QColor win = pal.color(QPalette::Window);
-	if (win.red() + win.green() + win.blue() >= 384) {
-		const QColor fg = pal.color(QPalette::ButtonText);
-		QIcon tinted;
-		/* Explizit DPR 1 und genug Stufen: QIcon waehlt fuer jede Skalierung
-		 * (100..200 %) die passende physische Groesse. */
-		for (int s : {16, 18, 20, 22, 24, 27, 32, 36, 44, 48, 64, 96}) {
-			QPixmap pm = icon.pixmap(QSize(s, s), 1.0);
-			if (pm.isNull())
-				continue;
-			QPainter tp(&pm);
-			tp.setCompositionMode(QPainter::CompositionMode_SourceIn);
-			tp.fillRect(pm.rect(), fg);
-			tp.end();
-			tinted.addPixmap(pm, QIcon::Normal);
-		}
-		if (!tinted.isNull())
-			icon = tinted;
-	}
-	/* Deaktivierte Buttons: Qt dimmt SVG-Icons nicht zuverlässig; explizite
-	 *_disabled.svg-Variante (grau #969696) als Disabled-Mode hinterlegen. */
-	const QString base = QLatin1String(name);
-	if (base.endsWith(QLatin1String(".svg"))) {
-		const QString dpath = icon_dir_ + '/' + base.left(base.size() - 4) +
-				   QLatin1String("_disabled.svg");
-		if (QFile::exists(dpath))
-			icon.addFile(dpath, QSize(), QIcon::Disabled);
-	}
-	return icon;
+	/* Mitgelieferte SVG-Glyphen werden beim Zeichnen in der Palette-Farbe
+	 * (ButtonText, bzw. Disabled-ButtonText) eingefaerbt — folgt damit live
+	 * dem in OBS gewaehlten Design. */
+	return tb_palette::tinted_icon(icon_dir_ + QLatin1Char('/') + QLatin1String(name));
 }
 
 QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
@@ -2179,14 +2087,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	id_layout->setContentsMargins(6, 0, 6, 0); // Johann 02.12: ID-Bar-Innenrand zurück
 	id_layout->setSpacing(8);
 	{
-		/* Yami-Dark-Farben nur im dunklen Theme; im hellen Theme nur die
-		 * Groessen fixieren und Farben dem OBS-Theme ueberlassen (sonst
-		 * dunkle Header-Buttons in hellen Karten). */
-		const QColor win = qApp ? qApp->palette().color(QPalette::Window) : palette().color(QPalette::Window);
-		const bool dark_ui = win.red() + win.green() + win.blue() < 384;
-		id_bar->setStyleSheet(dark_ui
-			? QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; background-color: #272A33; color: #FFFFFF; border: 1px solid #3C404D; border-radius: 4px; } QPushButton:hover { background-color: #3C404D; border-color: #5B6273; } QPushButton:pressed { background-color: #1D1F26; } QPushButton:disabled { background-color: #323540; color: #969696; border-color: #323540; }").arg(btn_sz)
-			: QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }").arg(btn_sz));
+		/* Farben aus dem Dock-QSS (Palette-abgeleitet); hier nur Groessen fixieren. */
+		id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }").arg(btn_sz));
 	}
 
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
@@ -2204,7 +2106,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *style_toggle_btn = new IconSquareButton(btn_sz, id_bar);
 	style_toggle_btn->setObjectName(QStringLiteral("tbStyleToggle"));
 	style_toggle_btn->setFixedSize(btn_sz, btn_sz);
-	style_toggle_btn->setIcon(theme_icon("chevron_down.svg"));
+	style_toggle_btn->setIcon(palette_icon("chevron_down.svg"));
 	style_toggle_btn->setIconSize(QSize(18, 18));
 	style_toggle_btn->setToolTip(QStringLiteral("Stil-Optionen einklappen"));
 	style_toggle_btn->setAccessibleName(QStringLiteral("Stil-Optionen einklappen"));
@@ -2213,7 +2115,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *dup_btn = new IconSquareButton(btn_sz, id_bar);
 	dup_btn->setObjectName(QStringLiteral("tbDupBtn"));
 	dup_btn->setFixedSize(btn_sz, btn_sz);
-	dup_btn->setIcon(theme_icon("copy.svg"));
+	dup_btn->setIcon(palette_icon("copy.svg"));
 	dup_btn->setIconSize(QSize(18, 18));
 	dup_btn->setToolTip(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
 	dup_btn->setAccessibleName(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
@@ -2222,7 +2124,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *del_btn = new IconSquareButton(btn_sz, id_bar);
 	del_btn->setObjectName(QStringLiteral("tbDelBtn"));
 	del_btn->setFixedSize(btn_sz, btn_sz);
-	del_btn->setIcon(theme_icon("trash.svg"));
+	del_btn->setIcon(palette_icon("trash.svg"));
 	del_btn->setIconSize(QSize(18, 18));
 	del_btn->setToolTip(QStringLiteral("Karte löschen"));
 	del_btn->setAccessibleName(QStringLiteral("Karte löschen"));
@@ -2292,14 +2194,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	lbl_rows->setToolTip(QStringLiteral("Spezifische CSS-Regeln ein-/ausklappen"));
 	auto *row_add_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_add_btn->setObjectName(QStringLiteral("tbRowAdd"));
-	row_add_btn->setIcon(theme_icon("plus.svg"));
+	row_add_btn->setIcon(palette_icon("plus.svg"));
 	row_add_btn->setIconSize(QSize(18, 18));
 	row_add_btn->setToolTip(QStringLiteral("Zeile hinzufügen (max 8)"));
 	row_add_btn->setAccessibleName(QStringLiteral("Zeile hinzufügen (max 8)"));
 	row_add_btn->setProperty("class", "iconbtn");
 	auto *row_del_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_del_btn->setObjectName(QStringLiteral("tbRowDel"));
-	row_del_btn->setIcon(theme_icon("trash.svg"));
+	row_del_btn->setIcon(palette_icon("trash.svg"));
 	row_del_btn->setIconSize(QSize(18, 18));
 	row_del_btn->setToolTip(QStringLiteral("Letzte Zeile entfernen (min 1)"));
 	row_del_btn->setAccessibleName(QStringLiteral("Letzte Zeile entfernen (min 1)"));
@@ -2423,11 +2325,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			const int target = std::clamp(target_raw, 0, sz - 1);
 			// Helleres Flächen-Highlight nur auf der gezogenen Zeile — 1:1 wie
 			// im Such-Popup (Johann 28.11).
-			const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
-					  qApp->palette().color(QPalette::Window).green() +
-					  qApp->palette().color(QPalette::Window).blue() < 384;
-			const QString hs = dark ? QStringLiteral("background-color:#5A6172;")
-					      : QStringLiteral("background-color:#C2C8D4;");
+			const QString hs = QStringLiteral("background-color:%1;").arg(tb_palette::css(tb_palette::item_active()));
 			for (size_t k = 0; k < labs.size(); ++k) {
 				labs[k]->setStyleSheet(QString());
 				vals[k]->setStyleSheet(QString());
@@ -2600,7 +2498,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	auto *new_prof_btn = new IconSquareButton(btn_sz, style_section);
 	new_prof_btn->setObjectName(QStringLiteral("tbBtnNewProfile"));
-	new_prof_btn->setIcon(theme_icon("plus.svg"));
+	new_prof_btn->setIcon(palette_icon("plus.svg"));
 	new_prof_btn->setIconSize(QSize(18, 18));
 	new_prof_btn->setToolTip(QStringLiteral("Aktuelles Karten-Farbprofil (Text/Box/Ecken/Deckkraft) speichern"));
 	new_prof_btn->setAccessibleName(QStringLiteral("Farbprofil speichern"));
@@ -2609,13 +2507,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_rename_btn->setObjectName(QStringLiteral("tbBtnRenameProfile"));
 	prof_rename_btn->setToolTip(QStringLiteral("Aktuelles Profil umbenennen"));
 	prof_rename_btn->setAccessibleName(QStringLiteral("Aktuelles Profil umbenennen"));
-	prof_rename_btn->setIcon(theme_icon("rename.svg"));
+	prof_rename_btn->setIcon(palette_icon("rename.svg"));
 	prof_rename_btn->setIconSize(QSize(22, 22));
 	prof_rename_btn->setProperty("class", "iconbtn");
 
 	auto *prof_del_btn = new IconSquareButton(btn_sz, style_section);
 	prof_del_btn->setObjectName(QStringLiteral("tbBtnDeleteProfile"));
-	prof_del_btn->setIcon(theme_icon("trash.svg"));
+	prof_del_btn->setIcon(palette_icon("trash.svg"));
 	prof_del_btn->setIconSize(QSize(22, 22));
 	prof_del_btn->setToolTip(QStringLiteral("Aktuelles Profil löschen"));
 	prof_del_btn->setAccessibleName(QStringLiteral("Aktuelles Profil löschen"));
@@ -2656,14 +2554,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	lbl_css->setToolTip(QStringLiteral("CSS-Regeln ein-/ausklappen"));
 	auto *css_add_btn = new IconSquareButton(btn_sz, css_frame);
 	css_add_btn->setObjectName(QStringLiteral("tbCssAdd"));
-	css_add_btn->setIcon(theme_icon("plus.svg"));
+	css_add_btn->setIcon(palette_icon("plus.svg"));
 	css_add_btn->setIconSize(QSize(22, 22));
 	css_add_btn->setToolTip(QStringLiteral("CSS-Regel hinzufügen (--variable = wert)"));
 	css_add_btn->setAccessibleName(QStringLiteral("CSS-Regel hinzufügen (--variable = wert)"));
 	css_add_btn->setProperty("class", "iconbtn");
 	auto *css_del_btn = new IconSquareButton(btn_sz, css_frame);
 	css_del_btn->setObjectName(QStringLiteral("tbCssDel"));
-	css_del_btn->setIcon(theme_icon("trash.svg"));
+	css_del_btn->setIcon(palette_icon("trash.svg"));
 	css_del_btn->setIconSize(QSize(22, 22));
 	css_del_btn->setToolTip(QStringLiteral("Letzte CSS-Regel entfernen"));
 	css_del_btn->setAccessibleName(QStringLiteral("Letzte CSS-Regel entfernen"));
@@ -2719,7 +2617,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		QPalette pal = btn->palette();
 		pal.setColor(QPalette::Button, col);
 		pal.setColor(QPalette::ButtonText,
-			     light ? QColor(QStringLiteral("#1a1a1a")) : QColor(QStringLiteral("#ffffff")));
+			     light ? QColor(Qt::black) : QColor(Qt::white)); // Kontrasttext auf Kartenfarbe (Inhalt, kein UI-Theme)
 		btn->setPalette(pal);
 		btn->setAutoFillBackground(true);
 	};
@@ -2738,12 +2636,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Helleres Flächen-Highlight nur auf der gezogenen Zeile — 1:1 wie im
 	// Such-Popup (Johann 28.11).
 	auto set_dragged = [](CssRuleRow &r, bool on) {
-		const bool dark = qApp && qApp->palette().color(QPalette::Window).red() +
-				  qApp->palette().color(QPalette::Window).green() +
-				  qApp->palette().color(QPalette::Window).blue() < 384;
 		const QString s = on
-			? QStringLiteral("background-color:%1;").arg(
-				dark ? QStringLiteral("#5A6172") : QStringLiteral("#C2C8D4"))
+			? QStringLiteral("background-color:%1;").arg(tb_palette::css(tb_palette::item_active()))
 			: QString();
 		QWidget *ws[4] = {r.name_edit, r.type_combo, r.value_widget, r.drag_bar};
 		for (QWidget *w : ws)
@@ -2890,7 +2784,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			edit->setPlaceholderText(QStringLiteral("Dateiname, Pfad oder URL"));
 			edit->setFixedHeight(fh);
 			auto *pick = new IconSquareButton(fh, row);
-			pick->setIcon(theme_icon("download.svg"));
+			pick->setIcon(palette_icon("download.svg"));
 			pick->setIconSize(QSize(22, 22));
 			pick->setToolTip(QStringLiteral("Animationsdatei auswählen"));
 			pick->setAccessibleName(QStringLiteral("Animationsdatei auswählen"));
@@ -3239,7 +3133,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		QStringLiteral("Vorlagenpfad der Karte %1").arg(QString::fromUtf8(card.id.c_str())));
 	auto *tpl_pick = new IconSquareButton(btn_sz, style_section);
 	tpl_pick->setObjectName(QStringLiteral("tbTemplatePick"));
-	tpl_pick->setIcon(theme_icon("download.svg"));
+	tpl_pick->setIcon(palette_icon("download.svg"));
 	tpl_pick->setIconSize(QSize(22, 22));
 	tpl_pick->setToolTip(QStringLiteral("Vorlagen-Datei (.html) auswählen"));
 	tpl_pick->setAccessibleName(QStringLiteral("Vorlagen-Datei (.html) auswählen"));
@@ -3286,7 +3180,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		// echten State-Change.
 		const bool expand = style_section->isHidden();
 		style_section->setVisible(expand);
-		style_toggle_btn->setIcon(theme_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
+		style_toggle_btn->setIcon(palette_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
 		style_toggle_btn->setToolTip(expand ? QStringLiteral("Stil-Optionen einklappen")
 					    : QStringLiteral("Stil-Optionen ausklappen"));
 		refresh_item();
@@ -3976,7 +3870,7 @@ void TextboxDock::set_dock_status(const QString &msg, bool is_error)
 	{
 		QPalette pal = dock_status_lbl_->palette();
 		if (is_error) {
-			pal.setColor(QPalette::WindowText, QColor(QStringLiteral("#E85E75")));
+			pal.setColor(QPalette::WindowText, tb_palette::error_text());
 		} else {
 			pal.setColor(QPalette::WindowText, palette().color(QPalette::Mid));
 		}
@@ -4054,6 +3948,7 @@ void TextboxDock::on_open_import_dialog()
 
 	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 	QDialog dlg(mw ? mw : this);
+	dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
 	dlg.setObjectName(QStringLiteral("tbImportDialog"));
 	dlg.setWindowTitle(QStringLiteral("Datenarchiv"));
 	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 90, fontMetrics().height() * 24);
@@ -4077,9 +3972,9 @@ void TextboxDock::on_open_import_dialog()
 	rail->setSelectionMode(QAbstractItemView::SingleSelection);
 	/* Icons pro Kategorie wie die OBS-Settings-Sidebar. */
 	rail->setIconSize(QSize(18, 18));
-	rail->addItem(new QListWidgetItem(theme_icon("file.svg"), QStringLiteral("Datei-Import")));
-	rail->addItem(new QListWidgetItem(theme_icon("globe.svg"), QStringLiteral("Daten von URL")));
-	rail->addItem(new QListWidgetItem(theme_icon("spark.svg"), QStringLiteral("AI-Import")));
+	rail->addItem(new QListWidgetItem(palette_icon("file.svg"), QStringLiteral("Datei-Import")));
+	rail->addItem(new QListWidgetItem(palette_icon("globe.svg"), QStringLiteral("Daten von URL")));
+	rail->addItem(new QListWidgetItem(palette_icon("spark.svg"), QStringLiteral("AI-Import")));
 	dlg_layout->addWidget(rail);
 
 	auto *pages = new QStackedWidget(&dlg);
@@ -4151,7 +4046,7 @@ void TextboxDock::on_open_import_dialog()
 
 	auto *api_btn = new QPushButton(QStringLiteral("Daten von URL holen"), google_group);
 	api_btn->setObjectName(QStringLiteral("tbBtnApiImport"));
-	api_btn->setIcon(theme_icon("download.svg"));
+	api_btn->setIcon(palette_icon("download.svg"));
 	api_btn->setIconSize(QSize(22, 22));
 
 	auto *status_lbl = new QLabel(QStringLiteral("Bereit."), google_group);
@@ -4195,7 +4090,7 @@ void TextboxDock::on_open_import_dialog()
 	auto *kopf_edit_btn = new QPushButton(kopf_group);
 	kopf_edit_btn->setObjectName(QStringLiteral("tbBtnKopfEdit"));
 	kopf_edit_btn->setFixedSize(tb_icon_sz(this), tb_icon_sz(this)); // Johann 01.12: einheitliche Quadratgröße
-	kopf_edit_btn->setIcon(theme_icon("rename.svg"));
+	kopf_edit_btn->setIcon(palette_icon("rename.svg"));
 	kopf_edit_btn->setIconSize(QSize(22, 22));
 	kopf_edit_btn->setToolTip(QStringLiteral("Anzuzeigende Kopfdaten-Felder auswählen"));
 	kopf_edit_btn->setAccessibleName(QStringLiteral("Kopfdaten-Felder auswählen"));
@@ -4516,6 +4411,7 @@ void TextboxDock::on_open_import_dialog()
 		[this, &dlg, service_combo, collect_all_field_names, refresh_services_view]() {
 			const auto all_names = collect_all_field_names();
 			QDialog edit_dlg(&dlg);
+			edit_dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
 			edit_dlg.setObjectName(QStringLiteral("tbKopfEditDialog"));
 			edit_dlg.setWindowTitle(QStringLiteral("Kopfdaten-Felder auswählen"));
 			edit_dlg.setMinimumWidth(fontMetrics().averageCharWidth() * 30);
@@ -5105,7 +5001,7 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 	apply_btn->setObjectName(QStringLiteral("tbBtnQuickApply"));
 	auto *del_btn = new QPushButton(QStringLiteral("Löschen"), list_group);
 	del_btn->setObjectName(QStringLiteral("tbBtnQuickDelete"));
-	del_btn->setIcon(theme_icon("trash.svg"));
+	del_btn->setIcon(palette_icon("trash.svg"));
 	del_btn->setIconSize(QSize(18, 18));
 	del_btn->setProperty("tbDanger", true);
 	action_row->addWidget(apply_btn, 1);
@@ -5288,6 +5184,7 @@ void TextboxDock::on_open_settings_dialog()
 
 	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 	QDialog dlg(mw ? mw : this);
+	dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
 	dlg.setObjectName(QStringLiteral("tbSettingsDialog"));
 	dlg.setWindowTitle(QStringLiteral("Einstellungen"));
 	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 72, fontMetrics().height() * 24);
@@ -5359,7 +5256,7 @@ void TextboxDock::on_open_settings_dialog()
 	/* Ui4: quadratischer Browse-Button (OBS-Properties-Idiom), Ordner-Icon. */
 	auto *browse_btn = new IconSquareButton(tb_icon_sz(this), oauth_group);
 	browse_btn->setObjectName(QStringLiteral("tbBtn"));
-	browse_btn->setIcon(theme_icon("folder.svg"));
+	browse_btn->setIcon(palette_icon("folder.svg"));
 	browse_btn->setIconSize(QSize(16, 16));
 	browse_btn->setToolTip(QStringLiteral("Datei wählen"));
 	browse_btn->setAccessibleName(QStringLiteral("OAuth-Token-Datei wählen"));
@@ -5423,7 +5320,7 @@ void TextboxDock::on_open_settings_dialog()
 		edit->setAccessibleName(acc_name);
 		out_btn = new IconSquareButton(tb_icon_sz(m5_group), m5_group);
 		out_btn->setObjectName(QStringLiteral("tbBtn"));
-		out_btn->setIcon(theme_icon("folder.svg"));
+		out_btn->setIcon(palette_icon("folder.svg"));
 		out_btn->setIconSize(QSize(16, 16));
 		out_btn->setToolTip(QStringLiteral("Datei wählen"));
 		out_btn->setAccessibleName(acc_name + QStringLiteral(" wählen"));
@@ -5458,19 +5355,11 @@ void TextboxDock::on_open_settings_dialog()
 	page_ai->addWidget(m5_group);
 	page_ai->addStretch(1);
 
-	// Gruppe 3 (M6-B2/B3 / F1): Dock-Theme & Eigene Karten-Farbprofile + YAML-Export/Import
+	// Gruppe 3 (M6-B2/B3 / F1): Eigene Karten-Farbprofile + YAML-Export/Import
 	auto *profiles_group = new QGroupBox(QStringLiteral("Farbprofile"), &dlg);
 	auto *profiles_layout = new QVBoxLayout(profiles_group);
 	profiles_layout->setContentsMargins(12, 16, 12, 12);
 	profiles_layout->setSpacing(8);
-
-	/* F1: Das Dock-Theme ist aktuell fest OBS Yami Dark —
-	 * kein umschaltbares Preset. Statische Info-Zeile statt eines funktionslosen
-	 * Combos; getrennt von den Karten-Farbprofilen, die hier darunter stehen. */
-	auto *lbl_dock_theme = new QLabel(QStringLiteral("Dock-Theme: OBS Yami Dark"), profiles_group);
-	lbl_dock_theme->setObjectName(QStringLiteral("tbFieldLabel"));
-	lbl_dock_theme->setToolTip(
-		QStringLiteral("Färbt ausschließlich die Dock-Widgets im OBS-Panel (nicht die Kartenfarben)"));
 
 	auto *lbl_custom_profiles = new QLabel(QStringLiteral("Eigene Farbprofile"), profiles_group);
 	lbl_custom_profiles->setObjectName(QStringLiteral("tbFieldLabel"));
@@ -5482,7 +5371,7 @@ void TextboxDock::on_open_settings_dialog()
 
 	auto *del_prof_btn = new IconSquareButton(tb_icon_sz(this), profiles_group);
 	del_prof_btn->setObjectName(QStringLiteral("tbBtnDeleteProfile"));
-	del_prof_btn->setIcon(theme_icon("trash.svg"));
+	del_prof_btn->setIcon(palette_icon("trash.svg"));
 	del_prof_btn->setIconSize(QSize(22, 22));
 	del_prof_btn->setProperty("tbDanger", true);
 	del_prof_btn->setToolTip(QStringLiteral("Ausgewähltes Profil löschen"));
@@ -5506,7 +5395,6 @@ void TextboxDock::on_open_settings_dialog()
 	yaml_btn_row->addWidget(export_yaml_btn, 1);
 	yaml_btn_row->addWidget(import_yaml_btn, 1);
 
-	profiles_layout->addWidget(lbl_dock_theme);
 	profiles_layout->addWidget(lbl_custom_profiles);
 	profiles_layout->addWidget(profile_list);
 	profiles_layout->addWidget(del_prof_btn);

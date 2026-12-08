@@ -13,7 +13,7 @@
  *     werden, die ausschließlich ins Plugin-Modul gelinkt werden (plugin-main.cpp,
  *     textbox-dock.cpp, textbox-scene.cpp, textbox-card-source.cpp).
  *   - Die Qt-/OBS-freien Test-Targets (textbox-tests, -import-, -ai-, -textfmt-,
- *     -theme-icons-, -render-tests) linken kein libobs; die dort kompilierten
+ *     -icons-, -render-tests) linken kein libobs; die dort kompilierten
  *     Dateien (textbox-state/import/ai/html/render.cpp sowie alle Header) dürfen
  *     diesen Header NICHT einbinden.
  *   - Der Header ist header-only und muss nicht in CMakeLists.txt eingetragen werden.

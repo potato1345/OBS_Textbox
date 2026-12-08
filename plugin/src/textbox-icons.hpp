@@ -1,12 +1,12 @@
 /*
- * textbox-theme-icons.hpp — Eingebettete OBS-Theme-Icons für das Dock-Interface (v3).
+ * textbox-icons.hpp — Eingebettete SVG-Icons für das Dock-Interface (v3).
  *
  * Zweck:
- *   - Liefert SVG-Icons des OBS Studio Yami/Dark Themes direkt aus der DLL aus.
+ *   - Liefert SVG-Icons (Basis-Glyphen, zur Laufzeit in Palette-Farbe eingefaerbt) direkt aus der DLL aus.
  *   - Schreibt die Icons in den Konfigurationsordner (<config>/icons/), falls noch nicht vorhanden
  *     oder veraltet (Version-Gating über icons-version.txt).
  *
- * Hinweis: Header-only, libobs-frei; wird in Standalone-Tests (test-theme-icons) verwendet.
+ * Hinweis: Header-only, libobs-frei; wird in Standalone-Tests (test-icons) verwendet.
  */
 
 #pragma once
@@ -17,14 +17,14 @@
 #include <utility>
 #include <vector>
 
-namespace textbox_theme_icons {
+namespace textbox_icons {
 
 static const int kVersion = 7; // v7: file/globe/spark (Datenarchiv-Rail) + folder (Browse-Buttons)
 
 inline const std::vector<std::pair<std::string, std::string>> &icons();
 
 /*
-Ui4: OBS-Theme-Icons aus der Plugin-DLL ausliefern.
+Ui4: Icons aus der Plugin-DLL ausliefern.
 Dir = <config>/icons/ (neben textbox-state.json). Schreiblogik:
 - icons-version.txt == kVersion UND alle Dateien vorhanden (>=1 Byte)
   -> No-Op (OBS-Neustarts bleiben billig).
@@ -170,4 +170,4 @@ inline const std::vector<std::pair<std::string, std::string>> &icons()
 	};
 	return items;
 }
-}  // namespace textbox_theme_icons
+}  // namespace textbox_icons

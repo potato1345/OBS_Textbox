@@ -58,9 +58,9 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
 		blog(LOG_INFO, "[textbox] Shutdown-Event empfangen — Timer/Callbacks werden beendet");
 		break;
 	case OBS_FRONTEND_EVENT_THEME_CHANGED:
-		/* Defer to let layout changes settle, like obs-ptz does */
+		/* Zusaetzlich zum qApp-Palette-Filter; beides wird im Dock gebuendelt. */
 		if (g_textbox_dock)
-			QTimer::singleShot(0, g_textbox_dock, &TextboxDock::refreshTheme);
+			g_textbox_dock->schedule_palette_refresh();
 		break;
 	default:
 		break;
@@ -104,8 +104,8 @@ bool obs_module_load(void)
 
 		/* Parent = Main-Window: Widget gehört zur OBS-Windows-Hierarchie.
 		 * Like obs-ptz ptz-controls.cpp line 60: use obs_frontend_add_dock_by_id
-		 * so OBS wraps the widget in its theme-styled DockWidget (gives the
-		 * #272A33 background and rounded bottom corners). */
+		 * so OBS wraps the widget in its styled DockWidget (Hintergrund und
+		 * Ecken kommen aus dem in OBS gewaehlten Design). */
 		QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 		auto *dock_widget = new TextboxDock(state_path, mw);
 
@@ -113,15 +113,14 @@ bool obs_module_load(void)
 			blog(LOG_ERROR, "[textbox] failed to add dock via obs_frontend_add_dock_by_id");
 		else {
 			g_textbox_dock = dock_widget;
-			/* Initial theme pass: refreshTheme normally runs on
-			 * OBS_FRONTEND_EVENT_THEME_CHANGED only, so the scoped
-			 * button/field stylesheet would never be applied at startup. */
-			QTimer::singleShot(0, dock_widget, &TextboxDock::refreshTheme);
+			/* Erster Palette-Durchlauf beim Start (danach live per
+			 * ApplicationPaletteChange / OBS_FRONTEND_EVENT_THEME_CHANGED). */
+			dock_widget->schedule_palette_refresh();
 		}
 
 		blog(LOG_INFO, "[textbox] Textbox-Dock registriert");
 	}
-	// Theme-change + shutdown-Event-Callback
+	// Design-Wechsel + Shutdown-Event-Callback
 	obs_frontend_add_event_callback(textbox_frontend_event, nullptr);
 #endif
 #endif

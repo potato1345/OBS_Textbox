@@ -1,5 +1,5 @@
 /*
- * test-textbox-theme-icons.cpp — Unit-Tests für eingebettete OBS-Theme-Icons (v3).
+ * test-textbox-icons.cpp — Unit-Tests für eingebettete Icons (v3).
  *
  * Zweck:
  *   - Prüft das Ausliefern der SVG-Icons in ein Zielverzeichnis (write_icons).
@@ -7,7 +7,7 @@
  *   - Prüft erzwungenes Neuschreiben (force=true) und Fehlerbehandlung bei ungültigen Pfaden.
  */
 
-#include "../textbox-theme-icons.hpp"
+#include "../textbox-icons.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -42,7 +42,7 @@ std::string read_file(const std::filesystem::path &p)
 
 int main()
 {
-	const auto icons = textbox_theme_icons::icons();
+	const auto icons = textbox_icons::icons();
 	check(icons.size() >= 12, "icon-list non-trivial size",
 	      "size=" + std::to_string(icons.size()));
 
@@ -64,7 +64,7 @@ int main()
 
 	// 1. Fresh-Write (force) — alle Dateien + Version
 	std::string err;
-	check(textbox_theme_icons::write_icons(dir / "icons", true, &err),
+	check(textbox_icons::write_icons(dir / "icons", true, &err),
 	      "force write succeeds", err);
 	bool all_present = true;
 	for (const auto &item : icons) {
@@ -77,7 +77,7 @@ int main()
 	}
 	check(all_present, "all icon files present, >=1 byte");
 	check(read_file(dir / "icons" / "icons-version.txt") ==
-		      std::to_string(textbox_theme_icons::kVersion),
+		      std::to_string(textbox_icons::kVersion),
 	      "version file matches kVersion");
 	check(read_file(dir / "icons" / "plus.svg").find("<svg") != std::string::npos,
 	      "plus.svg contains <svg");
@@ -90,7 +90,7 @@ int main()
 
 	// 2. No-Op: zweiter Call ohne force -> true, Inhalte unveraendert
 	const std::string plus_before = read_file(dir / "icons" / "plus.svg");
-	check(textbox_theme_icons::write_icons(dir / "icons", false, &err),
+	check(textbox_icons::write_icons(dir / "icons", false, &err),
 	      "no-op on current version", err);
 	check(read_file(dir / "icons" / "plus.svg") == plus_before,
 	      "no-op leaves content unchanged");
@@ -98,7 +98,7 @@ int main()
 	// 3. BeschaeDIGte Datei (0 Byte) -> Rewrite
 	std::ofstream trunc(dir / "icons" / "close.svg", std::ios::binary | std::ios::trunc);
 	trunc.close();
-	check(textbox_theme_icons::write_icons(dir / "icons", false, &err),
+	check(textbox_icons::write_icons(dir / "icons", false, &err),
 	      "rewrite after corruption", err);
 	std::error_code cec;
 	check(std::filesystem::file_size(dir / "icons" / "close.svg", cec) > 0,
@@ -106,7 +106,7 @@ int main()
 
 	// 4. Fehlende Versions-Datei -> Rewrite
 	std::filesystem::remove(dir / "icons" / "icons-version.txt");
-	check(textbox_theme_icons::write_icons(dir / "icons", false, &err),
+	check(textbox_icons::write_icons(dir / "icons", false, &err),
 	      "rewrite after missing version file", err);
 	check(std::filesystem::exists(dir / "icons" / "icons-version.txt"),
 	      "version file recreated");
@@ -114,9 +114,9 @@ int main()
 	std::filesystem::remove_all(dir, ec);
 
 	if (g_failures == 0) {
-		std::cout << "ALL THEME-ICON TESTS PASSED\n";
+		std::cout << "ALL ICON TESTS PASSED\n";
 		return 0;
 	}
-	std::cerr << g_failures << " THEME-ICON TEST(S) FAILED\n";
+	std::cerr << g_failures << " ICON TEST(S) FAILED\n";
 	return 1;
 }
