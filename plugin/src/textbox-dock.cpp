@@ -147,14 +147,14 @@ static QString tb_group_border_color()
 	return tb_palette::css(tb_palette::group_border());
 }
 
-/* Johann 04.12: Idle-Farbe der durchgehenden Breite-Anfasser-Linie eines
- * Section-Frames — aus der OBS-Palette abgeleitet. */
+/* Johann 04.12: Farbe der durchgehenden Breite-Anfasser-Linie eines
+ * Section-Frames — Figma Group 1 (SVG): senkrechte Trennlinie = accent. */
 static QColor tb_handle_idle_color()
 {
-	return tb_palette::handle_idle();
+	return tb_palette::accent();
 }
 
-struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(bw(), s); } } /* Figma Runde 6: optionale feste Breite (Drag-Handle ~20 breit). */ void set_fixed_w(int w) { w_ = w; setFixedSize(bw(), sz_); } int bw() const { return w_ > 0 ? w_ : sz_; } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(bw(), sz_); } void resizeEvent(QResizeEvent *) override { if (width() != bw() || height() != sz_) setFixedSize(bw(), sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette pal = tb_palette::current(); /* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ /* Johanns Regel: keine Hover-/Press-/Fokus-Farbe — immer Normalzustand. */ const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_bg(pal); const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_border(pal); /* Figma Runde 3: tbFlat = randlose Glyphe (kein Rahmen, keine Fuellung). */ if (property("tbChip").toBool()) { /* Figma Runde 4: gerahmter inset-Chip (Radius 6). */ p.setPen(QPen(tb_palette::group_border(pal), 1)); p.setBrush(Qt::NoBrush); /* Runde 7: transparent, nur Rahmen */ p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 6.0, 6.0); } else if (!property("tbFlat").toBool()) { p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); } if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; int w_ = -1; };
+struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(bw(), s); } } /* Figma Runde 6: optionale feste Breite (Drag-Handle ~20 breit). */ void set_fixed_w(int w) { w_ = w; setFixedSize(bw(), sz_); } int bw() const { return w_ > 0 ? w_ : sz_; } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(bw(), sz_); } void resizeEvent(QResizeEvent *) override { if (width() != bw() || height() != sz_) setFixedSize(bw(), sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette pal = tb_palette::current(); /* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ /* Johanns Regel: keine Hover-/Press-/Fokus-Farbe — immer Normalzustand. */ const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_bg(pal); const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_border(pal); /* tbFlat = randlose Glyphe (kein Rahmen, keine Fuellung) — hat Vorrang. */ if (property("tbFlat").toBool()) { } else if (property("tbChip").toBool()) { /* Figma Group 1 (SVG): Chip = chip_bg + chip_border, Radius 4. */ p.setPen(QPen(tb_palette::chip_border(pal), 1)); p.setBrush(tb_palette::chip_bg(pal)); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); } else { p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); } if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; int w_ = -1; };
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
@@ -236,20 +236,27 @@ static void tb_paint_continuous_handle_column(QWidget *frame, const QColor &idle
 	if (!frame)
 		return;
 	int cx = -1;
+	int y0 = -1;
+	int y1 = -1;
 	for (QWidget *h : frame->findChildren<QWidget *>()) {
 		if (h->parentWidget() != frame || !h->property("tbSplitHandle").toBool() ||
 		    !h->isVisible())
 			continue;
-		cx = h->geometry().center().x();
-		break;
+		const QRect g = h->geometry();
+		if (cx < 0)
+			cx = g.center().x();
+		y0 = y0 < 0 ? g.top() : qMin(y0, g.top());
+		y1 = qMax(y1, g.bottom());
 	}
 	if (cx < 0)
 		return; // eingeklappt / keine Zeilen: keine Linie
 	QPainter p(frame);
-	/* Antialiasing aus: kraeftige, lueckenlose Pixel-Run (Harness-Pruefung). */
+	/* Antialiasing aus: kraeftige, lueckenlose Pixel-Run (Harness-Pruefung).
+	 * Figma Group 1 (SVG): Trennlinie nur von der ersten bis zur letzten
+	 * Regelzeile (y158..263), nicht ueber die ganze Frame-Hoehe. */
 	p.setRenderHint(QPainter::Antialiasing, false);
 	p.setPen(QPen(idle, 1));
-	p.drawLine(cx, 0, cx, frame->height() - 1);
+	p.drawLine(cx, y0, cx, y1);
 }
 
 /* Figma Runde 4: NUR die Kopfzeile (Layout-Index 0) eines Section-Frames als
@@ -339,20 +346,20 @@ protected:
 		 * Registry-Guidance (open-design ui-animation / emil-design-eng): Pressed-
 		 * State braucht Feedback — die Striche hellen nur NUR während des Ziehens
 		 * auf (Press != Hover). */
-		const QColor line_color = tb_palette::handle_idle(); // keine Press-Farbe (Johanns Regel)
+		/* Figma Group 1 (SVG): zwei placeholder-graue 23x2-Striche, KEIN Chip-Rahmen.
+		 * Zeile y158 (h29) -> Striche y169 / y176 (Mittelpunkt-Abstand 7). */
+		const QColor line_color = tb_palette::placeholder(); // keine Press-Farbe (Johanns Regel)
 		p.setPen(Qt::NoPen);
 		p.setBrush(line_color);
 		const int w = width();
 		const int h = height();
-		/* Drag-Handle-Glyph: zwei dünne Striche eng um die vertikale Mitte.
-		 * Die Mitte der Striche liegt auf der Mitte der Text-Inputs der Zeile
-		 * (Striche dichter zusammen + dünner — Johann, 27.11). */
-		const int bar_w = qMin(22, w - 6); // Figma Runde 6: Handle ~20 breit
+		const int bar_w = qMin(23, w);
 		const int bar_h = 2;
-		const int gap = 6; // Abstand der Strich-Mittelpunkte (enger — Johann, 27.11)
+		const int pitch = 7;
 		const int x = (w - bar_w) / 2;
-		p.drawRect(x, h / 2 - gap / 2 - bar_h / 2, bar_w, bar_h);
-		p.drawRect(x, h / 2 + gap / 2 - bar_h / 2, bar_w, bar_h);
+		const int y = h / 2 - 3;
+		p.drawRect(x, y, bar_w, bar_h);
+		p.drawRect(x, y + pitch, bar_w, bar_h);
 	}
 
 	void mousePressEvent(QMouseEvent *event) override
@@ -493,29 +500,42 @@ constexpr int kDefaultCardCount = 12;
 // Figma „Group 1" (Dock 404x557 @1x, figma/group1_regions.json): Layout-Raster.
 // Hoehen kommen weiterhin ausschliesslich aus tb_icon_sz() (Theme/Density) —
 // die 27er-Felder der Vorlage sind die sichtbare Flaeche des 30er-Widgets
-// (Regelzeilen-Pitch 38 = 30 + kGap). Hier nur Abstaende/Raender.
+// (Regelzeilen-Pitch 38 = 29 + kRuleRowGap). Hier nur Abstaende/Raender.
 namespace tb_metrics {
-constexpr int kGap = 8;             // Box-zu-Box und Element-Abstand (Rhythmus)
-constexpr int kStripPadX = 7;       // Suchleiste: profil x=7, Suche endet x=397
-constexpr int kStripPadY = 6;       // Such-/Bottom-Leiste: Strip 22..62, Combo y=28
-constexpr int kBottomPadL = 8;      // Bottom-Toolbar: „+" x=8
-constexpr int kBottomPadR = 10;     // Bottom-Toolbar: Zahnrad endet x=394
-constexpr int kListItemSpacing = 4; // Qt-Item-Wrapper: Kartenluecke = 2*4 = kGap
-constexpr int kListPadX = 6;        // Karte x=6 im Content-Panel
-constexpr int kCardPad = 6;         // Karte x=6/y=69 -> Inhalt x=12, ID-Bar y=75
-constexpr int kListPadTop = kCardPad - kListItemSpacing; // Panel y=63 -> Karte y=69
-constexpr int kFramePadX = 4;       // Regel-Frame x=13 -> Label-Pill x=17
-constexpr int kFramePadY = 2;       // eingeklappter Frame h=37 um 27er-Buttons
-constexpr int kGroupPadX = 6;       // VORLAGE x=13 -> Feld x=21 / Icon endet x=373
-constexpr int kActionGap = 14;      // Figma Runde 6: „Zu Szene" x=13..190 / „Leeren" x=204..380 -> Gap 14
-constexpr int kChipGap = 6;         // Figma Runde 5: Section-Chips +/Papierkorb x=310/344 (Pitch 34)
-constexpr int kRuleRowGap = 6;      // Figma Runde 5: Regel-Feld-Bars 116..149 / 157..196 -> Gap ~6
-constexpr int kRuleFieldExtra = 6;  // Figma Runde 5: Regel-Feld-Bar ~33 = Chip-Höhe 27 + 6
-constexpr int kIdToFrameGap = 12;   // Figma Runde 6: ID-Feld endet y≈103, Section-Frame y≈115
-constexpr int kActionExtra = 2;     // Figma Runde 6: Aktions-Buttons 29 = Bar 27 + 2
-constexpr int kDragHandleW = 20;    // Figma Runde 6: Drag-Handle „≡" ~20 breit
-constexpr int kRuleLabelW = 71;     // Figma Runde 6: Regel-Label-Chip ~71 breit (Default ohne Split)
-constexpr int kTplTitleZone = 20;   // Figma Runde 5: VORLAGE-Bar h=51 = 20 Label-Zone + 27 Feld + Rand
+// Figma Group 1 — SVG-Grundtruth (figma/group1.svg, 1x = Dock-Pixel 404x557).
+// Hoehen: tb_bar_h() = 29 (Felder/Chips/Combos), Pill = tb_icon_sz() = 30.
+constexpr int kGap = 7;             // Header-Combos Profil|Suche, ID-Chips (Gap 7)
+constexpr int kStripPadX = 6;       // Header-Band x1: Profil x6.5, Suche endet x397.5
+constexpr int kStripPadY = 6;       // Header-Band y21..62 (h41) = 6 + 29 + 6
+constexpr int kBottomPadL = 6;      // Toolbar-Band x1: „+"-Chip x7.5
+constexpr int kBottomPadR = 9;      // Toolbar-Band: Zahnrad-Chip endet x394.5 (Band x404.5)
+constexpr int kBottomRightGap = 9;  // Toolbar: Import x327.5..356.5 -> Zahnrad x365.5
+constexpr int kUndoW = 90;          // Toolbar: „↶ Rückgängig" x43.5..133.5
+constexpr int kListItemSpacing = 4; // Qt-Item-Wrapper (Listen-Rand oben = Padding + 4)
+constexpr int kListPadX = 6;        // innere Kartenflaeche x6.5 (Panel-Rand x1 + 6)
+constexpr int kCardPad = 6;         // innere Flaeche x6.5/y69 -> ID-Zeile x12.5/y75; Buttons enden 6 vor y415
+constexpr int kListPadTop = kCardPad - kListItemSpacing; // Header-Band endet y62 -> innere Flaeche y69
+constexpr int kFrameGap = 6;        // Frames untereinander 268->274, 313->319, 372->378
+constexpr int kFramePadL = 3;       // Section-Frame x12.5 -> Pill/Label-Chip x16.5 (+1 Rahmen)
+constexpr int kFramePadT = 3;       // Section-Frame y115 -> Pill y119 (+1 Rahmen)
+constexpr int kFramePadR = 6;       // Chips/Drag-Striche enden x373.5, Frame x380.5 (+1 Rahmen)
+constexpr int kFramePadB = 4;       // letzte Regelzeile endet y263, Frame y268 (+1 Rahmen)
+constexpr int kGroupPadL = 7;       // VORLAGE-Frame x12.5 -> Feld x20.5 (+1 Rahmen)
+constexpr int kGroupPadR = 5;       // VORLAGE: Download-Chip endet x374.2, Frame x380.5
+constexpr int kGroupRowGap = 5;     // VORLAGE: Feld endet x339.5 -> Download-Chip x344.5
+constexpr int kActionGap = 14;      // „Zu Szene" x12.5..190.5 / „Leeren" x203.5..380.5
+constexpr int kChipGap = 4;         // Section-Chips +/Papierkorb x309.5 / x343.5 (Pitch 34, Breite 30)
+constexpr int kChipExtraW = 1;      // Aktions-Chips 30 breit bei Hoehe 29 (ID-Zeile, Section, VORLAGE)
+constexpr int kRuleRowGap = 9;      // Regelzeilen y158/196/234 (Pitch 38 = 29 + 9); Pill->Zeile 149->158
+constexpr int kRuleColGap = 9;      // Label-Chip ->9-> Trennlinie(5) ->9-> Wertfeld ->9-> Drag-Striche
+constexpr int kRuleFieldExtra = 0;  // Wertfeld 29 hoch wie der Label-Chip
+constexpr int kIdToFrameGap = 11;   // ID-Zeile endet y104, Section-Frame y115
+constexpr int kIdChipW = 28;        // „ID"-Chip x12.5..40.5, direkt am ID-Feld (Gap 0)
+constexpr int kActionExtra = 2;     // Aktions-Buttons 31 = Bar 29 + 2
+constexpr int kDragHandleW = 24;    // Drag-Striche 23x2 bei x350.5..373.6
+constexpr int kRuleLabelW = 72;     // Regel-Label-Chip x16.5..88.9 (Default ohne Split)
+constexpr int kCardWidthInset = 22; // Liste 402 breit -> innere Flaeche 380 (x6.5..386.5, rechts 18 Scrollbar-Gutter)
+constexpr int kTplTitleZone = 18;   // VORLAGE-Frame y319 -> Feld y338 (+1 Rahmen)
 } // namespace tb_metrics
 
 // M7-1: Label-Format der Karten-Suche ("id · titel", Titel getrimmt + auf 20
@@ -1420,7 +1440,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	panel->setObjectName(QStringLiteral("tbPanel"));
 	panel->setAttribute(Qt::WA_StyledBackground, true);
 	auto *panel_layout = new QVBoxLayout(panel);
-	panel_layout->setContentsMargins(1, 1, 1, 1);
+	// Figma Group 1 (SVG): Panel = Kartenflaeche zwischen Header- und Toolbar-Band,
+	// nur Seitenrahmen (oben/unten liefern die Baender ihren Rahmen).
+	panel_layout->setContentsMargins(1, 0, 1, 0);
 	panel_layout->setSpacing(0);
 	dock_scroll_->viewport()->setAutoFillBackground(false);
 	panel_layout->addWidget(dock_scroll_);
@@ -1467,7 +1489,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tbTopRow->setAttribute(Qt::WA_StyledBackground, true);
 
 	auto *tb_layout = new QVBoxLayout(tbTopRow);
-	// Figma Group 1: Such-Strip y22..62, Combos y=28, Rand links/rechts 7.
+	// Figma Group 1 (SVG): Header-Band y21..62 (h41), Combos y27 (h29), Rand 6.
 	tb_layout->setContentsMargins(tb_metrics::kStripPadX, tb_metrics::kStripPadY, tb_metrics::kStripPadX,
 				      tb_metrics::kStripPadY);
 	tb_layout->setSpacing(tb_metrics::kGap);
@@ -1478,7 +1500,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	top_row_ = top_row;
 
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
-	const int tb_btn_sz = tb_bar_h(this); // Figma Runde 6: 27
+	const int tb_btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): 29
 
 	profil_select_ = new QComboBox(tbTopRow);
 	profil_select_->setFixedHeight(tb_btn_sz);
@@ -1574,8 +1596,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		bl->addWidget(combo, 1);
 		return bar;
 	};
-	header_layout->addWidget(make_header_inset_bar(profil_select_), 148);
-	header_layout->addWidget(make_header_inset_bar(card_search_), 234);
+	// Figma Group 1 (SVG): Profil 149 breit, Suche 235 breit, Gap 7.
+	header_layout->addWidget(make_header_inset_bar(profil_select_), 149);
+	header_layout->addWidget(make_header_inset_bar(card_search_), 235);
 	top_row->addWidget(header_bar_, 1);
 	{
 		const int sz = tb_bar_h(this);
@@ -1593,6 +1616,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	profil_del_btn_->setProperty("class", "iconbtn");
 	profil_del_btn_->setProperty("tbDanger", true);
 	profil_del_btn_->setProperty("tbChip", true);
+	profil_del_btn_->setProperty("tbFlat", true); // Figma Group 1 (SVG): Glyphe IN der Combo, ohne Chip-Rahmen
 	profil_del_btn_->raise();
 	profil_select_->installEventFilter(this);
 
@@ -1754,14 +1778,14 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	content_layout->addWidget(tbCardList_, 1);
 
 	auto *bottom_toolbar = new QHBoxLayout();
-	// Figma Group 1: Bottom-Strip y517..557, „+" x=8 y=523, Zahnrad endet x=394.
+	// Figma Group 1 (SVG): Toolbar-Band y516..557 (h41), Chips y522 (h29), „+" x7.5, Zahnrad endet x394.5.
 	bottom_toolbar->setContentsMargins(tb_metrics::kBottomPadL, tb_metrics::kStripPadY, tb_metrics::kBottomPadR,
 					   tb_metrics::kStripPadY);
 	bottom_toolbar->setSpacing(tb_metrics::kGap);
 
 	auto make_tool_btn = [this, content](const QString &obj_name, const char *icon_name,
 						 const QString &tooltip) -> QPushButton * {
-		auto *btn = new IconSquareButton(tb_bar_h(this), content); // Figma Runde 6: Footer-Chips 27
+		auto *btn = new IconSquareButton(tb_bar_h(this), content); // Figma Group 1 (SVG): Footer-Chips 29x29
 		btn->setObjectName(obj_name);
 		btn->setIcon(palette_icon(icon_name));
 		btn->setIconSize(QSize(18, 18));
@@ -1776,6 +1800,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	auto *tool_undo = new QPushButton(QStringLiteral("↶ Rückgängig"), content);
 	tool_undo->setObjectName(QStringLiteral("tbToolUndo"));
 	tool_undo->setFixedHeight(tb_bar_h(this)); // Johann 01.12: gleiche Höhe wie alle Inputs/Buttons
+	tool_undo->setMinimumWidth(tb_metrics::kUndoW); // Figma Group 1 (SVG): 90 breit
 	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
 	tool_undo->setEnabled(state_.undo_available_);
 	g_dock_schedulers[this].undo_btn = tool_undo;
@@ -1797,15 +1822,16 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_toolbar->addWidget(tool_undo);
 	bottom_toolbar->addStretch(1); // Johann 02.12: Import/Settings rechtsbuendig, Add/Undo links -> Rand symmetrisch
 	bottom_toolbar->addWidget(tool_import);
+	bottom_toolbar->addSpacing(tb_metrics::kBottomRightGap - tb_metrics::kGap); // Figma: Import->Zahnrad Gap 9
 	bottom_toolbar->addWidget(tool_settings);
 	// Johann 01.12: untere Leiste fest unter dem Scroll-View (nicht mitscrollend).
 	auto *bottom_bar = new QWidget(this);
 	bottom_bar->setObjectName(QStringLiteral("tbBottomBar"));
 	bottom_bar->setAttribute(Qt::WA_StyledBackground, true);
 	bottom_bar->setLayout(bottom_toolbar);
-	// Figma Group 1: Toolbar sitzt innerhalb des Panel-Rahmens (nicht randlos).
-	if (auto *panel_layout = panel->layout())
-		panel_layout->addWidget(bottom_bar);
+	// Figma Group 1 (SVG): Toolbar-Band mit eigenem Rahmen, volle Breite unter dem
+	// Panel (wie das Header-Band darueber) — kein doppelter Seitenrahmen.
+	root_layout->addWidget(bottom_bar);
 
 	// Gemeinsamer Handler für den Undo-Button und das Tastenkürzel Strg+Z
 	auto perform_undo = [this, tool_undo]() {
@@ -2043,7 +2069,7 @@ void TextboxDock::refreshTheme()
 	/* Johann 02.12: OBS setzt die App-Schrift erst nach Dock-Konstruktion —
 	 * feste Größen hier mit dem Theme-Font neu anwenden, damit Buttons,
 	 * Combos und Felder exakt gleich groß bleiben (tb_icon_sz ist die einzige Quelle). */
-	const int sz = tb_bar_h(this); // Figma Runde 6: 27
+	const int sz = tb_bar_h(this); // Figma Group 1 (SVG): 29
 	if (auto *bar = findChild<QWidget *>(QStringLiteral("tbBottomBar"))) {
 		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolAdd")))
 			b->setFixedSize(sz, sz);
@@ -2174,7 +2200,7 @@ QIcon TextboxDock::palette_icon(const char *name) const
 
 QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 {
-	const int btn_sz = tb_bar_h(this); // Figma Runde 6: Chips/Felder 27
+	const int btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): Chips/Felder 29
 	const int fh = tb_bar_h(this); // Johann 01.12: alle Inputs/Dropdowns gleich groß wie die Icon-Buttons
 	auto *item = new QListWidgetItem(); // früh deklariert: refresh_item capturen ihn
 	// Johann 04.12: HandleLineWidget statt QWidget — durchgehende Idle-Linie der
@@ -2190,7 +2216,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Figma Group 1: Karte x=6 -> ID-Chip x=12, Actionbuttons enden 6 vor Kartenunterkante.
 	inner_layout->setContentsMargins(tb_metrics::kCardPad, tb_metrics::kCardPad, tb_metrics::kCardPad,
 					 tb_metrics::kCardPad);
-	inner_layout->setSpacing(tb_metrics::kGap);
+	inner_layout->setSpacing(tb_metrics::kFrameGap); // Figma Group 1 (SVG): Frames/Buttons untereinander 6
 
 	auto *id_bar = new QFrame(card_widget);
 	id_bar->setObjectName(QStringLiteral("tbIdBar"));
@@ -2211,6 +2237,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
 	id_prefix->setObjectName(QStringLiteral("tbIdPrefix"));
 	id_prefix->setFixedHeight(btn_sz);
+	id_prefix->setFixedWidth(tb_metrics::kIdChipW); // Figma Group 1 (SVG): „ID"-Chip 28 breit
 	id_prefix->setAlignment(Qt::AlignCenter);
 
 	auto *id_edit = new QLineEdit(QString::fromUtf8(card.id.c_str()), id_bar);
@@ -2232,6 +2259,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_toggle_btn->setAccessibleName(QStringLiteral("Stil-Optionen einklappen"));
 	style_toggle_btn->setProperty("class", "iconbtn");
 	style_toggle_btn->setProperty("tbChip", true);
+	style_toggle_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 
 	auto *dup_btn = new IconSquareButton(btn_sz, id_bar);
 	dup_btn->setObjectName(QStringLiteral("tbDupBtn"));
@@ -2242,6 +2270,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	dup_btn->setAccessibleName(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
 	dup_btn->setProperty("class", "iconbtn");
 	dup_btn->setProperty("tbChip", true);
+	dup_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 
 	auto *del_btn = new IconSquareButton(btn_sz, id_bar);
 	del_btn->setObjectName(QStringLiteral("tbDelBtn"));
@@ -2252,17 +2281,24 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	del_btn->setAccessibleName(QStringLiteral("Karte löschen"));
 	del_btn->setProperty("tbDanger", true);
 	del_btn->setProperty("tbChip", true);
+	del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 
 	// Figma Runde 5: „ID"-Chip, Feld-Bar, dann Kopieren/Duplizieren/Löschen als
 	// separate gerahmte Chips außerhalb der Feld-Bar — durchgehend Gap 8.
-	id_layout->addWidget(id_prefix, 0, Qt::AlignVCenter);
-	id_layout->addWidget(id_edit, 1, Qt::AlignVCenter);
+	// Figma Group 1 (SVG): „ID"-Chip sitzt OHNE Luecke am ID-Feld (x40.5), danach
+	// Gap 7 zu den drei 30x29-Chips (x276.5 / 313.5 / 350.5).
+	auto *id_pair = new QHBoxLayout();
+	id_pair->setContentsMargins(0, 0, 0, 0);
+	id_pair->setSpacing(0);
+	id_pair->addWidget(id_prefix, 0, Qt::AlignVCenter);
+	id_pair->addWidget(id_edit, 1, Qt::AlignVCenter);
+	id_layout->addLayout(id_pair, 1);
 	id_layout->addWidget(style_toggle_btn);
 	id_layout->addWidget(dup_btn);
 	id_layout->addWidget(del_btn);
 	inner_layout->addWidget(id_bar);
-	// Figma Runde 6: ID-Zeile→Spezifische-Box = 12 (Layout-Gap 8 + 4)
-	inner_layout->addSpacing(tb_metrics::kIdToFrameGap - tb_metrics::kGap);
+	// Figma Group 1 (SVG): ID-Zeile endet y104 -> Section-Frame y115 = 11 (Layout-Gap 6 + 5)
+	inner_layout->addSpacing(tb_metrics::kIdToFrameGap - tb_metrics::kFrameGap);
 
 	// IMP-G: Zeilen dynamisch (1..8) — Label + Wert, mit +/- Steuerung.
 	const std::string card_id = card.id;
@@ -2283,7 +2319,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				card_widget->layout()->activate();
 				card_widget->updateGeometry();
 				// Johann 03.12 (Session 149): deterministische Breiten-Kappe auf Listenbreite-20 (fresh-Baseline 326px); contentsRect war nach Expand-Aufblaehung 334 und Collapse setzte sie nie zurueck.
-				const int vw = tbCardList_->width() - 20;
+				const int vw = tbCardList_->width() - tb_metrics::kCardWidthInset;
 				QSize sh = card_widget->sizeHint();
 				if (vw > 0)
 					sh.setWidth(vw);
@@ -2297,20 +2333,23 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// OBS-Theme-Shorthand-padding/margin inflationiert die Box nach unten/rechts —
 	// nur padding-top:0 reichte nicht (Zeile→PROFIL-Lücke 30px statt 8px, Johann
 	// 03.12: "Spacing zwischen Boxen nicht gleich"). Voll override: Rand = Layout-margin.
+	// Figma Group 1 (SVG): Section-Frame = card_bg + chip_border, Radius 4.
 	rows_frame->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
+		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; background-color: %2; }")
+					  .arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg())));
+	rows_frame->setProperty("tbNoHeaderBar", true); // Figma (SVG): nur die Pill, keine Kopfzeilen-Bar
 	// Vertikal nie über sizeHint wachsen — Item-Stretch darf Zeilen nicht auseinanderziehen.
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	rows_frame->setAttribute(Qt::WA_StyledBackground, true);
 	auto *rows_layout = new QVBoxLayout(rows_frame);
-	// Figma Group 1: Frame x=13 -> Label-Pill x=17, Header-Buttons y=121 bei Frame y=116.
-	rows_layout->setContentsMargins(tb_metrics::kFramePadX, tb_metrics::kFramePadY, tb_metrics::kFramePadX,
-					tb_metrics::kFramePadY);
-	rows_layout->setSpacing(tb_metrics::kRuleRowGap); // Figma Runde 5: Feld-Bar-Pitch ~39 = 33 + 6
+	// Figma Group 1 (SVG): Frame x12.5/y115 -> Pill x16.5/y119; letzte Zeile endet 5 vor Frame-Ende.
+	rows_layout->setContentsMargins(tb_metrics::kFramePadL, tb_metrics::kFramePadT, tb_metrics::kFramePadR,
+					tb_metrics::kFramePadB);
+	rows_layout->setSpacing(tb_metrics::kRuleRowGap); // Figma (SVG): Pitch 38 = 29 + 9
 
 	auto *rows_bar = new QHBoxLayout();
 	rows_bar->setContentsMargins(0, 0, 0, 0);
-	rows_bar->setSpacing(tb_metrics::kChipGap); // Figma Runde 5: +/Papierkorb-Chips im 34px-Pitch
+	rows_bar->setSpacing(tb_metrics::kChipGap); // Figma (SVG): +/Papierkorb-Chips 30 breit, Pitch 34
 	// Johann 03.12: Collapse-Zustand pro Karte persistent — rebuild_rows
 	// darf Aus-/Einklappt nicht zurücksetzen (halb-leere Box + Reset-Bug).
 	auto rows_collapsed = std::make_shared<bool>(
@@ -2320,6 +2359,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		                : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"),
 		rows_frame);
 	lbl_rows->setToolTip(QStringLiteral("Spezifische CSS-Regeln ein-/ausklappen"));
+	lbl_rows->setProperty("tbPill", true); // Figma (SVG): Pill pill_bg, randlos
 	auto *row_add_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_add_btn->setObjectName(QStringLiteral("tbRowAdd"));
 	row_add_btn->setIcon(palette_icon("plus.svg"));
@@ -2328,6 +2368,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	row_add_btn->setAccessibleName(QStringLiteral("Zeile hinzufügen (max 8)"));
 	row_add_btn->setProperty("class", "iconbtn");
 	row_add_btn->setProperty("tbChip", true);
+	row_add_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	auto *row_del_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_del_btn->setObjectName(QStringLiteral("tbRowDel"));
 	row_del_btn->setIcon(palette_icon("trash.svg"));
@@ -2337,10 +2378,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	row_del_btn->setProperty("class", "iconbtn");
 	row_del_btn->setProperty("tbDanger", true);
 	row_del_btn->setProperty("tbChip", true);
+	row_del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	rows_bar->addWidget(lbl_rows);
 	rows_bar->addStretch(1);
-	rows_bar->addWidget(row_add_btn);
-	rows_bar->addWidget(row_del_btn);
+	// Figma (SVG): Pill 30 hoch (y119), Chips 29 hoch (y120) — unten buendig.
+	rows_bar->addWidget(row_add_btn, 0, Qt::AlignBottom);
+	rows_bar->addWidget(row_del_btn, 0, Qt::AlignBottom);
 	rows_layout->addLayout(rows_bar);
 	inner_layout->addWidget(rows_frame);
 
@@ -2385,7 +2428,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(tb_metrics::kGap); // horizontal: Label-Chip -> Split -> Feld-Bar -> ≡
+		row->setSpacing(tb_metrics::kRuleColGap); // Figma (SVG): Label-Chip ->9-> Trennlinie ->9-> Wertfeld ->9-> Striche
 		auto *ledit = new QLineEdit(label, card_widget);
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
 		ledit->setToolTip(QStringLiteral(
@@ -2398,7 +2441,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		ledit->setProperty("tbRuleChip", true); // Figma Runde 7: border-Rolle als Fuellung, randlos
 		auto *vedit = new QLineEdit(value, card_widget);
 		vedit->setPlaceholderText(QStringLiteral("Text dieser Zeile"));
-		// Figma Runde 5: Wert als inset-Feld-Bar, Höhe ~33 (Label-Chip bleibt 27).
+		// Figma Group 1 (SVG): Wertfeld 29 hoch wie der Label-Chip (inset_field + accent).
 		vedit->setFixedHeight(fh + tb_metrics::kRuleFieldExtra);
 		vedit->setProperty("tbFieldBar", true);
 		// Johann 03.12: verticaler Drag-Strich zwischen Regel-Name und Wert-Box.
@@ -2588,7 +2631,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_section->setAttribute(Qt::WA_StyledBackground, true);
 	auto *style_layout = new QVBoxLayout(style_section);
 	style_layout->setContentsMargins(0, 0, 0, 0);
-	style_layout->setSpacing(tb_metrics::kGap);
+	style_layout->setSpacing(tb_metrics::kFrameGap); // Figma (SVG): Frames untereinander 6
 
 	auto *prof_grp = new HandleLineGroupBox(QStringLiteral("PROFIL"), style_section);
 	// Figma Runde 5: keine Bar-Malerei hinter der ganzen Zeile (sonst Doppelrahmen) —
@@ -2598,16 +2641,24 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_grp->setAttribute(Qt::WA_StyledBackground, true);
 	// Theme-padding/margin-override: Titel braucht 14px Kopfzone, sonst 0 —
 	// Abstände zu den Nachbarboxen = layout spacing 8 (Johann 03.12).
+	// Figma Group 1 (SVG): gleicher Boxtyp wie VORLAGE (card_bg + chip_border, Radius 4,
+	// Titel-Zone 18, Feld inset_field + accent-Rahmen).
 	prof_grp->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; padding-top: 14px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
+		"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 4px;"
+		" background-color: %2; }"
+		"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: 3px;"
+		" padding: 0px; }")
+					.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg()))
+					.arg(tb_metrics::kTplTitleZone)
+					.arg(tb_metrics::kFramePadL + 1));
 	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
 	// Gleicher Boxtyp wie VORLAGE (Titel-GroupBox) -> gleiche Ränder.
-	prof_grp_layout->setContentsMargins(tb_metrics::kGroupPadX, 0, tb_metrics::kGroupPadX, tb_metrics::kFramePadY);
-	prof_grp_layout->setSpacing(tb_metrics::kGap);
+	prof_grp_layout->setContentsMargins(tb_metrics::kGroupPadL, 0, tb_metrics::kGroupPadR, tb_metrics::kFramePadB);
+	prof_grp_layout->setSpacing(tb_metrics::kGroupRowGap);
 
 	auto *prof_row = new QHBoxLayout();
 	prof_row->setContentsMargins(0, 0, 0, 0);
-	prof_row->setSpacing(8);
+	prof_row->setSpacing(tb_metrics::kGroupRowGap); // wie VORLAGE: Feld ->5-> Chips
 
 	/*
 	 * M6-B2 / F1: Dropdown füllt mit 6 Standard-Profilen + Custom-Profilen aus
@@ -2640,6 +2691,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	new_prof_btn->setToolTip(QStringLiteral("Aktuelles Karten-Farbprofil (Text/Box/Ecken/Deckkraft) speichern"));
 	new_prof_btn->setAccessibleName(QStringLiteral("Farbprofil speichern"));
 	new_prof_btn->setProperty("tbChip", true);
+	new_prof_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // wie VORLAGE-Chip 30x29
 
 	auto *prof_rename_btn = new IconSquareButton(btn_sz, style_section);
 	prof_rename_btn->setObjectName(QStringLiteral("tbBtnRenameProfile"));
@@ -2649,6 +2701,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_rename_btn->setIconSize(QSize(22, 22));
 	prof_rename_btn->setProperty("class", "iconbtn");
 	prof_rename_btn->setProperty("tbChip", true);
+	prof_rename_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW);
 
 	auto *prof_del_btn = new IconSquareButton(btn_sz, style_section);
 	prof_del_btn->setObjectName(QStringLiteral("tbBtnDeleteProfile"));
@@ -2659,6 +2712,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	prof_del_btn->setProperty("class", "iconbtn");
 	prof_del_btn->setProperty("tbDanger", true);
 	prof_del_btn->setProperty("tbChip", true);
+	prof_del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW);
 
 	prof_row->addWidget(profile_combo, 1);
 	prof_row->addWidget(new_prof_btn);
@@ -2678,15 +2732,17 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	// Voll-padding/margin-override wie rows_frame — einheitliche 8px Boxabstände (Johann 03.12).
 	css_frame->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; }").arg(tb_group_border_color()));
+		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; background-color: %2; }")
+					 .arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg())));
+	css_frame->setProperty("tbNoHeaderBar", true); // Figma (SVG): nur die Pill, keine Kopfzeilen-Bar
 	auto *css_layout = new QVBoxLayout(css_frame);
-	// Figma Group 1: eingeklappt h=37, Buttons y=280 bei Frame y=275 — wie rows_frame.
-	css_layout->setContentsMargins(tb_metrics::kFramePadX, tb_metrics::kFramePadY, tb_metrics::kFramePadX,
-				       tb_metrics::kFramePadY);
-	css_layout->setSpacing(tb_metrics::kGap);
+	// Figma Group 1 (SVG): eingeklappt h39 (y274..313), Pill y278.5 — wie rows_frame.
+	css_layout->setContentsMargins(tb_metrics::kFramePadL, tb_metrics::kFramePadT, tb_metrics::kFramePadR,
+				       tb_metrics::kFramePadB);
+	css_layout->setSpacing(tb_metrics::kRuleRowGap);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
-	css_bar->setSpacing(tb_metrics::kChipGap); // Figma Runde 5: +/Papierkorb-Chips im 34px-Pitch
+	css_bar->setSpacing(tb_metrics::kChipGap); // Figma (SVG): +/Papierkorb-Chips 30 breit, Pitch 34
 	auto css_collapsed = std::make_shared<bool>(
 		m_css_collapsed.value(QString::fromStdString(card_id), true));
 	auto *lbl_css = make_section_toolbtn(
@@ -2694,6 +2750,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		               : QStringLiteral("▼ GENERELLE CSS-REGELN"),
 		css_frame);
 	lbl_css->setToolTip(QStringLiteral("CSS-Regeln ein-/ausklappen"));
+	lbl_css->setProperty("tbPill", true); // Figma (SVG): Pill pill_bg, randlos
 	auto *css_add_btn = new IconSquareButton(btn_sz, css_frame);
 	css_add_btn->setObjectName(QStringLiteral("tbCssAdd"));
 	css_add_btn->setIcon(palette_icon("plus.svg"));
@@ -2702,6 +2759,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_add_btn->setAccessibleName(QStringLiteral("CSS-Regel hinzufügen (--variable = wert)"));
 	css_add_btn->setProperty("class", "iconbtn");
 	css_add_btn->setProperty("tbChip", true);
+	css_add_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	auto *css_del_btn = new IconSquareButton(btn_sz, css_frame);
 	css_del_btn->setObjectName(QStringLiteral("tbCssDel"));
 	css_del_btn->setIcon(palette_icon("trash.svg"));
@@ -2711,10 +2769,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_del_btn->setProperty("class", "iconbtn");
 	css_del_btn->setProperty("tbDanger", true);
 	css_del_btn->setProperty("tbChip", true);
+	css_del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	css_bar->addWidget(lbl_css);
 	css_bar->addStretch(1);
-	css_bar->addWidget(css_add_btn);
-	css_bar->addWidget(css_del_btn);
+	css_bar->addWidget(css_add_btn, 0, Qt::AlignBottom);
+	css_bar->addWidget(css_del_btn, 0, Qt::AlignBottom);
 	css_layout->addLayout(css_bar);
 	style_layout->addWidget(css_frame);
 
@@ -3256,28 +3315,30 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		QStringLiteral("Pfad zur Vorlagen-HTML. Leer = index.html (classic). Einfacher Name (z.B. minimal) = "
 			       "Vorlagen-Ordner; voller Pfad = direkte Datei. Ordner-Icon wählt eine .html."));
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
-	// Theme-padding/margin-override wie prof_grp — einheitliche 8px Boxabstände (Johann 03.12).
+	// Figma Group 1 (SVG): VORLAGE-Frame = card_bg + chip_border, Radius 4, h53
+	// (Titel x17.5 oben, Feld y338). Abstaende zu Nachbarn = Layout-Gap 6.
 	tpl_grp->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 6px;"
+		"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 4px;"
 		" background-color: %2; }"
 		"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: 3px;"
 		" padding: 0px; }")
-			.arg(tb_group_border_color(), tb_palette::css(tb_palette::inset_bg()))
+			.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg()))
 			.arg(tb_metrics::kTplTitleZone)
-			.arg(tb_metrics::kGroupPadX));
+			.arg(tb_metrics::kFramePadL + 1));
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
-	// Figma Group 1: Frame x=13 y=320 h=51 -> Feld x=21 y=339, Icon endet x=373.
-	tpl_grp_layout->setContentsMargins(tb_metrics::kGroupPadX, 0, tb_metrics::kGroupPadX, tb_metrics::kFramePadY);
-	tpl_grp_layout->setSpacing(tb_metrics::kGap);
+	// Figma Group 1 (SVG): Frame x12.5 y319 h53 -> Feld x20.5 y338 (319 breit), Chip endet x374.2.
+	tpl_grp_layout->setContentsMargins(tb_metrics::kGroupPadL, 0, tb_metrics::kGroupPadR, tb_metrics::kFramePadB);
+	tpl_grp_layout->setSpacing(tb_metrics::kGroupRowGap);
 	auto *tpl_row = new QHBoxLayout();
 	tpl_row->setContentsMargins(0, 0, 0, 0);
-	tpl_row->setSpacing(tb_metrics::kGap);
+	tpl_row->setSpacing(tb_metrics::kGroupRowGap); // Figma (SVG): Feld ->5-> Download-Chip
 	auto *tpl_edit = new QLineEdit(style_section);
 	tpl_edit->setObjectName(QStringLiteral("tbTemplatePath"));
 	tpl_edit->setPlaceholderText(QStringLiteral("index.html (leer = classic) oder Pfad zur Vorlage"));
 	tpl_edit->setToolTip(tpl_grp->toolTip());
 	tpl_edit->setFixedHeight(fh);
 	tpl_edit->setProperty("tbInBar", true); // Figma Runde 4: randlos in der VORLAGE-inset-Bar
+	tpl_edit->setProperty("tbFieldBar", true); // Figma Group 1 (SVG): eigenes Feld inset_field + accent (QSS-Regel nach tbInBar gewinnt)
 	// Beim Laden: absoluten Pfad im Vorlagen-Ordner auf einfachen Namen normalisieren
 	tpl_edit->setText(normalize_template_id(QString::fromUtf8(card.template_id.c_str())));
 	tpl_edit->setCursorPosition(0);
@@ -3293,6 +3354,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	tpl_pick->setAccessibleName(QStringLiteral("Vorlagen-Datei (.html) auswählen"));
 	tpl_pick->setProperty("class", "iconbtn");
 	tpl_pick->setProperty("tbChip", true);
+	tpl_pick->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	tpl_row->addWidget(tpl_edit, 1);
 	tpl_row->addWidget(tpl_pick);
 	tpl_grp_layout->addLayout(tpl_row);
@@ -3347,13 +3409,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	auto *to_scene_btn = new QPushButton(QStringLiteral("Zu Szene"), card_widget);
 	to_scene_btn->setObjectName(QStringLiteral("tbBtnGreen"));
-	to_scene_btn->setFixedHeight(fh + tb_metrics::kActionExtra); // Figma Runde 6: 29
+	to_scene_btn->setFixedHeight(fh + tb_metrics::kActionExtra); // Figma Group 1 (SVG): 31
 	to_scene_btn->setToolTip(
 		QStringLiteral("Karte als Text-Quelle in die aktuelle Szene legen oder aktualisieren"));
 
 	auto *clear_src_btn = new QPushButton(QStringLiteral("Leeren"), card_widget);
 	clear_src_btn->setObjectName(QStringLiteral("tbBtnRed"));
-	clear_src_btn->setFixedHeight(fh + tb_metrics::kActionExtra); // Figma Runde 6: 29
+	clear_src_btn->setFixedHeight(fh + tb_metrics::kActionExtra); // Figma Group 1 (SVG): 31
 	clear_src_btn->setToolTip(QStringLiteral("Text der Quelle auf leer setzen — die Quelle bleibt in der Szene"));
 	clear_src_btn->setProperty("tbDanger", true);
 	{
@@ -3641,7 +3703,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	item->setData(Qt::UserRole, QString::fromUtf8(card.id.c_str()));
 	QSize sh0 = card_widget->sizeHint();
 	// Johann 03.12 (Session 149): deterministische Breiten-Kappe wie refresh_item; contentsRect war nach Expand-Aufblaehung 334.
-	const int vw0 = tbCardList_->width() - 20;
+	const int vw0 = tbCardList_->width() - tb_metrics::kCardWidthInset;
 	if (vw0 > 0)
 		sh0.setWidth(vw0); // Breiten-Cap wie refresh_item
 	item->setSizeHint(sh0);
@@ -3678,7 +3740,7 @@ void TextboxDock::rebuild_rows()
  * IconSquareButtons/Combos/Edits/Textbuttons resize und Karten neu bauen. */
 void TextboxDock::refresh_icon_sizes()
 {
-	const int sz = tb_bar_h(tbCardList_ ? static_cast<QWidget *>(tbCardList_) : static_cast<QWidget *>(this)); // Figma Runde 6: 27
+	const int sz = tb_bar_h(tbCardList_ ? static_cast<QWidget *>(tbCardList_) : static_cast<QWidget *>(this)); // Figma Group 1 (SVG): 29
 	if (sz <= 0 || sz == m_icon_sz_applied)
 		return;
 	m_icon_sz_applied = sz;
@@ -3720,10 +3782,12 @@ void TextboxDock::apply_top_row_margins()
 	// Karten-Paint endet bei viewport-rechts minus 6px Karten-Padding -> Top-Row-
 	// Content muss exakt dort enden -> rm = (tw - vw) + 6 (Johann 03.12: Rand
 	// bündig mit Karten; alte Formel tw-vw-2 liess die Top-Row 8px überstehen).
-	const int rm = qMax(6, tb_top_row_->width() - vw + 6);
-	top_row_->setContentsMargins(6, 0, rm, 0);
-	// Figma Group 1: Combo-Breiten kommen aus den Stretch-Faktoren 148:180 im
-	// Header-Bar; der Papierkorb liegt als Overlay in der Profil-Combo.
+	// Figma Group 1 (SVG): die Header-Combos haben ihren eigenen festen Rand
+	// (tb_layout, 6) und enden bei x397.5 — NICHT buendig mit der Karte (x386.5).
+	(void)vw;
+	top_row_->setContentsMargins(0, 0, 0, 0);
+	// Combo-Breiten aus den Stretch-Faktoren 149:235 im Header-Bar; der
+	// Papierkorb liegt als Overlay in der Profil-Combo.
 	position_profil_del_btn();
 }
 

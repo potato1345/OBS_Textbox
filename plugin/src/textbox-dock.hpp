@@ -328,10 +328,11 @@ static int tb_icon_sz(const QWidget *w)
 	return qMax(floor_sz, probe.sizeHint().height() + font_off);
 }
 
-// Figma Runde 6: Bar-/Combo-/Chip-Hoehe des Docks = Theme-Hoehe minus 3
-// (Density Normal: 30 -> 27 = Figma @1x). Yami setzt fuer QComboBox/QLineEdit
-// nur 'height: var(--input_height)' (sizeHint, kein Minimum) — setFixedHeight gewinnt.
+// Figma Group 1 (SVG-Grundtruth, 1x): Bar-/Combo-/Chip-/Feld-Hoehe des Docks =
+// Theme-Hoehe minus 1 (Density Normal: 30 -> 29; Section-Pill = volle 30).
+// Yami setzt fuer QComboBox/QLineEdit nur 'height: var(--input_height)'
+// (sizeHint, kein Minimum) — setFixedHeight gewinnt.
 static int tb_bar_h(const QWidget *w)
 {
-	return qMax(16, tb_icon_sz(w) - 3);
+	return qMax(16, tb_icon_sz(w) - 1);
 }

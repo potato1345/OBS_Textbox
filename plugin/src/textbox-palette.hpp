@@ -79,6 +79,28 @@ inline QColor widget_bg(const QPalette &p = current()) { return p.color(QPalette
 inline QColor section_bg(const QPalette &p = current()) { return mix(p.color(QPalette::Base), p.color(QPalette::Button), 0.5); }
 inline QColor border_strong(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.06); }
 
+/* Figma Group 1 — SVG-Grundtruth (figma/group1.svg, svg_shapes.json). Semantische
+ * Slots, ausschliesslich aus QPalette-Rollen des aktiven OBS-Themes. Werte in
+ * Klammern = Ergebnis in Yami.Original (Window grey7, Base grey6, Button grey4,
+ * Light grey2, Disabled-Text white5); Light-/Classic-Varianten folgen automatisch.
+ *   card_bg     Karte, Section-Frames, Chips, Combos  = Base            (#272A33)
+ *   band_bg     Header-/Toolbar-Band                  = Base<->Button   (#323540)
+ *   chip_border Rahmen von Karte/Band/Frame/Chip      = Button          (#3C404D)
+ *   pill_bg     Section-Pill (randlos)                = Button          (#3C404D)
+ *   inset_field Felder (ID, Regel-Label/-Wert, VORLAGE)= Window         (#1D1F26)
+ *   accent      Feldrahmen, Trennlinie, ID-Chip       = Light->Text 7.5% (#5B6273)
+ *   inner_frame helle innere Kartenflaeche            = Button->accent 1/3 (#464B59)
+ *   placeholder Platzhalter, Drag-Striche             = Disabled Text   (#969696) */
+inline QColor card_bg(const QPalette &p = current()) { return p.color(QPalette::Base); }
+inline QColor band_bg(const QPalette &p = current()) { return mix(p.color(QPalette::Base), p.color(QPalette::Button), 0.5); }
+inline QColor chip_bg(const QPalette &p = current()) { return card_bg(p); }
+inline QColor chip_border(const QPalette &p = current()) { return p.color(QPalette::Button); }
+inline QColor pill_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
+inline QColor inset_field(const QPalette &p = current()) { return p.color(QPalette::Window); }
+inline QColor accent(const QPalette &p = current()) { return shade(p, QPalette::Light, QPalette::ButtonText, 0.075); }
+inline QColor inner_frame(const QPalette &p = current()) { return mix(p.color(QPalette::Button), accent(p), 1.0 / 3.0); }
+inline QColor placeholder(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::Text); }
+
 inline QColor button_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
 inline QColor button_hover(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.10); }
 inline QColor button_pressed(const QPalette &p = current()) { return mix(p.color(QPalette::Button), p.color(QPalette::Shadow), 0.30); }
@@ -159,47 +181,52 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
 		       "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }")
 		       .arg(base, in_bd, it_fg, it_bg, scr_h) +
-	       /* Figma Group 1: Panel-Rahmen (Radius 8, 1px, dezente group_border),
-		* Header-Container ohne eigenen Rahmen (Runde 4: zwei getrennte inset-
-		* Bars darin, siehe tbInsetBar) und
-		* Karten-Radius 8 — Farben aus der Palette. */
+	       /* Figma Group 1 (SVG-Grundtruth): Karte = card_bg + Rahmen chip_border.
+		* Header-/Toolbar-Band = band_bg + Rahmen (eigene Widgets ueber/unter dem
+		* Panel); Panel dazwischen = card_bg mit Seitenrahmen. Karten-Item = helle
+		* innere Flaeche (inner_frame, randlos). Radien ueberall 4. */
 	       QStringLiteral(
-		       "QFrame#tbPanel { background-color: %1; border: 1px solid %2; border-radius: 8px; }"
+		       "QFrame#tbPanel { background-color: %1; border: none; border-left: 1px solid %2;"
+		       " border-right: 1px solid %2; border-radius: 0px; }"
 		       "QFrame#tbPanel > QScrollArea, QFrame#tbPanel > QScrollArea > QWidget#qt_scrollarea_viewport"
 		       " { background: transparent; border: none; }"
 		       "QFrame#tbHeaderBar { background: transparent; border: none; }"
 		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
-		       " { background-color: %3; border: 1px solid %2; border-radius: 8px; }"
-		       /* Figma Runde 7: Header-/Footer-Band = section_bg (heller als Karte), kein Rahmen. */
-		       "QWidget#tbTopRow { background-color: %4; border: none; }"
-		       "QWidget#tbBottomBar { background-color: %4; border: none;"
-		       " border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }")
-		       .arg(css(p.color(QPalette::Window)), css(group_border(p)), css(widget_bg(p)), css(section_bg(p))) +
-	       /* Figma Group 1 Runde 3 (Panel-Rahmen seit Runde 4 wieder dezent,
-		* group_border — siehe Block oben). Runde 5: ID-Zeile ohne eigene Bar,
-		* „ID" als gerahmter Chip; tbFlat nur noch fuer die Meldungs-Schliessen-
-		* Glyphe (Icon-Buttons sind tbChip). Keine Hover-/Pressed-Farbe (Johanns Regel). */
+		       " { background-color: %3; border: none; border-radius: 4px; }"
+		       "QWidget#tbTopRow { background-color: %4; border: 1px solid %2; }"
+		       "QWidget#tbBottomBar { background-color: %4; border: 1px solid %2;"
+		       " border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }")
+		       .arg(css(card_bg(p)), css(chip_border(p)), css(inner_frame(p)), css(band_bg(p))) +
+	       /* ID-Zeile: „ID"-Chip = solide accent-Fuellung, direkt (Gap 0) an das
+		* ID-Feld (inset_field + accent-Rahmen) angesetzt. tbFlat = randlose Glyphe.
+		* Felder in Section-Frames (tbInset) = inset_field + accent-Rahmen.
+		* Keine Hover-/Pressed-Farbe (Johanns Regel). */
 	       QStringLiteral(
 		       "QFrame#tbIdBar { background: transparent; border: none; }"
-		       "QLabel#tbIdPrefix { background-color: %5; color: %3; border: 1px solid %6; border-radius: 6px;"
-		       " padding: 0px 6px; }"
+		       "QLabel#tbIdPrefix { background-color: %1; color: %2; border: 1px solid %1;"
+		       " border-top-left-radius: 4px; border-bottom-left-radius: 4px;"
+		       " border-top-right-radius: 0px; border-bottom-right-radius: 0px; padding: 0px; }"
 		       "*[tbInset=\"true\"] QLineEdit, *[tbInset=\"true\"] QLineEdit:hover,"
 		       " *[tbInset=\"true\"] QLineEdit:focus, *[tbInset=\"true\"] QComboBox,"
 		       " *[tbInset=\"true\"] QComboBox:hover, *[tbInset=\"true\"] QComboBox:focus,"
-		       " *[tbInset=\"true\"] QComboBox:on { border: 1px solid %4; border-radius: 4px; }"
+		       " *[tbInset=\"true\"] QComboBox:on { background-color: %3; border: 1px solid %1; border-radius: 4px; }"
 		       "QPushButton[tbFlat=\"true\"], QPushButton[tbFlat=\"true\"]:hover,"
 		       " QPushButton[tbFlat=\"true\"]:pressed, QPushButton[tbFlat=\"true\"]:focus,"
 		       " QToolButton[tbFlat=\"true\"], QToolButton[tbFlat=\"true\"]:hover,"
 		       " QToolButton[tbFlat=\"true\"]:pressed, QToolButton[tbFlat=\"true\"]:focus"
-		       " { border: none; background: transparent; }")
-		       .arg(css(inset_bg(p)), it_bg, it_fg, css(group_border(p)), css(widget_bg(p)), css(border_strong(p))) +
-	       /* Figma Runde 4: getrennte inset-Bars/Chips (Border group_border,
-		* Fuellung inset_bg, Radius 6). tbInsetBar = gerahmte Leiste (Header-
-		* Profil/Suche); tbInBar = Feld INNERHALB einer Leiste (randlos, die
-		* Leiste ist der Rahmen); tbChip = gerahmter Label-/Aktions-Chip. */
+		       " { border: none; background: transparent; }"
+		       /* Section-Pill (▼ SPEZIFISCHE/GENERELLE CSS-REGELN): pill_bg, randlos. */
+		       "QToolButton#tbFieldLabel[tbPill=\"true\"], QToolButton#tbFieldLabel[tbPill=\"true\"]:hover,"
+		       " QToolButton#tbFieldLabel[tbPill=\"true\"]:pressed"
+		       " { background-color: %4; color: %2; border: none; border-radius: 4px;"
+		       " padding: 0px 12px 0px 9px; }")
+		       .arg(css(accent(p)), it_fg, css(inset_field(p)), css(pill_bg(p))) +
+	       /* tbInsetBar = gerahmte Header-Combo-Bar (card_bg + chip_border); tbInBar =
+		* Feld INNERHALB einer Bar (randlos, die Bar ist der Rahmen); tbChip =
+		* gerahmter Aktions-Chip (card_bg + chip_border). */
 	       QStringLiteral(
-		       "QFrame[tbInsetBar=\"true\"] { background-color: %1; border: 1px solid %2; border-radius: 6px; }"
+		       "QFrame[tbInsetBar=\"true\"] { background-color: %1; border: 1px solid %2; border-radius: 4px; }"
 		       "QComboBox[tbInBar=\"true\"], QComboBox[tbInBar=\"true\"]:hover,"
 		       " QComboBox[tbInBar=\"true\"]:focus, QComboBox[tbInBar=\"true\"]:on,"
 		       " QLineEdit[tbInBar=\"true\"], QLineEdit[tbInBar=\"true\"]:hover,"
@@ -208,32 +235,37 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QLineEdit[tbChip=\"true\"], QLineEdit[tbChip=\"true\"]:hover,"
 		       " QLineEdit[tbChip=\"true\"]:focus, QPushButton[tbChip=\"true\"],"
 		       " QPushButton[tbChip=\"true\"]:hover, QPushButton[tbChip=\"true\"]:pressed,"
-		       " QPushButton[tbChip=\"true\"]:focus"
-		       " { background: transparent; color: %3; border: 1px solid %2; border-radius: 6px;"
+		       " QPushButton[tbChip=\"true\"]:focus, QPushButton[tbChip=\"true\"]:disabled"
+		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px;"
 		       " padding: 0px 6px; }"
 		       "QPushButton[tbChip=\"true\"]:disabled { color: %4; }"
-		       /* Figma Runde 7: Regel-Label-Chip (--zeile-N) = border-Rolle als Fuellung, randlos. */
+		       "QPushButton[tbChip=\"true\"][tbFlat=\"true\"], QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:hover,"
+		       " QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:pressed, QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:focus,"
+		       " QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:disabled"
+		       " { background: transparent; border: none; }"
+		       /* Regel-Label-Chip (--zeile-N) = inset_field + accent-Rahmen (wie Wertfeld). */
 		       "QLineEdit[tbRuleChip=\"true\"], QLineEdit[tbRuleChip=\"true\"]:hover,"
 		       " QLineEdit[tbRuleChip=\"true\"]:focus"
-		       " { background-color: %2; color: %3; border: none; border-radius: 6px; padding: 0px 6px; }"
-		       /* Figma Runde 7: „Zu Szene"/„Leeren" = Kartenfuellung + Rahmen. */
+		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 3px; }"
+		       /* „Zu Szene"/„Leeren" = card_bg + chip_border. */
 		       "QPushButton#tbBtnGreen, QPushButton#tbBtnGreen:hover, QPushButton#tbBtnGreen:pressed,"
 		       " QPushButton#tbBtnGreen:focus, QPushButton#tbBtnRed, QPushButton#tbBtnRed:hover,"
 		       " QPushButton#tbBtnRed:pressed, QPushButton#tbBtnRed:focus"
-		       " { background-color: %5; color: %3; border: 1px solid %2; }"
+		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px; }"
 		       "QToolButton#tbFieldLabel, QToolButton#tbFieldLabel:hover, QToolButton#tbFieldLabel:pressed"
 		       " { background: transparent; border: none; }"
-		       /* Figma Runde 5: tbFieldBar = eigenstaendige inset-Feld-Bar (ID-Feld,
-			* Profil-Combo, Regel-Wert) — Rahmen+Fuellung wie die Chips, Radius 6.
-			* Footer ohne gemeinsame Bar: Chips liegen direkt auf dem Panel-Grund. */
+		       /* tbFieldBar = eigenstaendiges Feld (ID-Feld, Regel-Wert, VORLAGE, Profil-Combo):
+			* inset_field + accent-Rahmen, Radius 4. ID-Feld links eckig (Chip davor). */
 		       "QLineEdit[tbFieldBar=\"true\"], QLineEdit[tbFieldBar=\"true\"]:hover,"
 		       " QLineEdit[tbFieldBar=\"true\"]:focus"
-		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 6px; padding: 0px 6px; }"
+		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 4px; }"
 		       "QComboBox[tbFieldBar=\"true\"], QComboBox[tbFieldBar=\"true\"]:hover,"
 		       " QComboBox[tbFieldBar=\"true\"]:focus, QComboBox[tbFieldBar=\"true\"]:on"
-		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 6px; padding: 0px 6px; }"
-		       "")
-		       .arg(css(inset_bg(p)), css(group_border(p)), it_fg, css(button_disabled_fg(p)), css(widget_bg(p)));
+		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 4px; }"
+		       "QLineEdit#tbIdValue, QLineEdit#tbIdValue:hover, QLineEdit#tbIdValue:focus"
+		       " { border-top-left-radius: 0px; border-bottom-left-radius: 0px; padding: 0px 8px; }")
+		       .arg(css(chip_bg(p)), css(chip_border(p)), it_fg, css(placeholder(p)), css(inset_field(p)),
+			    css(accent(p)));
 }
 
 /* Icon-Engine: faerbt die mitgelieferten SVG-Glyphen bei JEDEM Zeichnen in der
