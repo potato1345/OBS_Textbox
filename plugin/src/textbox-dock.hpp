@@ -214,9 +214,13 @@ protected:
 	void on_add_card();
 
 	void on_open_import_dialog();
-	void on_open_quick_profiles_dialog();
+	// 1.2.70: Schnell-Profile-Bedienung (Speichern/Übernehmen/Löschen) als Panel
+	// für den Tab „Profile“ im Einstellungen-Fenster; Meldungen gehen an status_lbl.
+	QWidget *build_quick_profiles_panel(QLabel *status_lbl);
 	void on_backup_state();
 	void on_restore_state();
+	// Stellt einen JSON-Backup aus file_name wieder her (Hintergrund-Thread).
+	void restore_state_from_file(const QString &file_name);
 	void on_open_settings_dialog();
 	void on_open_templates_folder();
 	void on_copy_template_from_classic();

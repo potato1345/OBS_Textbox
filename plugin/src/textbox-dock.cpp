@@ -56,7 +56,6 @@
 #include <QListWidget>
 #include <QListView>
 #include <QAbstractNativeEventFilter>
-#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QMetaObject>
@@ -67,7 +66,11 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QEasingCurve>
+#include <filesystem>
 #include <QWheelEvent>
 
 namespace {
@@ -79,6 +82,62 @@ public:
 	explicit CappedScrollArea(QWidget *parent = nullptr) : QScrollArea(parent) { setMinimumSize(0, 0); }
 	QSize minimumSizeHint() const override { return QSize(0, 0); }
 };
+
+/* 1.2.70: Seiten der Haupt-Dialoge (Einstellungen-Tabs, Datenarchiv-Schiene)
+ * liegen wie die OBS-Settings-Seiten jeweils in einer eigenen Scroll-Area.
+ * Liefert die Scroll-Area; out_layout ist das Layout des Seiteninhalts. */
+static QScrollArea *tb_make_dialog_page(const QString &obj_name, const QMargins &margins, QVBoxLayout *&out_layout)
+{
+	auto *scroll = new CappedScrollArea();
+	scroll->setObjectName(obj_name);
+	scroll->setWidgetResizable(true);
+	scroll->setFrameShape(QFrame::NoFrame);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	auto *content = new QWidget();
+	content->setObjectName(obj_name + QStringLiteral("Content"));
+	out_layout = new QVBoxLayout(content);
+	out_layout->setContentsMargins(margins);
+	out_layout->setSpacing(12);
+	scroll->setWidget(content);
+	return scroll;
+}
+
+/* 1.2.70: UI-Zustand der Haupt-Dialoge (zuletzt geöffneter Tab / Schienen-
+ * Eintrag) als obs_data neben der State-Datei — analog zu Advanced Scene
+ * Switchers SaveLastOpenedTab/SetCurrentTab (tab-helpers.cpp). */
+static std::string tb_ui_state_path(const std::string &state_path)
+{
+	if (state_path.empty())
+		return {};
+	return (std::filesystem::u8path(state_path).parent_path() / "ui-state.json").u8string();
+}
+
+static int tb_load_ui_int(const std::string &state_path, const char *key, int def_val)
+{
+	const std::string path = tb_ui_state_path(state_path);
+	if (path.empty())
+		return def_val;
+	obs_data_t *data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
+	if (!data)
+		return def_val;
+	obs_data_set_default_int(data, key, def_val);
+	const int val = static_cast<int>(obs_data_get_int(data, key));
+	obs_data_release(data);
+	return val;
+}
+
+static void tb_save_ui_int(const std::string &state_path, const char *key, int val)
+{
+	const std::string path = tb_ui_state_path(state_path);
+	if (path.empty())
+		return;
+	obs_data_t *data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
+	if (!data)
+		data = obs_data_create();
+	obs_data_set_int(data, key, val);
+	obs_data_save_json_safe(data, path.c_str(), "tmp", "bak");
+	obs_data_release(data);
+}
 
 /* Rahmenfarbe fuer Karten-Gruppen: Yami-Dark grey4 im dunklen Theme,
  * im hellen Theme die Palette-Mid-Farbe (sonst schwerer dunkler Rahmen). */
@@ -1652,20 +1711,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	auto *tool_import = make_tool_btn(QStringLiteral("tbToolImport"), "download.svg",
 					  QStringLiteral("AI-Import / Datei-Import (CSV, XLSX, ZIP, Google)"));
+	/* 1.2.70: Zahnrad öffnet direkt das Einstellungen-Fenster (kein QMenu mehr);
+	 * Schnell-Profile, Vorlagen und Backup/Restore liegen dort als Tabs. */
 	auto *tool_settings = make_tool_btn(QStringLiteral("tbToolSettings"), "cogs.svg",
-					    QStringLiteral("Schnell-Profile / Einstellungen / Backup / Restore"));
-
-	auto *settings_menu = new QMenu(tool_settings);
-	QAction *act_quick = settings_menu->addAction(QStringLiteral("Schnell-Profile…"));
-	settings_menu->addSeparator();
-	QAction *act_settings = settings_menu->addAction(QStringLiteral("Einstellungen…"));
-	// IMP-F (F2b): Karten-Vorlagen (Templates) direkt im Zahnrad-Menü.
-	QAction *act_tpl_folder = settings_menu->addAction(QStringLiteral("Vorlagen-Ordner öffnen"));
-	QAction *act_tpl_copy = settings_menu->addAction(QStringLiteral("Vorlage aus index.html (classic) kopieren"));
-	settings_menu->addSeparator();
-	QAction *act_backup = settings_menu->addAction(QStringLiteral("Backup erstellen"));
-	QAction *act_restore = settings_menu->addAction(QStringLiteral("Backup wiederherstellen"));
-	tool_settings->setMenu(settings_menu);
+					    QStringLiteral("Einstellungen (Vorlagen, Farbprofile, Schnell-Profile, Backup)"));
 
 	bottom_toolbar->addWidget(tool_add);
 	bottom_toolbar->addWidget(tool_undo);
@@ -1730,12 +1779,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	connect(tool_add, &QPushButton::clicked, this, &TextboxDock::on_add_card);
 	connect(tool_import, &QPushButton::clicked, this, &TextboxDock::on_open_import_dialog);
-	connect(act_quick, &QAction::triggered, this, &TextboxDock::on_open_quick_profiles_dialog);
-	connect(act_settings, &QAction::triggered, this, &TextboxDock::on_open_settings_dialog);
-	connect(act_tpl_folder, &QAction::triggered, this, &TextboxDock::on_open_templates_folder);
-	connect(act_tpl_copy, &QAction::triggered, this, &TextboxDock::on_copy_template_from_classic);
-	connect(act_backup, &QAction::triggered, this, &TextboxDock::on_backup_state);
-	connect(act_restore, &QAction::triggered, this, &TextboxDock::on_restore_state);
+	connect(tool_settings, &QPushButton::clicked, this, &TextboxDock::on_open_settings_dialog);
 
 	connect(profil_select_, QOverload<int>::of(&QComboBox::activated), this, [this](int idx) {
 		if (idx <= 0)
@@ -4008,25 +4052,56 @@ void TextboxDock::on_open_import_dialog()
 {
 	set_dock_status(QStringLiteral("Datenarchiv geöffnet"), false);
 
-	QDialog dlg(this);
+	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
+	QDialog dlg(mw ? mw : this);
 	dlg.setObjectName(QStringLiteral("tbImportDialog"));
 	dlg.setWindowTitle(QStringLiteral("Datenarchiv"));
-	dlg.setMinimumWidth(fontMetrics().averageCharWidth() * 50);
+	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 90, fontMetrics().height() * 24);
 
-	// Inhalt scrollbar machen: nach URL-Import wächst der Detail-Block über
-	// die Bildschirmhöhe hinaus (Dialog > Monitor), Buttons wären off-screen.
-	auto *dlg_layout = new QVBoxLayout(&dlg);
+	/* 1.2.70: Querformat-Fenster mit linker Kategorie-Schiene — exakt das Muster
+	 * des OBS-Settings-Fensters (QListWidget "listWidget" links +
+	 * QStackedWidget "settingsPages", currentRowChanged -> setCurrentIndex).
+	 * Jede Seite scrollt für sich: nach URL-Import wächst der Detail-Block über
+	 * die Bildschirmhöhe hinaus, Buttons blieben sonst off-screen. */
+	auto *dlg_layout = new QHBoxLayout(&dlg);
 	dlg_layout->setContentsMargins(0, 0, 0, 0);
 	dlg_layout->setSpacing(0);
-	auto *dlg_scroll = new CappedScrollArea(&dlg);
-	dlg_scroll->setWidgetResizable(true);
-	dlg_scroll->setFrameShape(QFrame::NoFrame);
-	auto *dlg_content = new QWidget();
-	auto *root = new QVBoxLayout(dlg_content);
-	dlg_scroll->setWidget(dlg_content);
-	dlg_layout->addWidget(dlg_scroll);
-	root->setContentsMargins(16, 16, 16, 16);
-	root->setSpacing(12);
+
+	auto *rail = new QListWidget(&dlg);
+	rail->setObjectName(QStringLiteral("tbImportRail"));
+	rail->setAccessibleName(QStringLiteral("Datenarchiv-Kategorien"));
+	rail->setAttribute(Qt::WA_MacShowFocusRect, false);
+	rail->setFixedWidth(220);
+	rail->setSpacing(0);
+	rail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	rail->setSelectionMode(QAbstractItemView::SingleSelection);
+	/* Icons pro Kategorie wie die OBS-Settings-Sidebar. */
+	rail->setIconSize(QSize(18, 18));
+	rail->addItem(new QListWidgetItem(theme_icon("file.svg"), QStringLiteral("Datei-Import")));
+	rail->addItem(new QListWidgetItem(theme_icon("globe.svg"), QStringLiteral("Daten von URL")));
+	rail->addItem(new QListWidgetItem(theme_icon("spark.svg"), QStringLiteral("AI-Import")));
+	dlg_layout->addWidget(rail);
+
+	auto *pages = new QStackedWidget(&dlg);
+	pages->setObjectName(QStringLiteral("tbImportPages"));
+	auto *right_col = new QWidget(&dlg);
+	right_col->setObjectName(QStringLiteral("tbImportRight"));
+	auto *right_layout = new QVBoxLayout(right_col);
+	right_layout->setContentsMargins(0, 0, 0, 0);
+	right_layout->setSpacing(0);
+	right_layout->addWidget(pages, 1);
+	dlg_layout->addWidget(right_col, 1);
+	connect(rail, &QListWidget::currentRowChanged, pages, &QStackedWidget::setCurrentIndex);
+
+	const QMargins page_margins(24, 24, 24, 16);
+	QVBoxLayout *page_file = nullptr;
+	QVBoxLayout *page_url = nullptr;
+	QVBoxLayout *page_ai = nullptr;
+	pages->addWidget(tb_make_dialog_page(QStringLiteral("tbImportPageFile"), page_margins, page_file));
+	pages->addWidget(tb_make_dialog_page(QStringLiteral("tbImportPageUrl"), page_margins, page_url));
+	pages->addWidget(tb_make_dialog_page(QStringLiteral("tbImportPageAi"), page_margins, page_ai));
+	for (int i = 0; i < pages->count(); ++i)
+		pages->widget(i)->setAccessibleName(rail->item(i)->text());
 
 	// Gruppe 1: Daten von URL (+ Kopfdaten-Auswahl)
 	auto *google_group = new QGroupBox(QStringLiteral("Daten von URL"), &dlg);
@@ -4038,14 +4113,14 @@ void TextboxDock::on_open_import_dialog()
 	auto *google_info = new QLabel(QStringLiteral("JSON-Antworten von einer URL laden"), google_group);
 	google_info->setWordWrap(true);
 
-	auto *lbl_form_id = new QLabel(QStringLiteral("FORM-ID"), google_group);
+	auto *lbl_form_id = new QLabel(QStringLiteral("Form-ID"), google_group);
 	lbl_form_id->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string init_form_id = state_.settings.google_form_id;
 	auto *edit_form_id = new QLineEdit(QString::fromUtf8(init_form_id.c_str()), google_group);
 	edit_form_id->setPlaceholderText(QStringLiteral("Google-Form-ID"));
 	edit_form_id->setAccessibleName(QStringLiteral("Google-Form-ID"));
 
-	auto *lbl_token_path = new QLabel(QStringLiteral("TOKEN-PFAD"), google_group);
+	auto *lbl_token_path = new QLabel(QStringLiteral("Token-Pfad"), google_group);
 	lbl_token_path->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string init_token_path = state_.settings.token_path.empty()
 						    ? textbox_import::default_token_path_str()
@@ -4090,7 +4165,7 @@ void TextboxDock::on_open_import_dialog()
 	kopf_layout->setContentsMargins(0, 6, 0, 0);
 	kopf_layout->setSpacing(6);
 
-	auto *lbl_service_select = new QLabel(QStringLiteral("EINREICHUNG AUSWÄHLEN"), kopf_group);
+	auto *lbl_service_select = new QLabel(QStringLiteral("Einreichung auswählen"), kopf_group);
 	lbl_service_select->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *service_combo = new QComboBox(kopf_group);
 	service_combo->setObjectName(QStringLiteral("tbServiceSelect"));
@@ -4146,19 +4221,25 @@ void TextboxDock::on_open_import_dialog()
 	google_layout->addWidget(api_btn);
 	google_layout->addWidget(status_lbl);
 	google_layout->addWidget(kopf_group);
-	root->addWidget(google_group);
+	page_url->addWidget(google_group);
+	page_url->addStretch(1);
 
-	// Gruppe 2: Datei-Import (CSV / XLSX / ZIP)
-	auto *csv_group = new QGroupBox(QStringLiteral("Datei-Import (CSV / XLSX / ZIP)"), &dlg);
-	auto *csv_layout = new QVBoxLayout(csv_group);
-	csv_layout->setContentsMargins(12, 16, 12, 12);
-	csv_layout->setSpacing(8);
-	csv_group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-
-	auto *csv_btn = new QPushButton(QStringLiteral("Datei importieren (CSV / XLSX / ZIP) …"), csv_group);
+	// Seite „Datei-Import“ (CSV / XLSX / ZIP): Button vollbreit + Hinweis + Status
+	auto *csv_btn = new QPushButton(QStringLiteral("Datei importieren (CSV / XLSX / ZIP) …"), &dlg);
 	csv_btn->setObjectName(QStringLiteral("tbBtnCsvImport"));
-	csv_layout->addWidget(csv_btn);
-	root->addWidget(csv_group);
+	auto *csv_hint = new QLabel(QStringLiteral("CSV/XLSX-Tabellen oder ZIP-Archive werden als Karten importiert."),
+				    &dlg);
+	csv_hint->setObjectName(QStringLiteral("tbHint"));
+	csv_hint->setWordWrap(true);
+	/* Status des Datei-Imports auf der eigenen Seite; die Einreichungs-/
+	 * Kopfdaten-Auswahl danach liegt (wie beim URL-Import) unter „Daten von URL“. */
+	auto *file_status_lbl = new QLabel(&dlg);
+	file_status_lbl->setObjectName(QStringLiteral("tbImportStatus"));
+	file_status_lbl->setWordWrap(true);
+	page_file->addWidget(csv_btn);
+	page_file->addWidget(csv_hint);
+	page_file->addWidget(file_status_lbl);
+	page_file->addStretch(1);
 
 	// Gruppe 3 (M5 D3): AI-Import (PDF/Dokument)
 	auto *ai_group = new QGroupBox(QStringLiteral("AI-Import (PDF/Dokument)"), &dlg);
@@ -4168,7 +4249,7 @@ void TextboxDock::on_open_import_dialog()
 	ai_layout->setSpacing(8);
 	ai_group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
-	auto *lbl_ai_file = new QLabel(QStringLiteral("DOKUMENT (PDF / DOCX)"), ai_group);
+	auto *lbl_ai_file = new QLabel(QStringLiteral("Dokument (PDF / DOCX)"), ai_group);
 	lbl_ai_file->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *ai_file_row = new QHBoxLayout();
 	ai_file_row->setSpacing(6);
@@ -4183,7 +4264,7 @@ void TextboxDock::on_open_import_dialog()
 	ai_layout->addWidget(lbl_ai_file);
 	ai_layout->addLayout(ai_file_row);
 
-	auto *lbl_ai_key = new QLabel(QStringLiteral("API-KEY"), ai_group);
+	auto *lbl_ai_key = new QLabel(QStringLiteral("API-Key"), ai_group);
 	lbl_ai_key->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *ai_key_row = new QHBoxLayout();
 	ai_key_row->setSpacing(6);
@@ -4299,19 +4380,25 @@ void TextboxDock::on_open_import_dialog()
 	ai_preview_group->setVisible(false);
 	ai_layout->addWidget(ai_preview_group);
 
-	root->addWidget(ai_group);
+	page_ai->addWidget(ai_group);
+	page_ai->addStretch(1);
 
 	// Ergebnis-/Fehler-Label unterhalb
 	auto *error_lbl = new QLabel(&dlg);
 	error_lbl->setObjectName(QStringLiteral("tbImportError"));
 	error_lbl->setWordWrap(true);
 	error_lbl->setVisible(false);
-	root->addWidget(error_lbl);
-	root->addStretch(1);
-	int avail_h = 780;
-	if (auto *scr = QGuiApplication::primaryScreen())
-		avail_h = scr->availableGeometry().height() - 80;
-	dlg.resize(560, std::min(avail_h, dlg_content->sizeHint().height() + 8));
+	error_lbl->setContentsMargins(24, 8, 24, 16);
+	right_layout->addWidget(error_lbl); // dialogweit unter allen Seiten sichtbar
+	{
+		int w = 1280, h = 760;
+		if (auto *scr = QGuiApplication::primaryScreen()) {
+			const QRect avail = scr->availableGeometry();
+			w = std::min(w, avail.width() - 40);
+			h = std::min(h, avail.height() - 80);
+		}
+		dlg.resize(w, h);
+	}
 
 	auto pending_ai_res = std::make_shared<textbox_ai::AiResult>();
 	auto loaded_services = std::make_shared<std::vector<textbox_import::TextboxService>>();
@@ -4528,7 +4615,7 @@ void TextboxDock::on_open_import_dialog()
 	const auto cancel = cancel_;
 
 	auto handle_success = [cancel, self_ptr, kopf_group, loaded_services, refresh_services_view, status_lbl,
-			       error_lbl](const textbox_import::TextboxImportResult &res,
+			       file_status_lbl, error_lbl](const textbox_import::TextboxImportResult &res,
 					  const QString &source_name = QString()) {
 		if (*cancel || !self_ptr)
 			return;
@@ -4567,16 +4654,20 @@ void TextboxDock::on_open_import_dialog()
 					  .arg(res.punkte.size())
 					  .arg(source_name);
 		status_lbl->setText(msg);
+		if (!source_name.isEmpty())
+			file_status_lbl->setText(
+				msg + QStringLiteral(" — Einreichung/Kopfdaten wählen unter „Daten von URL“."));
 		self_ptr->set_dock_status(msg, false);
 	};
 
-	auto handle_error = [cancel, self_ptr, status_lbl, error_lbl](const std::string &err_msg) {
+	auto handle_error = [cancel, self_ptr, status_lbl, file_status_lbl, error_lbl](const std::string &err_msg) {
 		if (*cancel || !self_ptr)
 			return;
 		const QString qerr = QString::fromUtf8(err_msg.c_str());
 		error_lbl->setText(qerr);
 		error_lbl->setVisible(true);
 		status_lbl->setText(qerr);
+		file_status_lbl->setText(qerr);
 		self_ptr->set_dock_status(qerr, true);
 	};
 
@@ -4878,8 +4969,8 @@ void TextboxDock::on_open_import_dialog()
 		});
 
 	connect(csv_btn, &QPushButton::clicked, &dlg,
-		[&dlg, cancel, dlg_ptr, self_ptr, api_btn, csv_btn, status_lbl, error_lbl, handle_success,
-		 handle_error]() {
+		[&dlg, cancel, dlg_ptr, self_ptr, api_btn, csv_btn, status_lbl, file_status_lbl, error_lbl,
+		 handle_success, handle_error]() {
 			const QString file_name = QFileDialog::getOpenFileName(
 				&dlg, QStringLiteral("Datei importieren"), QString(),
 				QStringLiteral(
@@ -4893,6 +4984,7 @@ void TextboxDock::on_open_import_dialog()
 			error_lbl->clear();
 			error_lbl->setVisible(false);
 			status_lbl->setText(QStringLiteral("Importiere Datei …"));
+			file_status_lbl->setText(QStringLiteral("Importiere Datei …"));
 
 			const std::filesystem::path path = std::filesystem::u8path(file_name.toUtf8().toStdString());
 			const QString source_basename = QString::fromUtf8(path.filename().u8string().c_str());
@@ -4942,7 +5034,14 @@ void TextboxDock::on_open_import_dialog()
 	 * (z.B. "Durchsuchen"). Native Dialoge haben nur einen expliziten Default. */
 	for (auto *b : dlg.findChildren<QPushButton *>())
 		b->setAutoDefault(false);
+
+	/* Zuletzt gewählte Kategorie wiederherstellen/merken (obs_data, ui-state.json). */
+	{
+		const int last_page = tb_load_ui_int(state_path_, "importLastPage", 0);
+		rail->setCurrentRow((last_page >= 0 && last_page < rail->count()) ? last_page : 0);
+	}
 	dlg.exec();
+	tb_save_ui_int(state_path_, "importLastPage", rail->currentRow());
 	if (dlg.result() == QDialog::Accepted) {
 		tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Datenarchiv geschlossen");
 	} else {
@@ -4950,15 +5049,15 @@ void TextboxDock::on_open_import_dialog()
 	}
 }
 
-void TextboxDock::on_open_quick_profiles_dialog()
+QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 {
-	QDialog dlg(this);
-	dlg.setObjectName(QStringLiteral("tbQuickProfilesDialog"));
-	dlg.setWindowTitle(QStringLiteral("Schnell-Profile"));
-	dlg.setMinimumWidth(fontMetrics().averageCharWidth() * 42);
-
-	auto *root = new QVBoxLayout(&dlg);
-	root->setContentsMargins(16, 16, 16, 16);
+	/* 1.2.70: ehemals eigener Dialog „Schnell-Profile“ (Zahnrad-Menü) — jetzt
+	 * Panel im Tab „Profile“ des Einstellungen-Fensters. Gleiche Controls,
+	 * objectNames, accessibleNames und Verhalten. */
+	auto *panel = new QWidget();
+	panel->setObjectName(QStringLiteral("tbQuickProfilesPanel"));
+	auto *root = new QVBoxLayout(panel);
+	root->setContentsMargins(0, 0, 0, 0);
 	root->setSpacing(12);
 
 	auto make_default_name = [this]() -> QString {
@@ -4968,12 +5067,12 @@ void TextboxDock::on_open_quick_profiles_dialog()
 	};
 
 	// Gruppe 1: Aktuellen Stand als Schnell-Profil speichern
-	auto *save_group = new QGroupBox(QStringLiteral("Aktuellen Stand speichern"), &dlg);
+	auto *save_group = new QGroupBox(QStringLiteral("Aktuellen Stand speichern"), panel);
 	auto *save_layout = new QVBoxLayout(save_group);
 	save_layout->setContentsMargins(12, 16, 12, 12);
 	save_layout->setSpacing(8);
 
-	auto *lbl_name = new QLabel(QStringLiteral("NAME"), save_group);
+	auto *lbl_name = new QLabel(QStringLiteral("Name"), save_group);
 	lbl_name->setObjectName(QStringLiteral("tbFieldLabel"));
 
 	auto *save_row = new QHBoxLayout();
@@ -4991,7 +5090,7 @@ void TextboxDock::on_open_quick_profiles_dialog()
 	root->addWidget(save_group);
 
 	// Gruppe 2: Gespeicherte Schnell-Profile verwalten
-	auto *list_group = new QGroupBox(QStringLiteral("Gespeicherte Schnell-Profile"), &dlg);
+	auto *list_group = new QGroupBox(QStringLiteral("Gespeicherte Schnell-Profile"), panel);
 	auto *list_layout = new QVBoxLayout(list_group);
 	list_layout->setContentsMargins(12, 16, 12, 12);
 	list_layout->setSpacing(8);
@@ -5016,11 +5115,6 @@ void TextboxDock::on_open_quick_profiles_dialog()
 	list_layout->addLayout(action_row);
 	root->addWidget(list_group);
 
-	auto *status_lbl = new QLabel(&dlg);
-	status_lbl->setObjectName(QStringLiteral("tbQuickStatus"));
-	status_lbl->setWordWrap(true);
-	root->addWidget(status_lbl);
-
 	auto refresh_combo = [this, combo, apply_btn, del_btn]() {
 		combo->clear();
 		for (const auto &qp : state_.quick_profiles) {
@@ -5037,20 +5131,21 @@ void TextboxDock::on_open_quick_profiles_dialog()
 
 	refresh_combo();
 
-	connect(save_btn, &QPushButton::clicked, &dlg, [this, name_edit, status_lbl, refresh_combo, make_default_name]() {
+	connect(save_btn, &QPushButton::clicked, panel, [this, name_edit, status_lbl, refresh_combo, make_default_name]() {
 		const QString qname = name_edit->text().trimmed();
 		const std::string name_utf8 = (qname.isEmpty() ? make_default_name() : qname).toUtf8().toStdString();
 		state_.save_quick_profile(name_utf8);
 		save_state();
 		refresh_combo();
 		name_edit->setText(make_default_name());
+		refresh_top_row(); // Top-Combo kennt das neue Profil sofort (früher erst beim Dialog-Schließen)
 		const QString msg =
 			QStringLiteral("Schnell-Profil gespeichert: %1").arg(QString::fromUtf8(name_utf8.c_str()));
 		status_lbl->setText(msg);
 		set_dock_status(msg, false);
 	});
 
-	connect(apply_btn, &QPushButton::clicked, &dlg, [this, combo, status_lbl]() {
+	connect(apply_btn, &QPushButton::clicked, panel, [this, combo, status_lbl]() {
 		const int idx = combo->currentIndex();
 		if (idx < 0 || static_cast<std::size_t>(idx) >= state_.quick_profiles.size())
 			return;
@@ -5062,7 +5157,7 @@ void TextboxDock::on_open_quick_profiles_dialog()
 		status_lbl->setText(msg);
 	});
 
-	connect(del_btn, &QPushButton::clicked, &dlg, [this, combo, status_lbl, refresh_combo]() {
+	connect(del_btn, &QPushButton::clicked, panel, [this, combo, status_lbl, refresh_combo]() {
 		const int idx = combo->currentIndex();
 		if (idx < 0 || static_cast<std::size_t>(idx) >= state_.quick_profiles.size())
 			return;
@@ -5079,9 +5174,7 @@ void TextboxDock::on_open_quick_profiles_dialog()
 		}
 	});
 
-	dlg.exec();
-	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Schnell-Profile geschlossen");
-	refresh_top_row();
+	return panel;
 }
 
 void TextboxDock::on_backup_state()
@@ -5129,6 +5222,13 @@ void TextboxDock::on_restore_state()
 	const QString file_name = QFileDialog::getOpenFileName(this, QStringLiteral("JSON-Backup wiederherstellen"),
 							       QString(), QStringLiteral("JSON-Backup (*.json)"),
 							       nullptr, dialog_options());
+	if (file_name.isEmpty())
+		return;
+	restore_state_from_file(file_name);
+}
+
+void TextboxDock::restore_state_from_file(const QString &file_name)
+{
 	if (file_name.isEmpty())
 		return;
 
@@ -5186,30 +5286,68 @@ void TextboxDock::on_open_settings_dialog()
 {
 	set_dock_status(QStringLiteral("Einstellungen geöffnet"), false);
 
-	QDialog dlg(this);
+	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
+	QDialog dlg(mw ? mw : this);
 	dlg.setObjectName(QStringLiteral("tbSettingsDialog"));
 	dlg.setWindowTitle(QStringLiteral("Einstellungen"));
-	dlg.setMinimumWidth(fontMetrics().averageCharWidth() * 48);
+	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 72, fontMetrics().height() * 24);
+	/* 1.2.70: ein Haupt-Fenster mit Tabs oben (Muster: Advanced Scene Switcher,
+	 * QTabWidget "tabWidget"); Größe wie der freigegebene Figma-Frame, aber nie
+	 * größer als der Bildschirm. */
+	{
+		int w = 1000, h = 680;
+		if (auto *scr = QGuiApplication::primaryScreen()) {
+			const QRect avail = scr->availableGeometry();
+			w = std::min(w, avail.width() - 40);
+			h = std::min(h, avail.height() - 80);
+		}
+		dlg.resize(w, h);
+	}
 
 	auto *root = new QVBoxLayout(&dlg);
-	root->setContentsMargins(16, 16, 16, 16);
+	root->setContentsMargins(16, 8, 16, 16);
 	root->setSpacing(12);
+
+	auto *tabs = new QTabWidget(&dlg);
+	tabs->setObjectName(QStringLiteral("tbSettingsTabs"));
+	tabs->setAccessibleName(QStringLiteral("Einstellungs-Kategorien"));
+	tabs->tabBar()->setObjectName(QStringLiteral("tbSettingsTabBar"));
+	tabs->tabBar()->setExpanding(false);
+	tabs->tabBar()->setUsesScrollButtons(true);
+	root->addWidget(tabs, 1);
+
+	/* Jede Tab-Seite in einer eigenen Scroll-Area (wie die OBS-Settings-Seiten). */
+	auto add_tab_page = [tabs](const QString &title, const QString &obj_name) -> QVBoxLayout * {
+		QVBoxLayout *page_layout = nullptr;
+		auto *page = tb_make_dialog_page(obj_name, QMargins(8, 16, 8, 8), page_layout);
+		page->setAccessibleName(title);
+		tabs->addTab(page, title);
+		return page_layout;
+	};
+	auto *page_general = add_tab_page(QStringLiteral("Allgemein"), QStringLiteral("tbSettingsPageGeneral"));
+	auto *page_templates = add_tab_page(QStringLiteral("Vorlagen"), QStringLiteral("tbSettingsPageTemplates"));
+	auto *page_ai = add_tab_page(QStringLiteral("AI && Animationen"), QStringLiteral("tbSettingsPageAi"));
+	auto *page_colors = add_tab_page(QStringLiteral("Farbprofile"), QStringLiteral("tbSettingsPageColors"));
+	auto *page_profiles = add_tab_page(QStringLiteral("Profile"), QStringLiteral("tbSettingsPageProfiles"));
+	auto *page_backup = add_tab_page(QStringLiteral("Backup"), QStringLiteral("tbSettingsPageBackup"));
+	// Accessible-Name ohne Mnemonic-Escape (Tab-Titel braucht "&&" für ein "&").
+	tabs->widget(2)->setAccessibleName(QStringLiteral("AI & Animationen"));
 
 	const TextboxSettings def_settings;
 
-	auto *oauth_group = new QGroupBox(QStringLiteral("Google-Forms-API & OAuth"), &dlg);
+	auto *oauth_group = new QGroupBox(QStringLiteral("Google-Forms-API && OAuth"), &dlg);
 	auto *oauth_layout = new QVBoxLayout(oauth_group);
 	oauth_layout->setContentsMargins(12, 16, 12, 12);
 	oauth_layout->setSpacing(8);
 
-	auto *lbl_form = new QLabel(QStringLiteral("GOOGLE-FORM-ID"), oauth_group);
+	auto *lbl_form = new QLabel(QStringLiteral("Google-Form-ID"), oauth_group);
 	lbl_form->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string cur_form_id = state_.settings.google_form_id;
 	auto *edit_form = new QLineEdit(QString::fromUtf8(cur_form_id.c_str()), oauth_group);
 	edit_form->setPlaceholderText(QStringLiteral("Google-Form-ID"));
 	edit_form->setAccessibleName(QStringLiteral("Google-Form-ID"));
 
-	auto *lbl_token = new QLabel(QStringLiteral("OAUTH-TOKEN-PFAD"), oauth_group);
+	auto *lbl_token = new QLabel(QStringLiteral("OAuth-Token-Pfad"), oauth_group);
 	lbl_token->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string cur_token = state_.settings.token_path.empty() ? textbox_import::default_token_path_str()
 									 : state_.settings.token_path;
@@ -5218,9 +5356,13 @@ void TextboxDock::on_open_settings_dialog()
 	auto *edit_token = new QLineEdit(QString::fromUtf8(cur_token.c_str()), oauth_group);
 	edit_token->setPlaceholderText(QString::fromUtf8(textbox_import::default_token_path_str()));
 	edit_token->setAccessibleName(QStringLiteral("OAuth-Token-Pfad"));
-	/* Ui4: „…“ = natives OBS-Browse-Button-Idiom (Properties-Panel). */
+	/* Ui4: quadratischer Browse-Button (OBS-Properties-Idiom), Ordner-Icon. */
 	auto *browse_btn = new IconSquareButton(tb_icon_sz(this), oauth_group);
 	browse_btn->setObjectName(QStringLiteral("tbBtn"));
+	browse_btn->setIcon(theme_icon("folder.svg"));
+	browse_btn->setIconSize(QSize(16, 16));
+	browse_btn->setToolTip(QStringLiteral("Datei wählen"));
+	browse_btn->setAccessibleName(QStringLiteral("OAuth-Token-Datei wählen"));
 	token_row->addWidget(edit_token, 1);
 	token_row->addWidget(browse_btn);
 
@@ -5228,7 +5370,8 @@ void TextboxDock::on_open_settings_dialog()
 	oauth_layout->addWidget(edit_form);
 	oauth_layout->addWidget(lbl_token);
 	oauth_layout->addLayout(token_row);
-	root->addWidget(oauth_group);
+	page_general->addWidget(oauth_group);
+	page_general->addStretch(1);
 
 	// Gruppe (IMP-F / F2b): Karten-Vorlagen (Templates)
 	auto *tpl_group = new QGroupBox(QStringLiteral("Karten-Vorlagen"), &dlg);
@@ -5255,18 +5398,19 @@ void TextboxDock::on_open_settings_dialog()
 
 	tpl_group_layout->addWidget(tpl_info);
 	tpl_group_layout->addLayout(tpl_btn_row);
-	root->addWidget(tpl_group);
+	page_templates->addWidget(tpl_group);
+	page_templates->addStretch(1);
 
 	connect(tpl_folder_btn, &QPushButton::clicked, &dlg, [this]() { on_open_templates_folder(); });
 	connect(tpl_copy_btn, &QPushButton::clicked, &dlg, [this]() { on_copy_template_from_classic(); });
 
 	// Gruppe 2 (M5): AI-Import & Animationen Pfade
-	auto *m5_group = new QGroupBox(QStringLiteral("AI-Import & Animationen"), &dlg);
+	auto *m5_group = new QGroupBox(QStringLiteral("AI-Import && Animationen"), &dlg);
 	auto *m5_layout = new QVBoxLayout(m5_group);
 	m5_layout->setContentsMargins(12, 16, 12, 12);
 	m5_layout->setSpacing(8);
 
-	auto make_path_row = [m5_group](QVBoxLayout *parent_l, const QString &label_txt, const std::string &cur_val,
+	auto make_path_row = [this, m5_group](QVBoxLayout *parent_l, const QString &label_txt, const std::string &cur_val,
 					const std::string &def_val, QPushButton *&out_btn,
 					const QString &acc_name) -> QLineEdit * {
 		auto *lbl = new QLabel(label_txt, m5_group);
@@ -5279,6 +5423,10 @@ void TextboxDock::on_open_settings_dialog()
 		edit->setAccessibleName(acc_name);
 		out_btn = new IconSquareButton(tb_icon_sz(m5_group), m5_group);
 		out_btn->setObjectName(QStringLiteral("tbBtn"));
+		out_btn->setIcon(theme_icon("folder.svg"));
+		out_btn->setIconSize(QSize(16, 16));
+		out_btn->setToolTip(QStringLiteral("Datei wählen"));
+		out_btn->setAccessibleName(acc_name + QStringLiteral(" wählen"));
 		row->addWidget(edit, 1);
 		row->addWidget(out_btn);
 		parent_l->addWidget(lbl);
@@ -5300,13 +5448,15 @@ void TextboxDock::on_open_settings_dialog()
 	auto *edit_anim_dir = make_path_row(m5_layout, QStringLiteral("ANIMATIONS-ORDNER"),
 					    state_.settings.animation_dir, def_settings.animation_dir, browse_anim_btn,
 					    QStringLiteral("Animations-Ordner"));
+	browse_anim_btn->setToolTip(QStringLiteral("Ordner wählen")); // getExistingDirectory, kein Datei-Dialog
 
 	QPushButton *browse_referenz_btn = nullptr;
 	auto *edit_referenz_path = make_path_row(m5_layout, QStringLiteral("REFERENZ-INDEX"),
 						 state_.settings.referenz_path, def_settings.referenz_path,
 						 browse_referenz_btn, QStringLiteral("Referenz-Index"));
 
-	root->addWidget(m5_group);
+	page_ai->addWidget(m5_group);
+	page_ai->addStretch(1);
 
 	// Gruppe 3 (M6-B2/B3 / F1): Dock-Theme & Eigene Karten-Farbprofile + YAML-Export/Import
 	auto *profiles_group = new QGroupBox(QStringLiteral("Farbprofile"), &dlg);
@@ -5322,7 +5472,7 @@ void TextboxDock::on_open_settings_dialog()
 	lbl_dock_theme->setToolTip(
 		QStringLiteral("Färbt ausschließlich die Dock-Widgets im OBS-Panel (nicht die Kartenfarben)"));
 
-	auto *lbl_custom_profiles = new QLabel(QStringLiteral("EIGENE FARBPROFILE"), profiles_group);
+	auto *lbl_custom_profiles = new QLabel(QStringLiteral("Eigene Farbprofile"), profiles_group);
 	lbl_custom_profiles->setObjectName(QStringLiteral("tbFieldLabel"));
 
 	auto *profile_list = new QListWidget(profiles_group);
@@ -5339,7 +5489,7 @@ void TextboxDock::on_open_settings_dialog()
 	del_prof_btn->setAccessibleName(QStringLiteral("Ausgewähltes Profil löschen"));
 	del_prof_btn->setEnabled(false);
 
-	auto *lbl_yaml_profiles = new QLabel(QStringLiteral("YAML-EXPORT / -IMPORT"), profiles_group);
+	auto *lbl_yaml_profiles = new QLabel(QStringLiteral("YAML-Export/-Import"), profiles_group);
 	lbl_yaml_profiles->setObjectName(QStringLiteral("tbFieldLabel"));
 
 	auto *yaml_combo = new QComboBox(profiles_group);
@@ -5363,12 +5513,60 @@ void TextboxDock::on_open_settings_dialog()
 	profiles_layout->addWidget(lbl_yaml_profiles);
 	profiles_layout->addWidget(yaml_combo);
 	profiles_layout->addLayout(yaml_btn_row);
-	root->addWidget(profiles_group);
+	page_colors->addWidget(profiles_group);
+	page_colors->addStretch(1);
 
+	/* Dialogweite Statuszeile über dem Footer: Meldungen aller Tabs. */
 	auto *status_lbl = new QLabel(&dlg);
 	status_lbl->setObjectName(QStringLiteral("tbSettingsStatus"));
 	status_lbl->setWordWrap(true);
 	root->addWidget(status_lbl);
+
+	// Tab „Profile“: Schnell-Profile (ehemals Zahnrad-Menü „Schnell-Profile…“)
+	page_profiles->addWidget(build_quick_profiles_panel(status_lbl));
+	page_profiles->addStretch(1);
+
+	// Tab „Backup“: Backup erstellen / wiederherstellen (ehemals Zahnrad-Menü)
+	auto *backup_group = new QGroupBox(QStringLiteral("Backup"), &dlg);
+	backup_group->setObjectName(QStringLiteral("tbBackupGroup"));
+	auto *backup_layout = new QVBoxLayout(backup_group);
+	backup_layout->setContentsMargins(12, 16, 12, 12);
+	backup_layout->setSpacing(8);
+	auto *backup_btn_row = new QHBoxLayout();
+	backup_btn_row->setSpacing(8);
+	auto *backup_btn = new QPushButton(QStringLiteral("Backup erstellen"), backup_group);
+	backup_btn->setObjectName(QStringLiteral("tbBtnBackup"));
+	auto *restore_btn = new QPushButton(QStringLiteral("Backup wiederherstellen …"), backup_group);
+	restore_btn->setObjectName(QStringLiteral("tbBtnRestore"));
+	restore_btn->setToolTip(
+		QStringLiteral("Ersetzt Karten, Profile und Einstellungen durch das Backup; das Fenster schließt dabei."));
+	backup_btn_row->addWidget(backup_btn);
+	backup_btn_row->addWidget(restore_btn);
+	backup_btn_row->addStretch(1);
+	auto *backup_hint = new QLabel(QStringLiteral("JSON-Backup aller Karten, Profile und Einstellungen."), backup_group);
+	backup_hint->setObjectName(QStringLiteral("tbHint"));
+	backup_hint->setWordWrap(true);
+	backup_layout->addLayout(backup_btn_row);
+	backup_layout->addWidget(backup_hint);
+	page_backup->addWidget(backup_group);
+	page_backup->addStretch(1);
+
+	connect(backup_btn, &QPushButton::clicked, &dlg, [this, status_lbl]() {
+		on_backup_state();
+		status_lbl->setText(QStringLiteral("Backup wird geschrieben — Ergebnis in der Dock-Statuszeile."));
+	});
+	/* Restore ersetzt den gesamten Zustand inkl. Einstellungen: Fenster ohne
+	 * Speichern schließen, sonst würde „Speichern“ die wiederhergestellten
+	 * Einstellungen mit den hier noch angezeigten alten Werten überschreiben. */
+	connect(restore_btn, &QPushButton::clicked, &dlg, [this, &dlg]() {
+		const QString file_name = QFileDialog::getOpenFileName(
+			&dlg, QStringLiteral("JSON-Backup wiederherstellen"), QString(),
+			QStringLiteral("JSON-Backup (*.json)"), nullptr, dialog_options());
+		if (file_name.isEmpty())
+			return;
+		dlg.reject();
+		restore_state_from_file(file_name);
+	});
 
 	auto refresh_profiles_ui = [this, profile_list, del_prof_btn, yaml_combo]() {
 		profile_list->clear();
@@ -5600,8 +5798,17 @@ void TextboxDock::on_open_settings_dialog()
 	for (auto *b : dlg.findChildren<QPushButton *>())
 		b->setAutoDefault(b == save_btn);
 	save_btn->setDefault(true);
+
+	/* Zuletzt geöffneten Tab wiederherstellen/merken (ASW: SetCurrentTab /
+	 * SaveLastOpenedTab), persistiert als obs_data in ui-state.json. */
+	{
+		const int last_tab = tb_load_ui_int(state_path_, "settingsLastTab", 0);
+		tabs->setCurrentIndex((last_tab >= 0 && last_tab < tabs->count()) ? last_tab : 0);
+	}
 	dlg.exec();
+	tb_save_ui_int(state_path_, "settingsLastTab", tabs->currentIndex());
 	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Einstellungen geschlossen");
+	refresh_top_row();
 }
 
 void TextboxDock::save_state()

@@ -19,7 +19,7 @@
 
 namespace textbox_theme_icons {
 
-static const int kVersion = 6; // v6: arrow/copy Icons + *_disabled.svg Varianten
+static const int kVersion = 7; // v7: file/globe/spark (Datenarchiv-Rail) + folder (Browse-Buttons)
 
 inline const std::vector<std::pair<std::string, std::string>> &icons();
 
@@ -163,6 +163,10 @@ inline const std::vector<std::pair<std::string, std::string>> &icons()
 		{"trash_disabled.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#969696" d="M6 2h4l1 1h2v1H3V3h2l1-1zM4 5h8v8.5l-1 1.5H5l-1-1.5V5z"/></svg> )SVGICON"},
 		{"arrow_up_disabled.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#969696" d="M8 2.5L13.5 9 11.2 11 8 7.2 4.8 11 2.5 9Z"/></svg> )SVGICON"},
 		{"arrow_down_disabled.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#969696" d="M8 13.5L2.5 7 4.8 5 8 8.8 11.2 5 13.5 7Z"/></svg> )SVGICON"},
+		{"file.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#fefefe" fill-rule="evenodd" d="M3 1h6.6L13 4.4V15H3V1zm1.3 1.3v11.4h7.4V5.6H8.4V2.3H4.3zm5.4.6v1.4h1.4L9.7 2.9zM5.6 8h4.8v1.1H5.6zm0 2.4h4.8v1.1H5.6z"/></svg> )SVGICON"},
+		{"globe.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#fefefe" fill-rule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1zm0 1.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 1 1 8 2.2z"/><path fill="#fefefe" fill-rule="evenodd" d="M8 1.5c-1.9 0-3.3 2.9-3.3 6.5s1.4 6.5 3.3 6.5 3.3-2.9 3.3-6.5S9.9 1.5 8 1.5zm0 1.1c1.1 0 2.1 2.4 2.1 5.4S9.1 13.4 8 13.4 5.9 11 5.9 8 6.9 2.6 8 2.6z"/><path fill="#fefefe" d="M1.5 7.4h13v1.2h-13zM2.6 4.4h10.8v1.1H2.6zM2.6 10.5h10.8v1.1H2.6z"/></svg> )SVGICON"},
+		{"spark.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#fefefe" d="M6.5 1C6.9 4.9 8.1 6.1 12 6.5 8.1 6.9 6.9 8.1 6.5 12 6.1 8.1 4.9 6.9 1 6.5 4.9 6.1 6.1 4.9 6.5 1Z"/><path fill="#fefefe" d="M12.5 10c.2 1.8.7 2.3 2.5 2.5-1.8.2-2.3.7-2.5 2.5-.2-1.8-.7-2.3-2.5-2.5 1.8-.2 2.3-.7 2.5-2.5z"/></svg> )SVGICON"},
+		{"folder.svg", R"SVGICON(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="#fefefe" fill-rule="evenodd" d="M1 3h5l1.5 1.5H15V14H1V3zm1.2 1.2v2.1h11.6V5.7H7L5.5 4.2H2.2zm0 3.3v5.3h11.6V7.5H2.2z"/></svg> )SVGICON"},
 	};
 	return items;
 }
