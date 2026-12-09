@@ -304,7 +304,10 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 		if (textbox_html::reload_browser_source(src))
 			++reloaded;
 	}
-	blog(LOG_INFO, "[textbox] Template-Reload für '%s': %d Browser-Quelle(n)",
+	// Karten ohne Szenen-Quelle (nie "Zu Szene") bekommen nur die HTML-Datei —
+	// kein "0 Browser-Quelle(n)"-Eintrag im OBS-Log (sah wie der fruehere
+	// Startup-Fehler aus, Reload vor dem Laden der Szenensammlung).
+	blog(reloaded > 0 ? LOG_INFO : LOG_DEBUG, "[textbox] Template-Reload für '%s': %d Browser-Quelle(n)",
 	     name.c_str(), reloaded);
 }
 

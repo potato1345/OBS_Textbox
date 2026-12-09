@@ -206,6 +206,9 @@ private:
 	QListWidgetItem *create_row_item(const TextboxCard &card);
 	// Entfernt alle Zeilen-Widgets und baut sie aus state_.cards neu auf.
 	void rebuild_rows();
+	// Kompletter Neuaufbau (Undo, Loeschen) ohne Scroll-Sprung: Fokus aus den
+	// Karten nehmen und die dock_scroll_-Position ueber den Rebuild halten.
+	void rebuild_rows_keep_scroll();
 	// Johann 02.12: PTZ rechnet seine Button-Groesse erst nach dem Theme-Polish
 	// (QDockWidget font-size) im showEvent neu — unser Konstruktor maass den
 	// ungepolishten App-Font (30px). Diese Methode rechnet tb_icon_sz am

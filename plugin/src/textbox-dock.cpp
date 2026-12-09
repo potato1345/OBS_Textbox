@@ -760,7 +760,10 @@ constexpr int kDefaultCardCount = 12;
 namespace tb_metrics {
 // Figma Group 1 — SVG-Grundtruth (figma/group1.svg, 1x = Dock-Pixel 404x557).
 // Hoehen: tb_bar_h() = 29 (Felder/Chips/Combos), Pill = tb_icon_sz() = 30.
-constexpr int kGap = 7;             // Header-Combos Profil|Suche, ID-Chips (Gap 7)
+// Johann 09.12 (Runde 14): Abstaende an die nativen OBS-Docks angeglichen
+// (Live-Messung OBS 33 Yami: Steuerung Dock-Rand -> Buttons 6, Button-Luecke 4;
+// PTZ Dock-Rand -> Buttons 4; Quellen-Toolbar ohne Innenrand).
+constexpr int kGap = 4;             // Header-Combos Profil|Suche, Toolbar-Chips (nativ 4; vorher 7)
 // Runde 12: Header-/Toolbar-Band laufen ueber die VOLLE Dock-Breite (SVG x1..404,
 // contentsRect des Docks), die Karten bleiben eingerueckt (innere Flaeche x6.5,
 // rechts Scrollbar-Gutter). Card-Flucht (Karten-Item Pane-x 12..402 bei 428er
@@ -776,9 +779,11 @@ constexpr int kGap = 7;             // Header-Combos Profil|Suche, ID-Chips (Gap
 //  Ebene 2 Section: Frame-Rand -> Inhalt (4 Seiten), Zeilen untereinander
 //                   (Kopfzeile + Regelzeilen), Elemente in einer Zeile.
 // Gemessen wird die SICHTBARE Luecke (Pixel zwischen gemalten Kanten).
-constexpr int kSpaceDock = 8;     // Ebene 0 (vorher Karte->Karte 8, Seiten 11/10, oben 6, unten 10)
-constexpr int kSpaceCard = 10;    // Ebene 1 (vorher Rand 10, Bloecke 11/6/6/11, ID-Chips 7, Aktionen 14)
-constexpr int kSpaceSection = 9;  // Ebene 2 (vorher Zeilen/Spalten 9, Rand 3/3/6/4, Chips 4, GENERELLE 6, VORLAGE 7/5)
+// Runde 14: enger, wie die nativen Docks — Dock 6 (= Steuerung-Innenrand),
+// Karte 6, Section 4 (= native Button-Luecke). Vorher 8 / 10 / 9.
+constexpr int kSpaceDock = 6;     // Ebene 0 (muss gerade sein: Item-Spacing = Haelfte)
+constexpr int kSpaceCard = 6;     // Ebene 1
+constexpr int kSpaceSection = 4;  // Ebene 2
 // Ebene 0: Karten-Item-Rect = Listen-Viewport-Padding + Item-Spacing (QListView
 // legt spacing() rund um jedes Item). Karte->Karte = 2*spacing.
 constexpr int kListItemSpacing = kSpaceDock / 2;
@@ -789,15 +794,15 @@ constexpr int kCardWidthInset = 2 * (kListPadX + kListItemSpacing) + 2; // Item-
 // Fallback der Card-Flucht (TextboxDock-x, 1-px-Dock-Rahmen + Ebene 0; rechts + 12er Scrollbar).
 constexpr int kCardAnchorL = 1 + kSpaceDock;
 constexpr int kCardAnchorR = 1 + kSpaceDock + 12;
-constexpr int kStripPadX = 6;       // Header-Band 12..402: Profil x18, Suche endet x396
-constexpr int kStripPadY = 6;       // Header-Band y21..62 (h41) = 6 + 29 + 6
+constexpr int kStripPadX = 4;       // Header-Band: Innenrand wie natives PTZ-Dock (4; vorher 6)
+constexpr int kStripPadY = 4;       // Header-/Toolbar-Band h37 = 4 + 29 + 4 (vorher 41)
 // Runde 11: SVG-Verhaeltnis der beiden Header-Bars (x6.5..155.5 = 149 |
 // Gap 7 | x162.5..397.5 = 235) — proportional zur variablen Bandbreite.
 constexpr int kHeaderProfStretch = 149;   // Profil-Bar 149 (SVG)
 constexpr int kHeaderSearchStretch = 235; // Such-Bar 235 (SVG)
-constexpr int kBottomPadL = 6;      // Toolbar-Band 12..402: „+"-Chip x18
-constexpr int kBottomPadR = 6;      // Toolbar-Band: Zahnrad-Chip endet x396
-constexpr int kBottomRightGap = 9;  // Toolbar: Import x327.5..356.5 -> Zahnrad x365.5
+constexpr int kBottomPadL = 4;      // Toolbar-Band: wie Header-Band (vorher 6)
+constexpr int kBottomPadR = 4;
+constexpr int kBottomRightGap = 4;  // Toolbar: Import -> Zahnrad = kGap (vorher 9)
 constexpr int kUndoW = 90;          // Toolbar: „↶ Rückgängig" x43.5..133.5
 // Ebene 1 (Karte). Das Karten-Widget fuellt das Item-Rect exakt (QSS ::item padding 0).
 constexpr int kCardPad = kSpaceCard;      // Kartenrand -> Inhalt
@@ -852,7 +857,13 @@ class FixedHeightGuard : public QObject {
 public:
 	FixedHeightGuard(QWidget *w, int h) : QObject(w), h_(h)
 	{
+		setObjectName(QStringLiteral("tbFixedHeightGuard"));
 		w->installEventFilter(this);
+		w->setFixedHeight(h_);
+	}
+	void set_height(QWidget *w, int h)
+	{
+		h_ = h;
 		w->setFixedHeight(h_);
 	}
 
@@ -917,6 +928,48 @@ static void tb_style_completer_popup(QCompleter *c)
 	if (c && c->popup())
 		c->popup()->setStyleSheet(tb_palette::popup_qss());
 }
+
+/* Schmale Combos mit fester Breite (Typ der CSS-Regel, ~55 px): Qt bemisst die
+ * Popup-Breite nach der Textbreite, ohne Item-Padding/-Margin aus Theme- und
+ * Popup-QSS — die Eintraege wurden zu "T…t"/"…" elidiert. Beim Einblenden wird
+ * der Popup-Container auf die tatsaechliche Item-Breite (Delegate-sizeHint inkl.
+ * QSS-Box) plus Rahmen/Padding verbreitert, links buendig an der Combo und
+ * innerhalb des Bildschirms. Nur Geometrie, keine Farben. */
+class TbComboPopupFit : public QObject {
+public:
+	explicit TbComboPopupFit(QComboBox *combo) : QObject(combo), combo_(combo)
+	{
+		if (QWidget *container = combo->view() ? combo->view()->parentWidget() : nullptr)
+			container->installEventFilter(this);
+	}
+
+protected:
+	bool eventFilter(QObject *obj, QEvent *ev) override
+	{
+		if (ev->type() != QEvent::Show || !combo_)
+			return false;
+		auto *container = qobject_cast<QWidget *>(obj);
+		QAbstractItemView *view = combo_->view();
+		if (!container || !view || !view->viewport())
+			return false;
+		const int chrome = container->width() - view->viewport()->width();
+		const int need = view->sizeHintForColumn(0) + chrome;
+		if (need <= container->width())
+			return false;
+		QRect g = container->geometry();
+		g.setWidth(need);
+		if (const QScreen *scr = container->screen()) {
+			const QRect avail = scr->availableGeometry();
+			if (g.right() > avail.right())
+				g.moveRight(avail.right());
+		}
+		container->setGeometry(g);
+		return false;
+	}
+
+private:
+	QPointer<QComboBox> combo_;
+};
 
 /* Schnellprofil-Combo: natives QComboBox-Popup, danach buendig an die Bar. */
 class BarAlignedCombo : public QComboBox {
@@ -2296,7 +2349,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Kompakter Button für einstufiges Rückgängig (Undo)
 	auto *tool_undo = new QPushButton(QStringLiteral("↶ Rückgängig"), content);
 	tool_undo->setObjectName(QStringLiteral("tbToolUndo"));
-	tool_undo->setFixedHeight(tb_bar_h(this)); // Johann 01.12: gleiche Höhe wie alle Inputs/Buttons
+	// Johann 01.12: gleiche Höhe wie alle Inputs/Buttons. Guard: die QSS-min/max-height
+	// (Chip-Regel) setzte live max 22 < min 29 — QLayout zentrierte den Chip dann
+	// 3 px tiefer als „+"/Import/Zahnrad (beruehrte die Band-Unterkante).
+	new FixedHeightGuard(tool_undo, tb_bar_h(this));
 	tool_undo->setMinimumWidth(tb_metrics::kUndoW); // Figma Group 1 (SVG): 90 breit
 	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
 	tool_undo->setEnabled(state_.undo_available_);
@@ -2360,7 +2416,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		for (const auto &c : state_.cards)
 			mark_card_dirty_and_schedule(this, c.id);
 		save_state();
-		rebuild_rows();
+		rebuild_rows_keep_scroll(); // kein Sprung ans Listenende nach Undo
 		sync_all_cards_live(prev_ids);
 		// IMP-L5: Undo kann Karten wieder entfernen — deren Karten-HTML wäre
 		// sonst ein Orphan in cards/. Nach dem Sync dieselben Orphan-Reste
@@ -2656,8 +2712,12 @@ void TextboxDock::refreshTheme()
 			b->setFixedSize(sz, sz);
 		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolSettings")))
 			b->setFixedSize(sz, sz);
-		if (auto *u = bar->findChild<QPushButton *>(QStringLiteral("tbToolUndo")))
-			u->setFixedHeight(sz);
+		if (auto *u = bar->findChild<QPushButton *>(QStringLiteral("tbToolUndo"))) {
+			if (auto *g = u->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"), Qt::FindDirectChildrenOnly))
+				static_cast<FixedHeightGuard *>(g)->set_height(u, sz);
+			else
+				u->setFixedHeight(sz);
+		}
 	}
 	if (auto *row = findChild<QWidget *>(QStringLiteral("tbTopRow"))) {
 		if (profil_select_)
@@ -3611,6 +3671,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		tcombo->addItem(QStringLiteral("Datei"), QStringLiteral("file"));
 		const int ti = tcombo->findData(type);
 		tcombo->setCurrentIndex(ti >= 0 ? ti : 0);
+		new TbComboPopupFit(tcombo); // Popup so breit wie die Eintraege (nicht elidiert)
 
 		CssRuleRow r;
 		r.name_edit = nedit;
@@ -4131,7 +4192,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		auto placements = textbox_scene::remove_everywhere(card_id);
 		if (!placements.empty())
 			g_removed_placements[card_id] = std::move(placements);
-		rebuild_rows();
+		rebuild_rows_keep_scroll(); // Nachbarkarten bleiben stehen, kein Sprung ans Ende
 	});
 
 	connect(dup_btn, &QPushButton::clicked, this, [this, card_id]() {
@@ -4235,6 +4296,28 @@ void TextboxDock::rebuild_rows()
 	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
 }
 
+void TextboxDock::rebuild_rows_keep_scroll()
+{
+	// Undo/Loeschen bauen alle Karten neu. Lag der Fokus in einer Karte (oder auf
+	// dem Undo-Button, der danach deaktiviert wird), schob Qt ihn zum naechsten
+	// Widget der Fokuskette — den zuletzt gebauten Karten — und dock_scroll_
+	// scrollte dorthin (Sprung ans Listenende). Fokus aufs Dock selbst (Strg+Z
+	// bleibt aktiv) und die Scroll-Position ueber den Rebuild halten.
+	if (QWidget *fw = QApplication::focusWidget(); fw && isAncestorOf(fw))
+		setFocus(Qt::OtherFocusReason);
+	QPointer<QScrollBar> vb = dock_scroll_ ? dock_scroll_->verticalScrollBar() : nullptr;
+	const int keep = vb ? vb->value() : 0;
+	rebuild_rows();
+	if (!vb)
+		return;
+	vb->setValue(keep);
+	// Die neue Content-Hoehe kommt erst mit dem naechsten Layout-Durchlauf an.
+	QTimer::singleShot(0, this, [vb, keep] {
+		if (vb)
+			vb->setValue(keep);
+	});
+}
+
 /* Johann 02.12: PTZ steuert seine quadratische Button-Groesse ueber den
  * gebpolishten Font des QDockWidget (Theme font-size, Density) und rechnet
  * sie im showEvent neu. Unser Dock mass im Konstruktor den ungepolishten
@@ -4250,6 +4333,9 @@ void TextboxDock::refresh_icon_sizes()
 	for (QPushButton *b : findChildren<QPushButton *>()) {
 		if (auto *sb = dynamic_cast<IconSquareButton *>(b))
 			sb->set_square_size(sz);
+		else if (auto *g = b->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"), Qt::FindDirectChildrenOnly);
+			 g && b->objectName() == QLatin1String("tbToolUndo"))
+			static_cast<FixedHeightGuard *>(g)->set_height(b, sz); // Guard folgt der neuen Groesse
 		else
 			b->setFixedHeight(sz);
 	}
@@ -4461,7 +4547,9 @@ void TextboxDock::rebuild_deferred()
 	// Signal-Handler ihre eigenen Widgets nicht mitten in der Execution loeschen.
 	const int sv = tbCardList_->verticalScrollBar()->value();
 	QTimer::singleShot(0, this, [this, sv]() {
-		rebuild_rows();
+		// Gescrollt wird dock_scroll_: Position halten, sonst sprang die Ansicht
+		// beim Auf-/Zuklappen oder "+" (Fokus wanderte in eine andere Karte).
+		rebuild_rows_keep_scroll();
 		tbCardList_->verticalScrollBar()->setValue(sv);
 	});
 }
@@ -4767,10 +4855,12 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 		// IMP-L3: Nach Undo eines Löschens existiert die Browser-Quelle nicht
 		// mehr — update_everywhere würde sie nie reanlegen. Neu angelegt wird
 		// sie nur, wenn die Karte vorher eine hatte (gesicherte Platzierung) und
-		// Text zeigt — dann dort, wo sie war. Leere Karten bekommen keine Quelle.
+		// Text hat — dann dort, wo sie war. Leere Karten bekommen keine Quelle.
+		// Eine geleerte Karte (cleared) hatte ihr Szenen-Item noch: es kommt an
+		// derselben Stelle zurueck, write_card/push_update schreiben es leer.
 		if (!textbox_scene::source_exists(card.id)) {
 			auto it = g_removed_placements.find(card.id);
-			if (it != g_removed_placements.end() && card_has_any_text(card) && !card.cleared &&
+			if (it != g_removed_placements.end() && card_has_any_text(card) &&
 			    textbox_scene::restore_source(card, state_.settings, it->second) > 0) {
 				g_removed_placements.erase(it);
 				continue;

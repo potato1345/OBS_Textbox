@@ -104,9 +104,9 @@ inline QColor placeholder(const QPalette &p = current()) { return p.color(QPalet
  * Disabled-/Inactive-Gruppe der App-Palette folgt der Fensteraktivierung
  * (aktiv weiss, inaktiv grau); Johanns Regel: immer Normalzustand. */
 inline QColor drag_line(const QPalette &p = current()) { return p.color(QPalette::Active, QPalette::Text); }
-/* Runde 10: Aussenradius der Header-/Toolbar-Baender (Figma Group 1: Card-Ecken ~2.5,
- * auf ganze QSS-Pixel gerundet). Header: nur oben gerundet, Toolbar: nur unten. */
-constexpr int kBandRadius = 3;
+/* Aussenradius der Header-/Toolbar-Baender. Runde 14 (Johann 09.12): eckig wie die
+ * nativen OBS-Dock-Toolbars (vorher 3: Header oben, Toolbar unten gerundet). */
+constexpr int kBandRadius = 0;
 
 inline QColor button_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
 inline QColor button_hover(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.10); }
