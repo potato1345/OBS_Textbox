@@ -237,7 +237,9 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		* Panel dazwischen: Fuellung card_bg + Seitenrahmen chip_border malt
 		* CardFramePanel selbst exakt in der Band-Flucht (kein QSS-Rand, sonst
 		* stuenden die Panel-Kanten an der Pane-Breite statt an der Card).
-		* Karten-Item = helle innere Flaeche (inner_frame, randlos). */
+		* Karten-Item = helle innere Flaeche (inner_frame, randlos). Runde 13: Item-
+		* padding 0 — das Karten-Widget fuellt das Item-Rect exakt (sonst rueckte
+		* das Theme-Item-Padding es 4 px ein und quetschte die Karte vertikal). */
 	       QStringLiteral(
 		       "QFrame#tbPanel { background: transparent; border: none; border-radius: 0px; }"
 		       "QFrame#tbPanel > QScrollArea, QFrame#tbPanel > QScrollArea > QWidget#qt_scrollarea_viewport"
@@ -245,7 +247,7 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QFrame#tbHeaderBar { background: transparent; border: none; }"
 		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
-		       " { background-color: %1; border: none; border-radius: 4px; }")
+		       " { background-color: %1; border: none; border-radius: 4px; padding: 0px; margin: 0px; }")
 		       .arg(css(inner_frame(p))) +
 		       /* Header-/Toolbar-Band: siehe band_qss() (auch als eigenes Widget-QSS gesetzt). */
 		       band_qss(p) +

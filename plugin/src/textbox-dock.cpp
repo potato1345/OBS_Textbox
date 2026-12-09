@@ -764,8 +764,29 @@ constexpr int kGap = 7;             // Header-Combos Profil|Suche, ID-Chips (Gap
 // rechts Scrollbar-Gutter). Card-Flucht (Karten-Item Pane-x 12..402 bei 428er
 // Pane) gilt nur noch fuer die Kartenflaeche des CardFramePanel; rechts wird sie
 // live gemessen (apply_top_row_margins), die Konstanten sind der Fallback.
-constexpr int kCardAnchorL = 12;    // Card-left (Pane-x 12)
-constexpr int kCardAnchorR = 26;    // Card-right (Pane-x 402 = 428 - 26)
+// Runde 13 (Johann 09.12): Abstands-System — EIN Abstand pro Ebene, ueberall
+// in der Ebene gleich (Raender UND Luecken zwischen den Elementen):
+//  Ebene 0 Dock:    Dock-Innenkante -> Karte (links/rechts), Karte -> Karte,
+//                   Header-Band -> erste Karte, letzte Karte -> Toolbar-Band.
+//  Ebene 1 Karte:   Kartenrand -> Inhalt (4 Seiten), Bloecke untereinander
+//                   (ID-Zeile, Sections, VORLAGE, Aktions-Buttons), Chips der
+//                   ID-Zeile, „Zu Szene" | „Leeren".
+//  Ebene 2 Section: Frame-Rand -> Inhalt (4 Seiten), Zeilen untereinander
+//                   (Kopfzeile + Regelzeilen), Elemente in einer Zeile.
+// Gemessen wird die SICHTBARE Luecke (Pixel zwischen gemalten Kanten).
+constexpr int kSpaceDock = 8;     // Ebene 0 (vorher Karte->Karte 8, Seiten 11/10, oben 6, unten 10)
+constexpr int kSpaceCard = 10;    // Ebene 1 (vorher Rand 10, Bloecke 11/6/6/11, ID-Chips 7, Aktionen 14)
+constexpr int kSpaceSection = 9;  // Ebene 2 (vorher Zeilen/Spalten 9, Rand 3/3/6/4, Chips 4, GENERELLE 6, VORLAGE 7/5)
+// Ebene 0: Karten-Item-Rect = Listen-Viewport-Padding + Item-Spacing (QListView
+// legt spacing() rund um jedes Item). Karte->Karte = 2*spacing.
+constexpr int kListItemSpacing = kSpaceDock / 2;
+constexpr int kListPadX = kSpaceDock - kListItemSpacing;      // Panel ohne Innenrand: Liste beginnt an der Dock-Innenkante
+constexpr int kListPadTop = kSpaceDock - kListItemSpacing;    // Header-Band -> erste Karte
+constexpr int kListPadBottom = kSpaceDock - kListItemSpacing; // letzte Karte -> Toolbar-Band (Mindesthoehe der Liste)
+constexpr int kCardWidthInset = 2 * (kListPadX + kListItemSpacing) + 2; // Item-sizeHint-Breite <= Item-Rect (2 px Reserve)
+// Fallback der Card-Flucht (TextboxDock-x, 1-px-Dock-Rahmen + Ebene 0; rechts + 12er Scrollbar).
+constexpr int kCardAnchorL = 1 + kSpaceDock;
+constexpr int kCardAnchorR = 1 + kSpaceDock + 12;
 constexpr int kStripPadX = 6;       // Header-Band 12..402: Profil x18, Suche endet x396
 constexpr int kStripPadY = 6;       // Header-Band y21..62 (h41) = 6 + 29 + 6
 // Runde 11: SVG-Verhaeltnis der beiden Header-Bars (x6.5..155.5 = 149 |
@@ -776,31 +797,34 @@ constexpr int kBottomPadL = 6;      // Toolbar-Band 12..402: „+"-Chip x18
 constexpr int kBottomPadR = 6;      // Toolbar-Band: Zahnrad-Chip endet x396
 constexpr int kBottomRightGap = 9;  // Toolbar: Import x327.5..356.5 -> Zahnrad x365.5
 constexpr int kUndoW = 90;          // Toolbar: „↶ Rückgängig" x43.5..133.5
-constexpr int kListItemSpacing = 4; // Qt-Item-Wrapper (Listen-Rand oben = Padding + 4)
-constexpr int kListPadX = 6;        // innere Kartenflaeche x6.5 (Panel-Rand x1 + 6)
-constexpr int kCardPad = 6;         // innere Flaeche x6.5/y69 -> ID-Zeile x12.5/y75; Buttons enden 6 vor y415
-constexpr int kListPadTop = kCardPad - kListItemSpacing; // Header-Band endet y62 -> innere Flaeche y69
-constexpr int kFrameGap = 6;        // Frames untereinander 268->274, 313->319, 372->378
-constexpr int kFramePadL = 3;       // Section-Frame x12.5 -> Pill/Label-Chip x16.5 (+1 Rahmen)
-constexpr int kFramePadT = 3;       // Section-Frame y115 -> Pill y119 (+1 Rahmen)
-constexpr int kFramePadR = 6;       // Chips/Drag-Striche enden x373.5, Frame x380.5 (+1 Rahmen)
-constexpr int kFramePadB = 4;       // letzte Regelzeile endet y263, Frame y268 (+1 Rahmen)
-constexpr int kGroupPadL = 7;       // VORLAGE-Frame x12.5 -> Feld x20.5 (+1 Rahmen)
-constexpr int kGroupPadR = 5;       // VORLAGE: Download-Chip endet x374.2, Frame x380.5
-constexpr int kGroupRowGap = 5;     // VORLAGE: Feld endet x339.5 -> Download-Chip x344.5
-constexpr int kActionGap = 14;      // „Zu Szene" x12.5..190.5 / „Leeren" x203.5..380.5
-constexpr int kChipGap = 4;         // Section-Chips +/Papierkorb x309.5 / x343.5 (Pitch 34, Breite 30)
+// Ebene 1 (Karte). Das Karten-Widget fuellt das Item-Rect exakt (QSS ::item padding 0).
+constexpr int kCardPad = kSpaceCard;      // Kartenrand -> Inhalt
+constexpr int kFrameGap = kSpaceCard;     // Bloecke untereinander
+constexpr int kIdToFrameGap = kSpaceCard; // ID-Zeile -> SPEZIFISCHE
+constexpr int kIdRowGap = kSpaceCard;     // ID-Feld | Chips der ID-Zeile
+constexpr int kActionGap = kSpaceCard;    // „Zu Szene" | „Leeren"
+// Ebene 2 (Section-Frames SPEZIFISCHE / GENERELLE / VORLAGE), innerhalb des 1-px-Rahmens.
+constexpr int kFramePadL = kSpaceSection;
+constexpr int kFramePadT = kSpaceSection;
+constexpr int kFramePadR = kSpaceSection;
+constexpr int kFramePadB = kSpaceSection;
+constexpr int kGroupPadL = kSpaceSection;   // VORLAGE
+constexpr int kGroupPadR = kSpaceSection;
+constexpr int kGroupRowGap = kSpaceSection; // VORLAGE: Feld | Download-Chip
+constexpr int kChipGap = kSpaceSection;     // Kopfzeile: „+" | Papierkorb
+constexpr int kRuleRowGap = kSpaceSection;  // Zeilen untereinander
+constexpr int kRuleColGap = kSpaceSection;  // Elemente einer Regelzeile
+// Breite-Anfasser (SplitHandle, 5 breit): die sichtbare Trennlinie liegt mittig
+// (2 px transparent je Seite) — der Layout-Abstand daneben ist um diese 2 px
+// kleiner, damit die SICHTBARE Luecke Feld|Linie|Feld kSpaceSection bleibt.
+constexpr int kSplitW = 5;
+constexpr int kSplitLineInset = kSplitW / 2;
 constexpr int kChipExtraW = 1;      // Aktions-Chips 30 breit bei Hoehe 29 (ID-Zeile, Section, VORLAGE)
-constexpr int kRuleRowGap = 9;      // Regelzeilen y158/196/234 (Pitch 38 = 29 + 9); Pill->Zeile 149->158
-constexpr int kRuleColGap = 9;      // Label-Chip ->9-> Trennlinie(5) ->9-> Wertfeld ->9-> Drag-Striche
 constexpr int kRuleFieldExtra = 0;  // Wertfeld 29 hoch wie der Label-Chip
-constexpr int kIdToFrameGap = 11;   // ID-Zeile endet y104, Section-Frame y115
 constexpr int kIdChipW = 28;        // „ID"-Chip x12.5..40.5, direkt am ID-Feld (Gap 0)
 constexpr int kActionExtra = 2;     // Aktions-Buttons 31 = Bar 29 + 2
-constexpr int kDragHandleW = 24;    // Drag-Striche 23x2 bei x350.5..373.6
+constexpr int kDragHandleW = 23;    // Drag-Striche 23x2 fuellen das Widget (keine unsichtbare Randspalte)
 constexpr int kRuleLabelW = 72;     // Regel-Label-Chip x16.5..88.9 (Default ohne Split)
-constexpr int kCardWidthInset = 22; // Liste 402 breit -> innere Flaeche 380 (x6.5..386.5, rechts 18 Scrollbar-Gutter)
-constexpr int kTplTitleZone = 18;   // VORLAGE-Frame y319 -> Feld y338 (+1 Rahmen)
 } // namespace tb_metrics
 
 /* Runde 11: Hoehe eines randlosen Felds IN einer gerahmten tbInsetBar. Die Bar
@@ -818,6 +842,34 @@ static int tb_inbar_h(int bar_h)
  * Baender laufen ueber die volle Dock-Breite, den Seitenrahmen liefert der
  * OBS-Dock-Rahmen (SVG: innere Flaeche ohne eigene Kontur) — keine Seiten-
  * linien in der Card-Flucht mehr. Nur paintEvent, Layout unveraendert. */
+/* Runde 13: haelt die Aussenhoehe eines Widgets fest, auch nachdem ein
+ * (Re-)Polish des Stylesheets min-/max-height neu gesetzt hat (Polish /
+ * StyleChange kommen NACH QStyle::polish an). Ohne das bekamen „Zu Szene"/
+ * „Leeren" max < min und QLayout setzte sie im Slot 4 px tiefer. */
+class FixedHeightGuard : public QObject {
+public:
+	FixedHeightGuard(QWidget *w, int h) : QObject(w), h_(h)
+	{
+		w->installEventFilter(this);
+		w->setFixedHeight(h_);
+	}
+
+protected:
+	bool eventFilter(QObject *obj, QEvent *ev) override
+	{
+		if (ev->type() == QEvent::Polish || ev->type() == QEvent::StyleChange) {
+			if (auto *w = qobject_cast<QWidget *>(obj)) {
+				if (w->minimumHeight() != h_ || w->maximumHeight() != h_)
+					w->setFixedHeight(h_);
+			}
+		}
+		return QObject::eventFilter(obj, ev);
+	}
+
+private:
+	int h_;
+};
+
 class CardFramePanel : public QFrame {
 public:
 	explicit CardFramePanel(QWidget *parent = nullptr) : QFrame(parent) {}
@@ -1811,7 +1863,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	auto *panel_layout = new QVBoxLayout(panel);
 	// Figma Group 1 (SVG): Panel = Kartenflaeche zwischen Header- und Toolbar-Band,
 	// nur Seitenrahmen (oben/unten liefern die Baender ihren Rahmen).
-	panel_layout->setContentsMargins(1, 0, 1, 0);
+	// Runde 13: kein Innenrand — die Liste beginnt an der Dock-Innenkante, der
+	// Abstand Dock-Kante -> Karte kommt allein aus kListPadX + Item-Spacing (Ebene 0).
+	panel_layout->setContentsMargins(0, 0, 0, 0);
 	panel_layout->setSpacing(0);
 	dock_scroll_->viewport()->setAutoFillBackground(false);
 	panel_layout->addWidget(dock_scroll_);
@@ -2065,10 +2119,13 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// asymmetrisch. Eigene Scoped-QSS erzwingt 6/6: Karten-Hintergrund
 	// 1562..1896 im Viewport 1556..1902 = centered, Rand symmetrisch.
 	// Figma Group 1: Karte x=6 / y=69 im Panel (x=1 / y=63) — oben Padding + Wrapper-Rand = kCardPad.
+	// Runde 13: Ebene 0 — Dock-Innenkante/Band -> Karte = Padding + Item-Spacing = kSpaceDock.
 	tbCardList_->setStyleSheet(
-		QStringLiteral("#OBSDock QListView#tbCardList { padding-left: %1px; padding-right: %1px; padding-top: %2px; }")
+		QStringLiteral("#OBSDock QListView#tbCardList { padding-left: %1px; padding-right: %1px; padding-top: %2px;"
+			       " padding-bottom: %3px; }")
 			.arg(tb_metrics::kListPadX)
-			.arg(tb_metrics::kListPadTop));
+			.arg(tb_metrics::kListPadTop)
+			.arg(tb_metrics::kListPadBottom)); // Runde 13: sonst Theme-padding-bottom 2 -> unten 10 statt 8
 	tbCardList_->setObjectName(QStringLiteral("tbCardList"));
 	// Eigene Mini-Scrollbar weg: scrollen läuft über die Dock-ScrollArea (Johann 28.11).
 	tbCardList_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -2627,7 +2684,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Figma Group 1: Karte x=6 -> ID-Chip x=12, Actionbuttons enden 6 vor Kartenunterkante.
 	inner_layout->setContentsMargins(tb_metrics::kCardPad, tb_metrics::kCardPad, tb_metrics::kCardPad,
 					 tb_metrics::kCardPad);
-	inner_layout->setSpacing(tb_metrics::kFrameGap); // Figma Group 1 (SVG): Frames/Buttons untereinander 6
+	inner_layout->setSpacing(tb_metrics::kFrameGap); // Runde 13: Ebene 1 — Bloecke untereinander = Kartenrand
 
 	auto *id_bar = new QFrame(card_widget);
 	id_bar->setObjectName(QStringLiteral("tbIdBar"));
@@ -2639,7 +2696,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Figma Runde 5: ID-Zeile ohne eigene Bar-Malerei (QFrame#tbIdBar transparent):
 	// „ID"-Chip + Feld-Bar (tbFieldBar) + 3 gerahmte Chips, durchgehend Gap 8.
 	id_layout->setContentsMargins(0, 0, 0, 0);
-	id_layout->setSpacing(tb_metrics::kGap);
+	id_layout->setSpacing(tb_metrics::kIdRowGap); // Runde 13: Ebene 1
 	{
 		/* Farben aus dem Dock-QSS (Palette-abgeleitet); hier nur Groessen fixieren. */
 		id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }").arg(btn_sz));
@@ -2708,8 +2765,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	id_layout->addWidget(dup_btn);
 	id_layout->addWidget(del_btn);
 	inner_layout->addWidget(id_bar);
-	// Figma Group 1 (SVG): ID-Zeile endet y104 -> Section-Frame y115 = 11 (Layout-Gap 6 + 5)
-	inner_layout->addSpacing(tb_metrics::kIdToFrameGap - tb_metrics::kFrameGap);
+	// Runde 13: ID-Zeile -> SPEZIFISCHE = Ebene-1-Abstand (kein Extra-Spacer mehr,
+	// solange kIdToFrameGap == kFrameGap).
+	if (tb_metrics::kIdToFrameGap != tb_metrics::kFrameGap)
+		inner_layout->addSpacing(tb_metrics::kIdToFrameGap - tb_metrics::kFrameGap);
 
 	// IMP-G: Zeilen dynamisch (1..8) — Label + Wert, mit +/- Steuerung.
 	const std::string card_id = card.id;
@@ -2784,13 +2843,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Figma Group 1 (SVG): Frame x12.5/y115 -> Pill x16.5/y119; letzte Zeile endet 5 vor Frame-Ende.
 	rows_layout->setContentsMargins(tb_metrics::kFramePadL, tb_metrics::kFramePadT, tb_metrics::kFramePadR,
 					tb_metrics::kFramePadB);
-	rows_layout->setSpacing(tb_metrics::kRuleRowGap); // Figma (SVG): Pitch 38 = 29 + 9
+	rows_layout->setSpacing(tb_metrics::kRuleRowGap); // Runde 13: Ebene 2 — Zeilen untereinander = Frame-Rand
 	// Sortier-Animation der Regelzeilen (Index 0 = Kopfbar, Zeilen ab 1).
 	auto *rows_sorter = new RowSortAnimator(rows_frame, rows_layout, 1);
 
 	auto *rows_bar = new QHBoxLayout();
 	rows_bar->setContentsMargins(0, 0, 0, 0);
-	rows_bar->setSpacing(tb_metrics::kChipGap); // Figma (SVG): +/Papierkorb-Chips 30 breit, Pitch 34
+	rows_bar->setSpacing(tb_metrics::kChipGap); // Runde 13: Ebene 2
 	// Johann 03.12: Collapse-Zustand pro Karte persistent — rebuild_rows
 	// darf Aus-/Einklappt nicht zurücksetzen (halb-leere Box + Reset-Bug).
 	auto rows_collapsed = std::make_shared<bool>(
@@ -2869,7 +2928,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(tb_metrics::kRuleColGap); // Figma (SVG): Label-Chip ->9-> Trennlinie ->9-> Wertfeld ->9-> Striche
+		// Runde 13: Ebene 2 — Label-Chip | Trennlinie | Wertfeld | Striche, sichtbar je
+		// kRuleColGap; neben dem SplitHandle per Spacer (Linie mittig im 5er-Widget).
+		row->setSpacing(0);
 		auto *ledit = new QLineEdit(label, card_widget);
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
 		ledit->setToolTip(QStringLiteral(
@@ -2979,8 +3040,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			drag_bar->setVisible(false);
 		}
 		row->addWidget(ledit, 0, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap - tb_metrics::kSplitLineInset);
 		row->addWidget(split, 0, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap - (tb_metrics::kSplitW - 1 - tb_metrics::kSplitLineInset));
 		row->addWidget(vedit, 1, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap);
 		row->addWidget(drag_bar, 0, Qt::AlignVCenter);
 		rows_layout->addLayout(row);
 		move_btns->push_back(drag_bar);
@@ -3062,7 +3126,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_section->setAttribute(Qt::WA_StyledBackground, true);
 	auto *style_layout = new QVBoxLayout(style_section);
 	style_layout->setContentsMargins(0, 0, 0, 0);
-	style_layout->setSpacing(tb_metrics::kFrameGap); // Figma (SVG): Frames untereinander 6
+	style_layout->setSpacing(tb_metrics::kFrameGap); // Runde 13: Ebene 1 — Bloecke untereinander
 
 	// Karten-Farbprofil wird über Schnellprofile gesetzt (Header-Combo) — die
 	// fruehere PROFIL-Sektion der Karte ist entfernt. card.profile bleibt im
@@ -3090,7 +3154,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *css_sorter = new RowSortAnimator(css_frame, css_layout, 1);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
-	css_bar->setSpacing(tb_metrics::kChipGap); // Figma (SVG): +/Papierkorb-Chips 30 breit, Pitch 34
+	css_bar->setSpacing(tb_metrics::kChipGap); // Runde 13: Ebene 2
 	auto css_collapsed = std::make_shared<bool>(
 		m_css_collapsed.value(QString::fromStdString(card_id), true));
 	auto *lbl_css = make_section_toolbtn(
@@ -3245,7 +3309,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *row = new QWidget(css_frame);
 			auto *hl = new QHBoxLayout(row);
 			hl->setContentsMargins(0, 0, 0, 0);
-			hl->setSpacing(8);
+			hl->setSpacing(tb_metrics::kRuleColGap); // Runde 13: Ebene 2 (Regler | Zahl)
 			auto *slider = new QSlider(Qt::Horizontal, row);
 			row->setMinimumWidth(fontMetrics().averageCharWidth() * 7); // Johann 01.12: Slider-Zeile passt ins Dock
 			slider->setRange(0, 255);
@@ -3270,7 +3334,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			const QString hex = value.startsWith(QLatin1String("#")) ? value : QStringLiteral("#ffffff");
 			auto *btn = new QPushButton(hex.toUpper(), css_frame);
 			btn->setObjectName(QStringLiteral("tbTextColor"));
-			btn->setFixedHeight(fh);
+			// Runde 13: Aussenhoehe fh wie Name/Typ/Striche (die generische QPushButton-
+			// QSS machte den HEX-Button 31 hoch -> Zeile 31, Zeilenabstand 11 statt 9).
+			new FixedHeightGuard(btn, fh);
 			btn->setMinimumWidth(fontMetrics().averageCharWidth() * 5); // Johann 02.12: HEX-Button kleiner, kein Overflow
 			paint_color_swatch(btn, hex);
 			QObject::connect(btn, &QPushButton::clicked, btn, [btn, on_change, paint_color_swatch]() {
@@ -3339,7 +3405,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			auto *row = new QWidget(css_frame);
 			auto *hl = new QHBoxLayout(row);
 			hl->setContentsMargins(0, 0, 0, 0);
-			hl->setSpacing(8);
+			hl->setSpacing(tb_metrics::kRuleColGap); // Runde 13: Ebene 2 (Feld | Picker)
 			auto *edit = new QLineEdit(value, row);
 			edit->setPlaceholderText(QStringLiteral("Dateiname, Pfad oder URL"));
 			edit->setFixedHeight(fh);
@@ -3384,7 +3450,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			      css_collapsed](const QString &name, const QString &type, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(6); // Johann 02.12: Zeilen mussten ins schmale Dock passen (8er Spacing + Min-Breiten erzeugten Overflow)
+		// Runde 13: Ebene 2 wie die SPEZIFISCHEN Zeilen (vorher 6) — Name | Linie | Wert |
+		// Typ | Striche je kRuleColGap sichtbar, neben dem SplitHandle per Spacer.
+		row->setSpacing(0);
 		auto *nedit = new QLineEdit(name, css_frame);
 		nedit->setPlaceholderText(QStringLiteral("--variable"));
 		// Johann 03.12: festes Name-Feld — bei Typwechsel (0-255 -> px -> 0-255)
@@ -3393,6 +3461,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		nedit->setFixedWidth(m_split_css_px > 0 ? m_split_css_px
 			: fontMetrics().averageCharWidth() * 10);
 		nedit->setFixedHeight(fh);
+		// Runde 13: Namensanfang sichtbar — QLineEdit scrollt nach setText zum
+		// Cursor am Ende (lange Namen zeigten nur „-color-text"). Cursor an den
+		// Anfang, auch nach dem Bearbeiten; passt der Name nicht, wird rechts gekappt.
+		nedit->setCursorPosition(0);
+		QObject::connect(nedit, &QLineEdit::editingFinished, nedit, [nedit]() { nedit->setCursorPosition(0); });
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
 		tb_style_completer_popup(comp);
@@ -3457,11 +3530,16 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		if (*css_collapsed)
 			split->hide();
 		row->addWidget(r.name_edit, 0, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap - tb_metrics::kSplitLineInset);
 		row->addWidget(split, 0, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap - (tb_metrics::kSplitW - 1 - tb_metrics::kSplitLineInset));
 		row->addWidget(r.value_widget, 1, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap);
 		row->addWidget(r.type_combo, 0, Qt::AlignVCenter);
+		row->addSpacing(tb_metrics::kRuleColGap);
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
+		css_drag->set_fixed_w(tb_metrics::kDragHandleW); // Runde 13: wie SPEZIFISCHE (Striche fuellen das Widget)
 		css_drag->sorter = css_sorter;
 		css_drag->row_hit_cb = [css_rows](double global_y) {
 			if (css_rows->empty())
@@ -3642,6 +3720,28 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			make_rule_row(QString::fromUtf8(pr.name.c_str()),
 				      QString::fromUtf8((pr.type.empty() ? std::string("text") : pr.type).c_str()),
 				      QString::fromUtf8(pr.value.c_str()));
+		// Runde 13: Default-Breite der Namensfelder (ohne gezogenen Split) = laengster
+		// Name der Sektion, damit „--tb-color-text" usw. ganz lesbar sind. Alle Zeilen
+		// gleich breit; gedeckelt, damit Wert/Typ/Striche weiter ins Dock passen.
+		if (m_split_css_px <= 0 && !css_rows->empty()) {
+			const QFontMetrics nfm = css_rows->front().name_edit->fontMetrics();
+			int text_w = 0;
+			for (const auto &r : *css_rows)
+				text_w = std::max(text_w, nfm.horizontalAdvance(r.name_edit->text()));
+			QLineEdit *probe = css_rows->front().name_edit;
+			probe->ensurePolished();
+			const int chrome = std::max(0, probe->sizeHint().width() - nfm.horizontalAdvance(QLatin1Char('x')) * 17);
+			const int min_w = fontMetrics().averageCharWidth() * 10;
+			const int list_w = tbCardList_ ? tbCardList_->width() : 0;
+			const int frame_inner = list_w - tb_metrics::kCardWidthInset - 2 * tb_metrics::kCardPad - 2 -
+						tb_metrics::kFramePadL - tb_metrics::kFramePadR;
+			const int max_w = frame_inner > 0 ? std::max(min_w, frame_inner * 42 / 100) : text_w + chrome + 2;
+			const int w = std::clamp(text_w + chrome + 2, min_w, max_w);
+			for (const auto &r : *css_rows) {
+				r.name_edit->setFixedWidth(w);
+				r.name_edit->setCursorPosition(0);
+			}
+		}
 		refresh_item(); // Johann 02.12: Zeilen neu gebaut — Item-Höhe neu
 		};
 
@@ -3693,23 +3793,33 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		QStringLiteral("Pfad zur Vorlagen-HTML. Leer = index.html (classic). Einfacher Name (z.B. minimal) = "
 			       "Vorlagen-Ordner; voller Pfad = direkte Datei. Ordner-Icon wählt eine .html."));
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
-	// Figma Group 1 (SVG): VORLAGE-Frame = card_bg + chip_border, Radius 4, h53
-	// (Titel x17.5 oben, Feld y338). Abstaende zu Nachbarn = Layout-Gap 6.
+	// VORLAGE-Frame = card_bg + chip_border, Radius 4. Runde 13: Ebene 2 — der
+	// Titel ist das erste Element: Frame-Rand -> Titel-Schrift (sichtbare Ink-
+	// Oberkante), Titel-Schrift -> Feld, Feld -> Rand (links/rechts/unten) und
+	// Feld | Download-Chip sind alle kSpaceSection. Die Ink-Lage kommt aus den
+	// Font-Metriken (Titel-Rect beginnt an der Innenkante, Text oben ausgerichtet).
+	tpl_grp->ensurePolished();
+	const QFontMetrics tpl_fm(tpl_grp->font());
+	const QRect tpl_ink = tpl_fm.tightBoundingRect(QStringLiteral("VORLAGE"));
+	const int tpl_ink_top = std::max(0, tpl_fm.ascent() + tpl_ink.top()); // Ink-Oberkante im Titel-Rect
+	const int tpl_title_top = std::max(0, tb_metrics::kSpaceSection - tpl_ink_top);
+	// Versalien enden auf der Zeile ueber der Baseline (Baseline = Titel-Oberkante + ascent).
+	const int tpl_title_zone = tpl_title_top + tpl_fm.ascent() + tb_metrics::kSpaceSection;
 	tpl_grp->setStyleSheet(QStringLiteral(
 		"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 4px;"
 		" background-color: %2; }"
-		"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: 3px;"
+		"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: %5px;"
 		" padding: 0px; }")
 			.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg()))
-			.arg(tb_metrics::kTplTitleZone)
-			.arg(tb_metrics::kFramePadL + 1));
+			.arg(tpl_title_zone)
+			.arg(tb_metrics::kGroupPadL)
+			.arg(tpl_title_top));
 	auto *tpl_grp_layout = new QVBoxLayout(tpl_grp);
-	// Figma Group 1 (SVG): Frame x12.5 y319 h53 -> Feld x20.5 y338 (319 breit), Chip endet x374.2.
 	tpl_grp_layout->setContentsMargins(tb_metrics::kGroupPadL, 0, tb_metrics::kGroupPadR, tb_metrics::kFramePadB);
 	tpl_grp_layout->setSpacing(tb_metrics::kGroupRowGap);
 	auto *tpl_row = new QHBoxLayout();
 	tpl_row->setContentsMargins(0, 0, 0, 0);
-	tpl_row->setSpacing(tb_metrics::kGroupRowGap); // Figma (SVG): Feld ->5-> Download-Chip
+	tpl_row->setSpacing(tb_metrics::kGroupRowGap); // Runde 13: Ebene 2 — Feld | Download-Chip
 	auto *tpl_edit = new QLineEdit(style_section);
 	tpl_edit->setObjectName(QStringLiteral("tbTemplatePath"));
 	tpl_edit->setPlaceholderText(QStringLiteral("index.html (leer = classic) oder Pfad zur Vorlage"));
@@ -3793,7 +3903,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	auto *actions_layout = new QHBoxLayout();
 	actions_layout->setContentsMargins(0, 0, 0, 0);
-	actions_layout->setSpacing(tb_metrics::kActionGap); // Figma Runde 6: beide Buttons 50/50, Gap 14
+	actions_layout->setSpacing(tb_metrics::kActionGap); // Runde 13: Ebene 1 — beide Buttons 50/50
 
 	auto *to_scene_btn = new QPushButton(QStringLiteral("Zu Szene"), card_widget);
 	to_scene_btn->setObjectName(QStringLiteral("tbBtnGreen"));
@@ -3808,11 +3918,18 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	clear_src_btn->setProperty("tbDanger", true);
 	{
 		/* Figma Runde 6: dock_qss begrenzt QPushButton auf die Bar-Hoehe (max-height) —
-		 * die Aktions-Buttons lokal auf 29 (= Bar + 2) freigeben, nur Hoehe. */
+		 * die Aktions-Buttons lokal freigeben, nur Hoehe. Runde 13: QSS-min/max-height
+		 * ist die INHALTS-Hoehe (ohne 1-px-Rahmen) — wie bei den Chips Aussenhoehe =
+		 * setFixedHeight, sonst war der Button 33 statt 31 hoch und sass 5 px tiefer
+		 * im Layout-Slot (Karten-Unterrand 5 statt kSpaceCard). */
 		const QString h_qss = QStringLiteral("QPushButton { min-height: %1px; max-height: %1px; }")
-					      .arg(fh + tb_metrics::kActionExtra);
+					      .arg(fh + tb_metrics::kActionExtra - 2);
 		to_scene_btn->setStyleSheet(h_qss);
 		clear_src_btn->setStyleSheet(h_qss);
+		// Runde 13: nach dem Polish (QSS setzt min/max) die Aussenhoehe fest
+		// machen — max < min liess QLayout den Button im Slot versetzen.
+		for (QPushButton *b : {to_scene_btn, clear_src_btn})
+			new FixedHeightGuard(b, fh + tb_metrics::kActionExtra);
 	}
 
 	// Figma Group 1: exakt gleiche Breiten (50/50) unabhaengig von der Textlaenge.
@@ -4131,10 +4248,12 @@ void TextboxDock::update_card_list_height()
 		h += tbCardList_->item(i)->sizeHint().height();
 	h += 2 * tbCardList_->spacing() * n;
 	// Innenabstand Liste->Viewport (QSS padding-top, Rahmen) gemessen, sobald gelayoutet.
-	int insets = tb_metrics::kListPadTop;
+	// Runde 13: QSS-padding oben UND unten (kListPadTop/-Bottom) — letzte Karte ->
+	// Toolbar-Band = Item-Spacing + kListPadBottom = kSpaceDock.
+	int insets = tb_metrics::kListPadTop + tb_metrics::kListPadBottom;
 	if (tbCardList_->isVisible() && tbCardList_->viewport())
 		insets = std::max(insets, tbCardList_->height() - tbCardList_->viewport()->height());
-	tbCardList_->setMinimumHeight(h + insets + 4);
+	tbCardList_->setMinimumHeight(h + insets);
 }
 
 void TextboxDock::apply_search_filter()
@@ -4429,7 +4548,22 @@ void TextboxDock::flash_row(const std::string &card_id)
 		QWidget *w = tbCardList_->itemWidget(item);
 		if (!w || w->property("tbCardId").toString() != target_id)
 			continue;
-		tbCardList_->scrollToItem(item, QAbstractItemView::PositionAtCenter);
+		// Runde 13: die Liste hat keinen eigenen Scroll-Bereich (volle Content-
+		// Hoehe, update_card_list_height) — gescrollt wird dock_scroll_. Karte
+		// mittig, bzw. bei hoeher als der Viewport: Kartenoberkante kSpaceDock
+		// unter dem Header-Band.
+		if (dock_scroll_ && dock_scroll_->widget() && tbCardList_->viewport()) {
+			if (QLayout *cl = dock_scroll_->widget()->layout())
+				cl->activate();
+			const QRect r = tbCardList_->visualItemRect(item);
+			const QPoint top = tbCardList_->viewport()->mapTo(dock_scroll_->widget(), r.topLeft());
+			QScrollBar *vb = dock_scroll_->verticalScrollBar();
+			const int vh = dock_scroll_->viewport()->height();
+			const int target = (r.height() + 2 * tb_metrics::kSpaceDock <= vh)
+						   ? top.y() - (vh - r.height()) / 2
+						   : top.y() - tb_metrics::kSpaceDock;
+			vb->setValue(std::clamp(target, vb->minimum(), vb->maximum()));
+		}
 		w->setProperty("tbFlash", QStringLiteral("true"));
 		if (QStyle *st = w->style()) {
 			st->unpolish(w);
