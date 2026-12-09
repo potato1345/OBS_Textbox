@@ -100,6 +100,10 @@ inline QColor inset_field(const QPalette &p = current()) { return p.color(QPalet
 inline QColor accent(const QPalette &p = current()) { return shade(p, QPalette::Light, QPalette::ButtonText, 0.075); }
 inline QColor inner_frame(const QPalette &p = current()) { return mix(p.color(QPalette::Button), accent(p), 1.0 / 3.0); }
 inline QColor placeholder(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::Text); }
+/* Drag-Striche (Regelzeilen + Karten-Suche): immer die Active-Gruppe — die
+ * Disabled-/Inactive-Gruppe der App-Palette folgt der Fensteraktivierung
+ * (aktiv weiss, inaktiv grau); Johanns Regel: immer Normalzustand. */
+inline QColor drag_line(const QPalette &p = current()) { return p.color(QPalette::Active, QPalette::Text); }
 /* Runde 10: Aussenradius der Header-/Toolbar-Baender (Figma Group 1: Card-Ecken ~2.5,
  * auf ganze QSS-Pixel gerundet). Header: nur oben gerundet, Toolbar: nur unten. */
 constexpr int kBandRadius = 3;

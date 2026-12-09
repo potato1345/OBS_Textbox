@@ -74,6 +74,10 @@
 #include <QEasingCurve>
 #include <filesystem>
 #include <QWheelEvent>
+#include <QElapsedTimer>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <unordered_map>
 
 namespace {
 // QScrollArea::minimumSizeHint() = qMax(widget-minimumSizeHint, own minimum):
@@ -323,8 +327,240 @@ protected:
 	}
 };
 
+/* Sortier-Animation der Regelzeilen (SPEZIFISCHE / GENERELLE CSS-REGELN) —
+ * gleiches Verhalten wie SearchReorderView: die gezogene Zeile folgt dem
+ * Cursor, die ueberholten Zeilen gleiten per ease-out cubic (140 ms) in ihren
+ * neuen Platz; beim Loslassen rastet die gezogene Zeile in ihren Slot ein.
+ * Waehrend des Drags bleibt die Layout-Reihenfolge unveraendert — nur die
+ * Widgets der Zeilen werden vertikal versetzt (QWidget::move relativ zur
+ * Layout-Geometrie der Zeile). Erst beim Loslassen ruft commit(target) die
+ * bestehende Umordnungs-Logik (Vektoren + takeAt/insertItem) genau EINMAL auf,
+ * danach ist die gespeicherte Reihenfolge = die angezeigte.
+ * Zeilen = Sub-Layouts des Section-Layouts ab first_row (Index 0 = Kopfbar).
+ * Keine Farbaenderung — nur Positionen (Johanns Regel). */
+class RowSortAnimator : public QObject {
+public:
+	RowSortAnimator(QWidget *frame, QVBoxLayout *layout, int first_row)
+		: QObject(frame), frame_(frame), layout_(layout), first_(first_row)
+	{
+		timer_.setInterval(16);
+		QObject::connect(&timer_, &QTimer::timeout, this, [this]() { tick(); });
+	}
+
+	bool active() const { return active_; }
+
+	// Drag-Start: Zeile mit `handle` finden, Basis-Geometrien erfassen.
+	bool begin(QWidget *handle, double global_y)
+	{
+		snap_all(); // laufendes Einrasten sofort beenden
+		layout_->activate();
+		rows_.clear();
+		rel_y_.clear();
+		drag_ = -1;
+		for (int li = first_; li < layout_->count(); ++li) {
+			QLayout *rl = layout_->itemAt(li) ? layout_->itemAt(li)->layout() : nullptr;
+			if (!rl)
+				continue;
+			Row r;
+			r.lay = rl;
+			const QRect g = rl->geometry();
+			r.base_top = g.top();
+			r.h = g.height();
+			for (int k = 0; k < rl->count(); ++k)
+				if (QWidget *w = rl->itemAt(k)->widget()) {
+					r.ws.push_back(w);
+					rel_y_[w] = w->y() - g.top();
+				}
+			if (rl->indexOf(handle) >= 0)
+				drag_ = int(rows_.size());
+			rows_.push_back(r);
+		}
+		if (drag_ < 0 || rows_.size() < 2) {
+			rows_.clear();
+			return false;
+		}
+		spacing_ = layout_->spacing();
+		press_y_ = global_y;
+		target_ = drag_;
+		active_ = true;
+		for (QWidget *w : rows_[drag_].ws)
+			w->raise(); // gezogene Zeile liegt ueber den anderen
+		clock_.start();
+		timer_.start();
+		return true;
+	}
+
+	// Cursor-Folge + Zielslot; ueberholte Zeilen gleiten in ihre neue Reihe.
+	void move(double global_y)
+	{
+		if (!active_)
+			return;
+		Row &d = rows_[drag_];
+		const int lo = rows_.front().base_top;
+		const int hi = rows_.back().base_top + rows_.back().h - d.h;
+		double dy = global_y - press_y_;
+		dy = std::clamp(dy, double(lo - d.base_top), double(hi - d.base_top));
+		d.cur = d.from = d.to = dy;
+		// Zielslot = Anzahl Zeilen, die oberhalb der gezogenen landen: eine
+		// Zeile darueber wird ueberholt, sobald die Oberkante der gezogenen
+		// Zeile ihre Mitte unterschreitet; eine Zeile darunter, sobald die
+		// Unterkante ihre Mitte ueberschreitet (auch die letzte ist erreichbar).
+		const double top_now = d.base_top + dy;
+		const double bottom_now = top_now + d.h;
+		int target = 0;
+		for (int j = 0; j < int(rows_.size()); ++j) {
+			if (j == drag_)
+				continue;
+			const double mid = rows_[j].base_top + rows_[j].h / 2.0;
+			if (j < drag_ ? top_now >= mid : bottom_now > mid)
+				++target;
+		}
+		if (target != target_) {
+			target_ = target;
+			const std::vector<int> ord = order_for(target_);
+			int top = rows_.front().base_top;
+			const qint64 now = clock_.elapsed();
+			for (int idx : ord) {
+				Row &r = rows_[idx];
+				if (idx != drag_) {
+					const double to = double(top - r.base_top);
+					if (to != r.to) {
+						r.from = r.cur;
+						r.to = to;
+						r.t0 = now;
+					}
+				}
+				top += r.h + spacing_;
+			}
+		}
+		apply();
+	}
+
+	// Loslassen: Umordnung genau einmal committen, dann die gezogene Zeile
+	// (und noch laufende Zeilen) aus ihrer sichtbaren Position einrasten.
+	void finish(const std::function<void(int)> &commit)
+	{
+		if (!active_)
+			return;
+		active_ = false;
+		std::unordered_map<QLayout *, double> shown;
+		for (const Row &r : rows_)
+			shown[r.lay] = r.base_top + r.cur;
+		const int from = drag_;
+		const int to = target_;
+		if (to != from && commit)
+			commit(to);
+		layout_->activate(); // neue Slots sofort setzen
+		const qint64 now = clock_.elapsed();
+		std::vector<Row> next;
+		for (int li = first_; li < layout_->count(); ++li) {
+			QLayout *rl = layout_->itemAt(li) ? layout_->itemAt(li)->layout() : nullptr;
+			if (!rl)
+				continue;
+			Row r;
+			r.lay = rl;
+			r.base_top = rl->geometry().top();
+			r.h = rl->geometry().height();
+			for (int k = 0; k < rl->count(); ++k)
+				if (QWidget *w = rl->itemAt(k)->widget())
+					r.ws.push_back(w);
+			auto it = shown.find(rl);
+			r.from = r.cur = it != shown.end() ? it->second - r.base_top : 0.0;
+			r.to = 0.0;
+			r.t0 = now;
+			next.push_back(r);
+		}
+		rows_ = std::move(next);
+		drag_ = -1;
+		apply();
+		if (!timer_.isActive())
+			timer_.start();
+	}
+
+private:
+	struct Row {
+		QLayout *lay = nullptr;
+		int base_top = 0;
+		int h = 0;
+		std::vector<QWidget *> ws;
+		double from = 0, to = 0, cur = 0;
+		qint64 t0 = 0;
+	};
+
+	std::vector<int> order_for(int target) const
+	{
+		std::vector<int> ord;
+		for (int j = 0; j < int(rows_.size()); ++j)
+			if (j != drag_)
+				ord.push_back(j);
+		ord.insert(ord.begin() + std::clamp(target, 0, int(ord.size())), drag_);
+		return ord;
+	}
+
+	void tick()
+	{
+		const qint64 now = clock_.elapsed();
+		bool running = active_;
+		for (int i = 0; i < int(rows_.size()); ++i) {
+			Row &r = rows_[i];
+			if (i == drag_)
+				continue;
+			const double t = double(now - r.t0) / 140.0;
+			const double e = t >= 1.0 ? 1.0 : 1.0 - std::pow(1.0 - t, 3.0); // ease-out cubic
+			r.cur = r.from + (r.to - r.from) * e;
+			if (t < 1.0)
+				running = true;
+		}
+		apply();
+		if (!running) {
+			timer_.stop();
+			rows_.clear(); // Ruhezustand: Layout-Geometrie gilt wieder unveraendert
+		}
+	}
+
+	void snap_all()
+	{
+		if (rows_.empty())
+			return;
+		for (Row &r : rows_)
+			r.cur = r.from = r.to = 0.0;
+		drag_ = -1;
+		apply();
+		rows_.clear();
+		timer_.stop();
+	}
+
+	void apply()
+	{
+		for (const Row &r : rows_) {
+			const int top = r.lay->geometry().top() + int(std::lround(r.cur));
+			for (QWidget *w : r.ws) {
+				auto it = rel_y_.find(w);
+				const int rel = it != rel_y_.end() ? it->second : 0;
+				if (w->y() != top + rel)
+					w->move(w->x(), top + rel);
+			}
+		}
+		frame_->update(); // durchgehende Handle-Linie folgt
+	}
+
+	QWidget *frame_;
+	QVBoxLayout *layout_;
+	int first_;
+	std::vector<Row> rows_;
+	std::unordered_map<QWidget *, int> rel_y_;
+	int drag_ = -1;
+	int target_ = -1;
+	int spacing_ = 0;
+	double press_y_ = 0;
+	bool active_ = false;
+	QElapsedTimer clock_;
+	QTimer timer_;
+};
+
 class DragBar : public IconSquareButton {
 public:
+	RowSortAnimator *sorter = nullptr; // gesetzt: animierte Sortierung (commit erst beim Loslassen)
 	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
 	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
 	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
@@ -349,7 +585,10 @@ protected:
 		 * auf (Press != Hover). */
 		/* Figma Group 1 (SVG): zwei placeholder-graue 23x2-Striche, KEIN Chip-Rahmen.
 		 * Zeile y158 (h29) -> Striche y169 / y176 (Mittelpunkt-Abstand 7). */
-		const QColor line_color = tb_palette::placeholder(); // keine Press-Farbe (Johanns Regel)
+		/* Feste Farbgruppe: die Disabled-/Inactive-Gruppe der App-Palette wechselt
+		 * mit der Fensteraktivierung (aktiv weiss, inaktiv grau). Johanns Regel:
+		 * immer Normalzustand — darum unabhaengig von der Aktivierung. */
+		const QColor line_color = tb_palette::drag_line(); // keine Press-Farbe (Johanns Regel)
 		p.setPen(Qt::NoPen);
 		p.setBrush(line_color);
 		const int w = width();
@@ -371,9 +610,14 @@ protected:
 			update();
 			press_global_y_ = event->globalPosition().y();
 			start_row_ = row_index_cb ? row_index_cb() : -1;
-			// Drag-Start ab Press (ohne Farb-Hervorhebung)
-			if (drag_to_cb && start_row_ >= 0)
+			if (sorter) {
+				// Animierte Sortierung: Layout bleibt bis zum Loslassen stehen.
+				if (start_row_ >= 0 && !sorter->begin(this, press_global_y_))
+					start_row_ = -1;
+			} else if (drag_to_cb && start_row_ >= 0) {
+				// Drag-Start ab Press (ohne Farb-Hervorhebung)
 				drag_to_cb(start_row_);
+			}
 			// qApp-Filter: der Drag läuft auch weiter, wenn der Cursor den
 			// kleinen Handle verlässt -> Verschieben über mehrere Zeilen
 			// (Johann 28.11: bisher nur eine Zeile weit verschiebbar).
@@ -390,7 +634,10 @@ protected:
 			if (ev->type() == QEvent::MouseMove) {
 				auto *me = static_cast<QMouseEvent *>(ev);
 				if (me->buttons() & Qt::LeftButton) {
-					if (row_hit_cb && start_row_ >= 0) {
+					if (sorter) {
+						if (start_row_ >= 0)
+							sorter->move(me->globalPosition().y());
+					} else if (row_hit_cb && start_row_ >= 0) {
 						if (drag_to_cb && start_row_ >= 0)
 							drag_to_cb(row_hit_cb(me->globalPosition().y()));
 					} else {
@@ -429,6 +676,11 @@ private:
 		pressed_ = false;
 		start_row_ = -1;
 		update();
+		if (sorter && sorter->active())
+			sorter->finish([this](int target) {
+				if (drag_to_cb)
+					drag_to_cb(target); // bestehende Umordnung (Vektoren + Layout), genau einmal
+			});
 		// Save erst beim Loslassen — während des Drags nur live verschieben.
 		if (drag_end_cb)
 			drag_end_cb();
@@ -917,7 +1169,7 @@ protected:
 			p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
 				   Qt::AlignVCenter | Qt::AlignLeft, text);
 			p.setPen(Qt::NoPen);
-			const QColor line_color = tb_palette::placeholder(tb_pal);
+			const QColor line_color = tb_palette::drag_line(tb_pal); // wie die Regelzeilen, aktivierungsunabhaengig
 			p.setBrush(line_color);
 			const int x = r.right() - margin_right - handle_w;
 			const int cy = r.center().y();
@@ -2472,6 +2724,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	rows_layout->setContentsMargins(tb_metrics::kFramePadL, tb_metrics::kFramePadT, tb_metrics::kFramePadR,
 					tb_metrics::kFramePadB);
 	rows_layout->setSpacing(tb_metrics::kRuleRowGap); // Figma (SVG): Pitch 38 = 29 + 9
+	// Sortier-Animation der Regelzeilen (Index 0 = Kopfbar, Zeilen ab 1).
+	auto *rows_sorter = new RowSortAnimator(rows_frame, rows_layout, 1);
 
 	auto *rows_bar = new QHBoxLayout();
 	rows_bar->setContentsMargins(0, 0, 0, 0);
@@ -2549,7 +2803,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		return true;
 	};
 
-	auto add_row_edit = [this, card_widget, rows_frame, rows_layout, rows_collapsed, move_btns, collect_rows,
+	auto add_row_edit = [this, card_widget, rows_frame, rows_layout, rows_sorter, rows_collapsed, move_btns, collect_rows,
 		     label_edits, value_edits, schedule_save, fh,
 		     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
@@ -2590,6 +2844,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			split->setVisible(false);
 		auto *drag_bar = new DragBar(btn_sz, card_widget);
 		drag_bar->set_fixed_w(tb_metrics::kDragHandleW);
+		drag_bar->sorter = rows_sorter;
 		drag_bar->row_index_cb = [label_edits, ledit]() {
 			for (size_t i = 0; i < label_edits->size(); ++i)
 				if ((*label_edits)[i] == ledit)
@@ -2781,6 +3036,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_layout->setContentsMargins(tb_metrics::kFramePadL, tb_metrics::kFramePadT, tb_metrics::kFramePadR,
 				       tb_metrics::kFramePadB);
 	css_layout->setSpacing(tb_metrics::kRuleRowGap);
+	// Sortier-Animation der Regelzeilen (Index 0 = Kopfbar, Zeilen ab 1).
+	auto *css_sorter = new RowSortAnimator(css_frame, css_layout, 1);
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
 	css_bar->setSpacing(tb_metrics::kChipGap); // Figma (SVG): +/Papierkorb-Chips 30 breit, Pitch 34
@@ -2905,15 +3162,26 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		if (!c)
 			return false;
 		std::vector<TextboxStyleRule> rules;
+		std::vector<TextboxStyleRule> pending;
 		for (auto &r : *css_rows) {
 			TextboxStyleRule rule;
 			rule.name = textbox_html::sanitize_css_var_name(r.name_edit->text().toUtf8().toStdString());
 			rule.value = textbox_html::sanitize_css_value(r.getter().toUtf8().toStdString());
 			rule.type = r.type_combo->currentData().toString().toUtf8().toStdString();
-			if (rule.name.empty())
+			if (rule.name.empty()) {
+				// Unbenannte Zeile (z.B. frisch per "+"): nicht in card.style —
+				// kein CSS/JSON —, aber im Dock behalten, bis sie benannt ist.
+				rule.name = r.name_edit->text().toUtf8().toStdString();
+				pending.push_back(rule);
 				continue;
+			}
 			rules.push_back(rule);
 		}
+		const QString pend_key = QString::fromStdString(card_id);
+		if (pending.empty())
+			m_css_pending.remove(pend_key);
+		else
+			m_css_pending.insert(pend_key, pending);
 		c->style = std::move(rules);
 		apply_style_rules(*c); // bekannte Farb-/Deckkraft-Regeln auf Felder mappen
 		return true;
@@ -3060,7 +3328,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			}};
 	};
 
-	auto make_rule_row = [this, fh, btn_sz, css_frame, css_layout, css_rows, css_var_model, build_value_widget, collect_css,
+	auto make_rule_row = [this, fh, btn_sz, css_frame, css_layout, css_sorter, css_rows, css_var_model, build_value_widget, collect_css,
 			      set_dragged,
 			      schedule_save,
 			      css_collapsed](const QString &name, const QString &type, const QString &value) {
@@ -3144,6 +3412,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		row->addWidget(r.type_combo, 0, Qt::AlignVCenter);
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
+		css_drag->sorter = css_sorter;
 		css_drag->row_hit_cb = [css_rows](double global_y) {
 			if (css_rows->empty())
 				return -1;
@@ -3243,9 +3512,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 					 // isHidden statt isVisible: bei ausgeblendetem Dock ist isVisible()
 					 // immer false -> neues Wert-Widget blieb nach Reopen versteckt.
 					 rr.value_widget->setVisible(!rr.name_edit->isHidden());
+					 if (rr.value_widget->inherits("QComboBox"))
+						 rr.value_widget->setAccessibleName(
+							 QStringLiteral("Wert der CSS-Regel %1").arg(rr.name_edit->text()));
 					 if (lay && pos >= 0)
-						 lay->insertWidget(pos, built2.first);
+						 lay->insertWidget(pos, built2.first, 1, Qt::AlignVCenter);
 					 oldw->deleteLater();
+					 // Typwechsel speichern (vorher nur UI — nach Neustart kam der alte Typ zurueck).
+					 oc();
 				 });
 	};
 
@@ -3312,15 +3586,25 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		seed("--box-x", "px", QString::number(c->box_x) + QStringLiteral("px"));
 		seed("--box-y", "px", QString::number(c->box_y) + QStringLiteral("px"));
 		seed("--box-scale", "enum", QString::number(c->box_scale));
+		// Noch unbenannte Zeilen (per "+" angelegt) bleiben bis zur Benennung sichtbar.
+		const auto pend = m_css_pending.value(QString::fromStdString(card_id));
+		for (const auto &pr : pend)
+			make_rule_row(QString::fromUtf8(pr.name.c_str()),
+				      QString::fromUtf8((pr.type.empty() ? std::string("text") : pr.type).c_str()),
+				      QString::fromUtf8(pr.value.c_str()));
 		refresh_item(); // Johann 02.12: Zeilen neu gebaut — Item-Höhe neu
 		};
 
 	rebuild_css_rows();
 
-	connect(css_add_btn, &QPushButton::clicked, this, [this, make_rule_row, collect_css, schedule_save]() {
+	connect(css_add_btn, &QPushButton::clicked, this, [this, card_id, make_rule_row, collect_css, schedule_save]() {
 		make_rule_row(QStringLiteral("--"), QStringLiteral("text"), QString());
+		// collect_css merkt die unbenannte Zeile in m_css_pending vor — der
+		// Rebuild baut sie wieder auf (vorher verschwand sie sofort wieder).
 		if (collect_css())
 			schedule_save();
+		// Eingeklappt waere die neue Zeile unsichtbar: Section aufklappen.
+		m_css_collapsed[QString::fromStdString(card_id)] = false;
 		rebuild_deferred(); // Johann 03.12: neue Zeile -> Box neu aufbauen
 	});
 
