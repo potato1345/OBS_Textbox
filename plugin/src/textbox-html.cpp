@@ -42,6 +42,7 @@
 #include <iomanip>
 #include <map>
 #include <mutex>
+#include <regex>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -1154,6 +1155,16 @@ std::vector<std::string> list_template_ids()
 	return ids;
 }
 
+std::string css_with_reload_nonce(const std::string &css, int nonce)
+{
+	// Alte Nonce-Kommentare (auch mehrfach hintereinander aus aelteren Versionen)
+	// entfernen, damit hoechstens einer im CSS steht.
+	static const std::regex re(R"(/\*\s*tb_reload\b[^*]*\*/)");
+	std::string out = std::regex_replace(css, re, "");
+	out += "/* tb_reload " + std::to_string(nonce) + " */";
+	return out;
+}
+
 bool reload_browser_source(obs_source_t *source)
 {
 	if (!source)
@@ -1185,8 +1196,13 @@ bool reload_browser_source(obs_source_t *source)
 	if (!sd)
 		return false;
 	static std::atomic<int> nonce{0};
-	std::string css = obs_data_get_string(sd, "css");
-	css += "/* tb_reload " + std::to_string(++nonce) + " */";
+	// Der Zähler startet pro OBS-Lauf neu: ergäbe sich exakt das gespeicherte CSS
+	// (z. B. "tb_reload 1" aus dem letzten Lauf), würde obs-browser das Update als
+	// unverändert verwerfen -> Nonce weiterzählen, bis sich das CSS unterscheidet.
+	const std::string old_css = obs_data_get_string(sd, "css");
+	std::string css = css_with_reload_nonce(old_css, ++nonce);
+	while (css == old_css)
+		css = css_with_reload_nonce(old_css, ++nonce);
 	obs_data_set_string(sd, "css", css.c_str());
 	obs_source_update(source, sd);
 	obs_data_release(sd);
@@ -1508,9 +1524,21 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 	if (safe_id.empty())
 		return false;
 
+	// "Leeren" ist persistent: geleerte Karten schreiben eine leere Disk-HTML
+	// (wie update_everywhere(clear=true)), bis erneut gesendet/bearbeitet wird.
+	TextboxCard blank;
+	if (card.cleared) {
+		blank = card;
+		blank.zeile1.clear();
+		blank.zeile2.clear();
+		blank.zeile3.clear();
+		blank.rows.clear();
+	}
+	const TextboxCard &disk_card = card.cleared ? blank : card;
+
 	std::string html;
-	if (!card.template_id.empty()) {
-		html = render_template_html(card, card.template_id, false, settings, dir);
+	if (!disk_card.template_id.empty()) {
+		html = render_template_html(disk_card, disk_card.template_id, false, settings, dir);
 		if (html.empty()) {
 #ifndef TEXTBOX_TEST_NO_OBS
 			obs_log(LOG_WARNING,
@@ -1528,7 +1556,7 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 			obs_log(LOG_INFO, "Textbox: index.html (classic) nicht gefunden, nutze Fallback-Template");
 #endif
 		}
-		html = render_card_html(card, repo_html, settings, dir);
+		html = render_card_html(disk_card, repo_html, settings, dir);
 	}
 
 	const std::string full_path = dir + "/" + safe_id + ".html";
@@ -1559,6 +1587,8 @@ void push_update(obs_source_t *src, const TextboxCard &card, bool clear,
 {
 	if (!src)
 		return;
+	// Persistentes "Leeren": geleerte Karten pushen leer, bis erneut gesendet wird.
+	clear = clear || card.cleared;
 
 	const std::string box_bg =
 		format_rgba(card.box_color.empty() ? "#ffffff" : card.box_color, 0xFFFFFFu, card.box_opacity);

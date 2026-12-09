@@ -137,6 +137,8 @@ TextboxCard card_from_json(const nlohmann::json &item)
 		c.box_scale = item["box_scale"].get<double>();
 	if (item.contains("template_id") && item["template_id"].is_string())
 		c.template_id = item["template_id"].get<std::string>();
+	if (item.contains("cleared") && item["cleared"].is_boolean())
+		c.cleared = item["cleared"].get<bool>();
 	// CSS-Regeln sind die authoritative Quelle für Farben/Deckkraft.
 	apply_style_rules(c);
 	return c;
@@ -157,7 +159,7 @@ nlohmann::json card_to_json(const TextboxCard &c)
 	nlohmann::json style = nlohmann::json::array();
 	for (const auto &s : c.style)
 		style.push_back({{"name", s.name}, {"value", s.value}, {"type", s.type}});
-	return {
+	nlohmann::json j = {
 		{"id", c.id},
 		{"zeile1", legacy_value(0)},
 		{"zeile2", legacy_value(1)},
@@ -184,6 +186,10 @@ nlohmann::json card_to_json(const TextboxCard &c)
 		{"box_scale", c.box_scale},
 		{"template_id", c.template_id},
 	};
+	// optional: nur schreiben, wenn gesetzt (unveraenderte Karten bleiben byte-gleich).
+	if (c.cleared)
+		j["cleared"] = true;
+	return j;
 }
 
 // hält next_id >= höchste Karten-Nummer, damit neue IDs nicht kollidieren.

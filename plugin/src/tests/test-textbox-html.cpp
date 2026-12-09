@@ -287,6 +287,16 @@ int main()
 			jt1.value("vn", nlohmann::json::array())[0].get<std::string>() == "--zeile-1" && jt2.is_object() &&
 			jt2.size() == 21 && jt2.value("template_id", "") == "rounded",
 			"4d. push_update (IMP-G): JSON hat 21 Schlüssel (inkl. box_x/box_y/box_scale) + template_id + zeilen/style/vn (auch bei clear=true)");
+
+		// 4e. persistentes "Leeren": card.cleared pusht leer, auch mit clear=false
+		TextboxCard c_clr = c;
+		c_clr.cleared = true;
+		textbox_html::push_update(dummy_src, c_clr, false);
+		const nlohmann::json jcl =
+			nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
+		check(jcl.is_object() && jcl.value("zeile1", "x").empty() &&
+			      jcl.value("zeile3", "x").empty() && jcl.value("box_opacity", -1) == 0,
+		      "4e. push_update: card.cleared=true pusht leere Zeilen und box_opacity=0");
 	}
 
 	// 5. normalize_anim_src: Data-URI, relativ + Traversal-Guard, http/https, portable Absolutpfade
@@ -356,6 +366,23 @@ int main()
 		check(wrote && written_html.find("custom-template-marker") != std::string::npos &&
 		      written_html.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "5e. write_card (#5): nutzt settings.textbox_path Override vor Dev-Fallback");
+
+		// 5g: persistentes "Leeren" — card.cleared schreibt eine HTML ohne Zeilentext
+		{
+			TextboxCard c_clr = c_wr;
+			c_clr.cleared = true;
+			std::string clr_path;
+			const bool wrote_clr = textbox_html::write_card(c_clr, clr_path, st);
+			const std::string clr_html =
+				wrote_clr ? read_file_utf8(std::filesystem::u8path(clr_path)) : "";
+			check(written_html.find("GL 400") != std::string::npos && wrote_clr &&
+				      clr_html.find("custom-template-marker") != std::string::npos &&
+				      clr_html.find("GL 400") == std::string::npos,
+			      "5g. write_card: cleared=true schreibt leere Zeilen (Text bleibt im Zustand)");
+			// Datei wieder mit Text überschreiben (Zustand wie nach 5e)
+			std::string tmp_path;
+			textbox_html::write_card(c_wr, tmp_path, st);
+		}
 
 		// 5f: IMP-P — sanitize_card_id + write_card gegen Pfad-Traversierung
 		{
@@ -515,6 +542,28 @@ int main()
 		      "7c. repo_listener_two_pass: positionelles setVar vor vn-Loop (erster Durchlauf vor zweitem)",
 		      "pos_first_setvar=" + std::to_string(pos_first_setvar) +
 		      " pos_vn_loop=" + std::to_string(pos_vn_loop));
+	}
+
+	// 8. css_with_reload_nonce: höchstens ein tb_reload-Kommentar, alte (auch doppelte) entfernt
+	{
+		auto count = [](const std::string &s) {
+			int n = 0;
+			for (std::size_t p = 0; (p = s.find("tb_reload", p)) != std::string::npos; ++p)
+				++n;
+			return n;
+		};
+		const std::string base = "body { margin: 0px auto; overflow: hidden; }";
+		const std::string r1 = textbox_html::css_with_reload_nonce(base, 1);
+		const std::string r2 = textbox_html::css_with_reload_nonce(r1, 2);
+		const std::string legacy = base + "/* tb_reload 1 *//* tb_reload 1 */";
+		const std::string r3 = textbox_html::css_with_reload_nonce(legacy, 7);
+		check(r1 == base + "/* tb_reload 1 */", "8a. css_with_reload_nonce: hängt genau einen Kommentar an", r1);
+		check(r2 == base + "/* tb_reload 2 */" && count(r2) == 1,
+		      "8b. css_with_reload_nonce: zweiter Reload ersetzt den alten Kommentar", r2);
+		check(r3 == base + "/* tb_reload 7 */" && count(r3) == 1,
+		      "8c. css_with_reload_nonce: doppelte Alt-Kommentare werden bereinigt", r3);
+		check(textbox_html::css_with_reload_nonce("", 3) == "/* tb_reload 3 */",
+		      "8d. css_with_reload_nonce: leeres CSS");
 	}
 
 	if (g_failures > 0) {

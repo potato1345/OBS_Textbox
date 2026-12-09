@@ -175,8 +175,8 @@ public:
 
 
 
-	// Self-healing: Karten mit Inhalt garantiert eine Browser-Quelle in der
-	// aktuellen Szene haben (läuft, sobald das Frontend geladen ist).
+	// Start-Heal (einmal bei FINISHED_LOADING / nach Sammlungswechsel): Karten-HTML
+	// neu schreiben und vorhandene Browser-Quellen neu laden; legt nichts an.
 	void ensure_card_sources();
 
 public slots:

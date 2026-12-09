@@ -1001,6 +1001,23 @@ struct DockSaveScheduler {
 // Pro Dock-Instanz ein Scheduler; überlebt das Dock kurz (via QPointer im Timer).
 std::map<const TextboxDock *, DockSaveScheduler> g_dock_schedulers;
 
+// Platzierungen gelöschter/entfernter Karten-Quellen (Karten-ID -> Szene/Transform/...).
+// Undo/Restore legt eine Quelle nur dann neu an, wenn die Karte vorher eine hatte —
+// und zwar dort, wo sie war (nicht zentriert in der aktuellen Szene).
+std::map<std::string, std::vector<textbox_scene::SourcePlacement>> g_removed_placements;
+
+// true, sobald OBS_FRONTEND_EVENT_FINISHED_LOADING kam (Szenensammlung geladen).
+bool g_frontend_loaded = false;
+
+// Karte hat mindestens eine nicht-leere Zeile (gleiche Prüfung wie der Start-Heal).
+bool card_has_any_text(const TextboxCard &card)
+{
+	for (const auto &r : effective_rows(card))
+		if (!r.value.empty())
+			return true;
+	return false;
+}
+
 // Sichert den aktuellen Kartenstand für einstufiges Undo und aktiviert den Undo-Button.
 void capture_undo_snapshot(const TextboxDock *dock, TextboxState &state)
 {
@@ -1804,29 +1821,46 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 }
 
 #ifdef ENABLE_FRONTEND_API
-// Frontend-Event: heilt fehlende Karten-Sources nach dem Laden der
-// Szenensammlung und nach Szenenwechsel (die Quelle gehört pro Szene).
+// Frontend-Event: einmaliger Heal + Template-Reload, sobald die Szenensammlung
+// geladen ist (FINISHED_LOADING) bzw. nach einem Wechsel der Szenensammlung.
+// KEIN Heal bei Szenenwechsel: der hätte jede neu geöffnete Szene mit allen
+// Karten-Quellen gefüllt, gelöschte Quellen zurückgeholt und ausgeblendete
+// Items wieder eingeblendet.
 void textbox_self_heal_event(obs_frontend_event event, void *data)
 {
-	if (event != OBS_FRONTEND_EVENT_FINISHED_LOADING && event != OBS_FRONTEND_EVENT_SCENE_CHANGED)
-		return;
 	auto *dock = static_cast<TextboxDock *>(data);
-	if (dock)
-		dock->ensure_card_sources();
+	switch (event) {
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
+		g_frontend_loaded = true;
+		if (dock)
+			dock->ensure_card_sources();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+		// Gesicherte Platzierungen gehören zur alten Sammlung.
+		g_removed_placements.clear();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+		// Beim Start kommt das Event ggf. vor FINISHED_LOADING — dort heilt
+		// FINISHED_LOADING einmal; danach nur echte Sammlungswechsel.
+		if (g_frontend_loaded && dock)
+			dock->ensure_card_sources();
+		break;
+	default:
+		break;
+	}
 }
 #endif
 
 void TextboxDock::ensure_card_sources()
 {
+	// Spec F2b: Karten-HTML aus Zustand + Vorlagen neu erzeugen und die
+	// vorhandenen Browser-Quellen neu laden (inkl. events_listen-Heal). Legt
+	// KEINE Quellen an und ändert keine Sichtbarkeit: die Szenensammlung ist die
+	// Wahrheit darüber, wo (und ob) eine Karten-Quelle platziert ist.
 	for (const auto &card : state_.cards) {
 		if (cancel_ && *cancel_)
 			break;
-		bool has_text = false;
-		for (const auto &r : effective_rows(card))
-			if (!r.value.empty())
-				has_text = true;
-		if (has_text)
-			textbox_scene::send_to_current_scene(card, state_.settings);
+		textbox_scene::reload_everywhere(card, state_.settings);
 	}
 }
 
@@ -2484,14 +2518,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Dock geöffnet/registriert");
 
-	// Spec F2b: Karten-HTML ab Start aus Zustand + Vorlagen neu erzeugen und die
-	// Browser-Dokumente neu laden — so wirken Vorlagen (auch Vorlagen-Ordner-
-	// Änderungen) ohne Dock-Interaktion und HTML bleibt konsistent mit dem State.
-	for (const auto &card : state_.cards) {
-		if (cancel_ && *cancel_)
-			break;
-		textbox_scene::reload_everywhere(card, state_.settings);
-	}
+	// Spec F2b: Der Start-Reload (Karten-HTML aus Zustand + Vorlagen neu erzeugen,
+	// Browser-Dokumente neu laden) läuft in ensure_card_sources() bei
+	// OBS_FRONTEND_EVENT_FINISHED_LOADING — hier im Konstruktor existiert die
+	// Szenensammlung noch nicht (jeder Reload fand 0 Browser-Quellen).
 
 	// Self-healing via Frontend-Event (Szenen nach Dock-Aufbau laden).
 #ifdef ENABLE_FRONTEND_API
@@ -2773,7 +2803,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// IMP-G: Zeilen dynamisch (1..8) — Label + Wert, mit +/- Steuerung.
 	const std::string card_id = card.id;
 	auto schedule_save = [this, card_id]() {
-		if (const TextboxCard *c = find_card_mut(card_id)) {
+		if (TextboxCard *c = find_card_mut(card_id)) {
+			// Bearbeiten hebt ein vorheriges "Leeren" auf (Quelle zeigt wieder Text).
+			c->cleared = false;
 			push_card_live(*c, state_.settings);
 				}
 				mark_card_dirty_and_schedule(this, card_id);
@@ -3978,13 +4010,22 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	connect(to_scene_btn, &QPushButton::clicked, this, [this, card_id]() {
 		if (TextboxCard *c = find_card_mut(card_id)) {
 			blog(LOG_INFO, "[textbox] Sende Karte '%s' an aktuelle Szene", card_id.c_str());
-			textbox_scene::send_to_current_scene(*c, state_.settings);
+			// Explizites Senden hebt ein vorheriges "Leeren" auf und blendet das Item ein.
+			if (c->cleared) {
+				c->cleared = false;
+				save_state();
+			}
+			textbox_scene::send_to_current_scene(*c, state_.settings, true);
 		}
 	});
 
 	connect(clear_src_btn, &QPushButton::clicked, this, [this, card_id]() {
 		if (TextboxCard *c = find_card_mut(card_id)) {
 			capture_undo_snapshot(this, state_); // IMP-Q: Undo stellt den Text wieder her
+			// Persistent leeren: Szenenwechsel, Neustart, Reload und Heal schreiben
+			// die Quelle leer, bis "Zu Szene" oder eine Bearbeitung kommt.
+			c->cleared = true;
+			save_state();
 			textbox_scene::update_everywhere(*c, true, state_.settings);
 		}
 	});
@@ -3999,7 +4040,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		std::filesystem::remove(std::filesystem::u8path(textbox_html::cards_dir() + "/" +
 								textbox_html::sanitize_card_id(card_id) + ".html"),
 					ec);
-		textbox_scene::remove_everywhere(card_id);
+		// Platzierung sichern: Undo legt die Quelle dort wieder an, wo sie war.
+		auto placements = textbox_scene::remove_everywhere(card_id);
+		if (!placements.empty())
+			g_removed_placements[card_id] = std::move(placements);
 		rebuild_rows();
 	});
 
@@ -4013,6 +4057,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		const std::string new_id = nc.id;
 		nc = copy;
 		nc.id = new_id;
+		nc.cleared = false; // neue Karte: wie bisher mit Text senden
 		create_row_item(nc);
 		update_card_list_height();
 		refresh_top_row();
@@ -4055,12 +4100,22 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			return false;
 		}();
 		c->id = new_id;
-		textbox_scene::remove_everywhere(card_id);
 		save_state();
-		if (had_text)
-			textbox_scene::send_to_current_scene(*c, state_.settings);
-		else
+		// Vorhandene Quelle umbenennen (obs_source_set_name) statt löschen + neu
+		// anlegen: alle Szenen-Items behalten Transform, Filter, Crop und Ebene.
+		if (textbox_scene::rename_source(card_id, *c, state_.settings)) {
+			textbox_scene::update_everywhere(*c, false, state_.settings);
+		} else if (textbox_scene::source_exists(card_id)) {
+			// Fallback (neuer Name schon belegt): bisheriges Verhalten.
+			textbox_scene::remove_everywhere(card_id);
+			if (had_text)
+				textbox_scene::send_to_current_scene(*c, state_.settings);
+			else
+				textbox_scene::reload_everywhere(*c, state_.settings);
+		} else {
+			// Keine Quelle vorhanden: nur HTML unter der neuen ID schreiben.
 			textbox_scene::reload_everywhere(*c, state_.settings);
+		}
 		// Widget mit neuer ID neu aufbauen (alte Handler capturen die alte ID).
 		rebuild_rows();
 		// IMP-R: Dirty-Eintrag mit der NEUEN ID (die alte ID existiert nicht mehr).
@@ -4596,23 +4651,45 @@ void TextboxDock::on_add_card()
 
 void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_ids)
 {
-	for (const auto &old_id : previous_ids) {
+	auto was_present = [&previous_ids](const std::string &id) {
+		return std::find(previous_ids.begin(), previous_ids.end(), id) != previous_ids.end();
+	};
+	for (std::size_t i = 0; i < previous_ids.size(); ++i) {
 		if (cancel_ && *cancel_)
 			return;
-		if (!state_.find(old_id)) {
-			textbox_scene::remove_everywhere(old_id);
+		const std::string &old_id = previous_ids[i];
+		if (state_.find(old_id))
+			continue;
+		// Undo einer ID-Umbenennung: an derselben Listenposition steht jetzt eine
+		// ID ohne Quelle -> vorhandene Quelle umbenennen statt löschen + neu
+		// anlegen (Szenen-Items behalten Transform/Filter/Crop).
+		if (i < state_.cards.size()) {
+			const TextboxCard &nc = state_.cards[i];
+			if (!was_present(nc.id) && !textbox_scene::source_exists(nc.id) &&
+			    textbox_scene::source_exists(old_id) &&
+			    textbox_scene::rename_source(old_id, nc, state_.settings))
+				continue;
 		}
+		auto placements = textbox_scene::remove_everywhere(old_id);
+		if (!placements.empty())
+			g_removed_placements[old_id] = std::move(placements);
 	}
 	for (const auto &card : state_.cards) {
 		if (cancel_ && *cancel_)
 			return;
 		// IMP-L3: Nach Undo eines Löschens existiert die Browser-Quelle nicht
-		// mehr — update_everywhere würde sie nie reanlegen. Fehlende Quelle
-		// wird in der aktuellen Szene reangelegt (write_card + obs_scene_add).
+		// mehr — update_everywhere würde sie nie reanlegen. Neu angelegt wird
+		// sie nur, wenn die Karte vorher eine hatte (gesicherte Platzierung) und
+		// Text zeigt — dann dort, wo sie war. Leere Karten bekommen keine Quelle.
 		if (!textbox_scene::source_exists(card.id)) {
-			textbox_scene::send_to_current_scene(card, state_.settings);
-			continue;
+			auto it = g_removed_placements.find(card.id);
+			if (it != g_removed_placements.end() && card_has_any_text(card) && !card.cleared &&
+			    textbox_scene::restore_source(card, state_.settings, it->second) > 0) {
+				g_removed_placements.erase(it);
+				continue;
+			}
 		}
+		// Quelle vorhanden: live aktualisieren; sonst nur die Karten-HTML schreiben.
 		textbox_scene::update_everywhere(card, false, state_.settings);
 	}
 }
@@ -4681,6 +4758,7 @@ void TextboxDock::apply_import_result(const textbox_import::TextboxImportResult 
 		// IMP-R: importierte Zeilen überschreiben alte rows (rows gewinnen
 		// sonst in effective_rows und der Import wäre unsichtbar).
 		state_.cards[i].rows.clear();
+		state_.cards[i].cleared = false; // neuer Inhalt hebt "Leeren" auf
 	}
 	// Überzählige Bestandskarten bereinigen, damit keine alten Einträge stehen bleiben.
 	for (std::size_t i = total_items; i < state_.cards.size(); ++i) {
@@ -5531,6 +5609,7 @@ void TextboxDock::on_open_import_dialog()
 			state_.cards[i].zeile3 = pending_ai_res->items[i].zeile3;
 			// IMP-R: rows fallen auf die neuen zeile1..3 zurueck.
 			state_.cards[i].rows.clear();
+			state_.cards[i].cleared = false; // neuer Inhalt hebt "Leeren" auf
 		}
 		// Überzählige Bestandskarten bereinigen, damit keine alten Einträge stehen bleiben.
 		for (std::size_t i = n; i < state_.cards.size(); ++i) {

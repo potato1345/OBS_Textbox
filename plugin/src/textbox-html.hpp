@@ -92,6 +92,10 @@ std::string resolve_textbox_path(const TextboxSettings &settings = TextboxSettin
 // -> Reload). false bei nullptr / ohne Reload-Prozedur / im Test-Modus.
 bool reload_browser_source(obs_source_t *source);
 
+// Entfernt alle vorhandenen "/* tb_reload N */"-Kommentare aus css und haengt genau
+// einen neuen mit nonce an (CSS waechst bei wiederholten Reloads nicht mehr).
+std::string css_with_reload_nonce(const std::string &css, int nonce);
+
 // Erzeugt das self-contained HTML der Karte (Template unten) und schreibt es nach
 // cards_dir() + "/" + card.id + ".html" (UTF-8, via std::filesystem::u8path).
 // true bei Erfolg. path_out = voller Pfad der Datei (UTF-8).

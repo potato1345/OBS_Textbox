@@ -19,6 +19,7 @@
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -85,6 +86,25 @@ int main()
 			  s2.cards[0].box_opacity == c.box_opacity;
 		check(ok, "1. save->load Roundtrip inkl. Umlaut in zeile3",
 		      save_err + " " + load_err);
+
+		// 1b. optionales Feld "cleared": alte Dateien (ohne Feld) -> false; true überlebt Roundtrip
+		const bool old_default = load_err.empty() && s2.cards.size() == 1 && !s2.cards[0].cleared;
+		std::string raw;
+		{
+			std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+			std::ostringstream ss;
+			ss << in.rdbuf();
+			raw = ss.str();
+		}
+		s1.cards[0].cleared = true;
+		const std::string save_err2 = s1.save(path);
+		TextboxState s3;
+		const std::string load_err3 = s3.load(path);
+		check(old_default && raw.find("\"cleared\"") == std::string::npos && save_err2.empty() &&
+			      load_err3.empty() && s3.cards.size() == 1 && s3.cards[0].cleared &&
+			      s3.cards[0].zeile1 == c.zeile1,
+		      "1b. cleared: Default false, nur bei true geschrieben, Roundtrip erhält Text",
+		      save_err2 + " " + load_err3);
 	}
 
 	// 2. load() auf nicht existierender Datei -> leerer State, Rückgabe ""
@@ -1039,6 +1059,6 @@ colors:
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;
 	}
-	std::cout << "All 33 checks passed.\n";
+	std::cout << "All 34 checks passed.\n";
 	return 0;
 }

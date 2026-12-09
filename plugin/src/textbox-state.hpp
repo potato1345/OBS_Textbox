@@ -48,6 +48,9 @@ struct TextboxCard {
 	std::string template_id = ""; // "" = classic (CSS-Injektion in index.html)
 	std::vector<TextboxRow> rows; // dynamische Zeilen (max kMaxCardRows); leer = Legacy zeile1..3
 	std::vector<TextboxStyleRule> style; // generelle CSS-Regeln (--name: value)
+	// "Leeren": Browser-Quelle bleibt leer, bis erneut "Zu Szene" gesendet oder die
+	// Karte bearbeitet wird (optional im JSON, Default false — alte Dateien laden unveraendert).
+	bool cleared = false;
 
 	bool operator==(const TextboxCard &other) const
 	{
@@ -65,7 +68,7 @@ struct TextboxCard {
 		       anim_y == other.anim_y && box_x == other.box_x &&
 		       box_y == other.box_y && box_scale == other.box_scale &&
 		       template_id == other.template_id &&
-		       rows == other.rows && style == other.style;
+		       rows == other.rows && style == other.style && cleared == other.cleared;
 	}
 };
 /**
