@@ -122,6 +122,9 @@ class SearchPopup : public QWidget {
 	Q_OBJECT
 public:
 	explicit SearchPopup(QWidget *parent = nullptr);
+	// Raeumt die globalen Outside-Klick-Filter ab, falls das Popup sichtbar
+	// zerstoert wird (dann laeuft kein hideEvent mehr -> sonst dangling).
+	~SearchPopup() override;
 	void setView(SearchReorderView *view);
 	SearchReorderView *view() const { return view_; }
 
@@ -203,9 +206,20 @@ private:
 	void apply_top_row_margins(); // Johann 02.12: Top-Row-Margins/Combo-Breite nach finaler Groesse
 	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
 	void rebuild_deferred(); // Johann 03.12: Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
+	// Kartenliste: Mindesthoehe = Summe der Item-Hoehen (Qt-6.8-Scroll-Workaround,
+	// dock_scroll_ scrollt nur darueber). Nach JEDER Item-Hoehen-Aenderung rufen.
+	void update_card_list_height();
+	// Karten-Suche: Zeilen des Such-Popups nach dem aktuellen Suchtext ein-/ausblenden.
+	void apply_search_filter();
+	// Karten-Suche: Eintragstext einer Karte (eine Regel fuer alle Pfade: id + zeile3).
+	void update_search_entry(const std::string &card_id);
+	// Such-Popup schliessen (Dock versteckt/abgedockt/verschoben, OBS inaktiv).
+	void hide_search_popup(const char *why);
+	bool dock_signals_connected_ = false;
 	int m_icon_sz_applied = -1;
 protected:
 	void showEvent(QShowEvent *event) override;
+	void hideEvent(QHideEvent *event) override; // Such-Popup mit dem Dock schliessen
 	// PTZ recalct seine Groesse in resizeEvent — der Dock-Resize occurs erst
 	// nach Theme/Font-Anwendung, also fangt er die vergroesserte Schrift.
 	void resizeEvent(QResizeEvent *event) override;

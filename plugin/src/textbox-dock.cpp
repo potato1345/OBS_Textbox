@@ -49,6 +49,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QIcon>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -1507,6 +1508,25 @@ void SearchPopup::hideEvent(QHideEvent *event)
 	QWidget::hideEvent(event);
 }
 
+SearchPopup::~SearchPopup()
+{
+	// Sichtbar zerstoert (Dock/OBS schliesst): ~QWidget versteckt erst nach dem
+	// SearchPopup-Teil, hideEvent laeuft dann nicht mehr -> globale Filter hier
+	// abmelden, sonst zeigen sie auf freigegebenen Speicher und bleiben an qApp.
+	if (g_popup_outside_filter.popup == this) {
+		g_popup_outside_filter.popup = nullptr;
+		if (qApp)
+			qApp->removeEventFilter(&g_popup_outside_filter);
+	}
+#ifdef Q_OS_WIN
+	if (g_popup_native_press.popup == this) {
+		g_popup_native_press.popup = nullptr;
+		if (qApp)
+			qApp->removeNativeEventFilter(&g_popup_native_press);
+	}
+#endif
+}
+
 bool SearchPopup::eventFilter(QObject *obj, QEvent *ev)
 {
 	// Debug-Spur: Qt-Hover/Leave/Press beim Popup (Johann: Popup schließt bei Hover)
@@ -1921,6 +1941,18 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		card_search_->setSearchPopup(search_popup_);
 		// View muss Popup schließen können (für hidePopup)
 		order_view->hide_popup_cb = [this]() { card_search_->hidePopup(); };
+		// Topmost-Tool-Fenster: wechselt der User in ein anderes Programm, darf
+		// das Popup nicht ueber dessen Fenstern stehen bleiben. Kurz verzoegert
+		// und erneut geprueft, damit ein Fensterwechsel innerhalb von OBS
+		// (z. B. Klick ins Popup selbst) es nicht schliesst.
+		connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
+			if (st == Qt::ApplicationActive)
+				return;
+			QTimer::singleShot(80, this, [this]() {
+				if (QGuiApplication::applicationState() != Qt::ApplicationActive)
+					hide_search_popup("OBS inactive");
+			});
+		});
 	}
 
 	// Figma Runde 4: Header-Container OHNE eigenen Rahmen; darin ZWEI getrennte
@@ -2087,6 +2119,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 					card_search_->setCurrentIndex(-1);
 					card_search_->lineEdit()->setText(saved_search);
 				}
+				// setRowHidden-Flags haften an Zeilenpositionen, Texte/IDs sind
+				// gerade gewandert -> Filter auf die neuen Inhalte neu anwenden.
+				apply_search_filter();
 			}
 		};
 	// SearchReorderView reorder_cb jetzt setzen
@@ -2100,11 +2135,13 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 			tbCardList_->clear();
 			for (const auto &card : state_.cards)
 				create_row_item(card);
+			update_card_list_height();
 			if (card_search_ && card_search_->lineEdit() && !saved_search.isEmpty()) {
 				const QSignalBlocker blocker(card_search_);
 				card_search_->setCurrentIndex(-1);
 				card_search_->lineEdit()->setText(saved_search);
 			}
+			apply_search_filter();
 		};
 		// select_cb: Klick auf eine Zeile (nicht Handle) → Auswahl
 		// Die gleiche Logik wie der activated-Lambda unten, nur direkt.
@@ -2119,15 +2156,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		};
 	}
 	if (card_search_->lineEdit()) {
-		QObject::connect(card_search_->lineEdit(), &QLineEdit::textEdited, card_search_, [this](const QString &text) {
-			auto *v = static_cast<SearchReorderView *>(card_search_->view());
-			
-			const QString q = text.trimmed();
-			for (int i = 0; i < card_search_->count(); ++i) {
-				const bool match = q.isEmpty() || card_search_->itemText(i).contains(q, Qt::CaseInsensitive)
-					|| card_search_->itemData(i).toString().contains(q, Qt::CaseInsensitive);
-				v->setRowHidden(i, !match);
-			}
+		QObject::connect(card_search_->lineEdit(), &QLineEdit::textEdited, card_search_, [this](const QString &) {
+			apply_search_filter();
 			card_search_->showPopup();
 		});
 	}
@@ -2528,6 +2558,9 @@ bool TextboxDock::eventFilter(QObject *watched, QEvent *event)
 	 * QApplication-Palette live; darauf ohne Neustart neu einfaerben. */
 	if (watched == qApp && event->type() == QEvent::ApplicationPaletteChange)
 		schedule_palette_refresh();
+	// Dock-Fenster (OBS-Hauptfenster oder schwebendes Dock) bewegt: Popup zu.
+	if (event->type() == QEvent::Move && search_popup_ && search_popup_->isVisible() && watched == window())
+		hide_search_popup("window moved");
 	if (watched == profil_select_ && profil_select_ &&
 	    (event->type() == QEvent::Resize || event->type() == QEvent::Show))
 		position_profil_del_btn();
@@ -2702,7 +2735,35 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				if (vw > 0)
 					sh.setWidth(vw);
 				item->setSizeHint(sh);
+				update_card_list_height();
 				tbCardList_->viewport()->update();
+				// Frisch eingefuegte Widgets (neue Regelzeile) sind erst nach dem
+				// naechsten Event-Loop gepolisht/sichtbar -> sizeHint war noch alt und
+				// die Karte quetschte die Zeilen. Einmal nachmessen; Item ueber das
+				// Widget suchen (ein Rebuild kann das Item inzwischen geloescht haben).
+				// QLayout::addChildWidget zeigt neue Kinder erst per Queued-Call; deshalb
+				// im naechsten Loop UND kurz danach messen.
+				const auto remeasure = [this, card_widget]() {
+					for (int i = 0; i < tbCardList_->count(); ++i) {
+						QListWidgetItem *it = tbCardList_->item(i);
+						if (tbCardList_->itemWidget(it) != card_widget)
+							continue;
+						card_widget->layout()->activate();
+						card_widget->updateGeometry();
+						QSize sh2 = card_widget->sizeHint();
+						const int vw2 = tbCardList_->width() - tb_metrics::kCardWidthInset;
+						if (vw2 > 0)
+							sh2.setWidth(vw2);
+						if (sh2 != it->sizeHint()) {
+							it->setSizeHint(sh2);
+							update_card_list_height();
+							tbCardList_->viewport()->update();
+						}
+						break;
+					}
+				};
+				QTimer::singleShot(0, card_widget, remeasure);
+				QTimer::singleShot(60, card_widget, remeasure);
 			};
 
 	// Titel leer: der Header ist lbl_rows (mit Buttons). Der QGroupBox-Titel war ein
@@ -2803,7 +2864,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		return true;
 	};
 
-	auto add_row_edit = [this, card_widget, rows_frame, rows_layout, rows_sorter, rows_collapsed, move_btns, collect_rows,
+	auto add_row_edit = [this, card_id, card_widget, rows_frame, rows_layout, rows_sorter, rows_collapsed, move_btns, collect_rows,
 		     label_edits, value_edits, schedule_save, fh,
 		     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
@@ -2903,13 +2964,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				rows_layout->insertItem(target + 1, it);
 			}
 		};
-		drag_bar->drag_end_cb = [label_edits, value_edits, collect_rows, schedule_save]() {
+		drag_bar->drag_end_cb = [this, card_id, label_edits, value_edits, collect_rows, schedule_save]() {
 			for (auto *e : *label_edits)
 				e->setStyleSheet(QString());
 			for (auto *e : *value_edits)
 				e->setStyleSheet(QString());
 			if (collect_rows())
 				schedule_save();
+			update_search_entry(card_id); // Zeilen-Reihenfolge bestimmt zeile3
 		};
 		if (*rows_collapsed) {
 			ledit->setVisible(false);
@@ -2925,34 +2987,20 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		return std::make_pair(ledit, vedit);
 	};
 
-	auto update_search_entry = [this, card_id](const QString &text) {
-		if (!card_search_)
-			return;
-		const QSignalBlocker blocker(card_search_);
-		const QString prev_text = card_search_->currentText();
-		const QString id_q = QString::fromUtf8(card_id.c_str());
-		for (int j = 0; j < card_search_->count(); ++j) {
-			if (card_search_->itemData(j).toString() == id_q) {
-				card_search_->setItemText(j, card_search_label(id_q, text));
-				break;
-			}
-		}
-		if (card_search_->lineEdit())
-			card_search_->lineEdit()->setText(prev_text);
-	};
-
-	auto wire_row_edits = [this, label_edits, value_edits, schedule_save, collect_rows,
-			       update_search_entry](QLineEdit *ledit, QLineEdit *vedit) {
+	// Sucheintrag folgt zeile3 (gleiche Regel wie refresh_top_row) — nicht dem
+	// Text der zuletzt bearbeiteten Zeile.
+	auto wire_row_edits = [this, card_id, label_edits, value_edits, schedule_save,
+			       collect_rows](QLineEdit *ledit, QLineEdit *vedit) {
 		connect(ledit, &QLineEdit::textChanged, this, [schedule_save, collect_rows](const QString &) {
 			if (collect_rows())
 				schedule_save();
 		});
 		connect(vedit, &QLineEdit::textChanged, this,
-			[schedule_save, collect_rows, update_search_entry](const QString &text) {
+			[this, card_id, schedule_save, collect_rows](const QString &) {
 				if (!collect_rows())
 					return;
 				schedule_save();
-				update_search_entry(text);
+				update_search_entry(card_id);
 			});
 	};
 
@@ -2968,7 +3016,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	}
 
 	connect(row_add_btn, &QPushButton::clicked, this,
-		[this, label_edits, value_edits, add_row_edit, wire_row_edits, collect_rows, schedule_save, refresh_item]() {
+		[this, card_id, label_edits, value_edits, add_row_edit, wire_row_edits, collect_rows, schedule_save, refresh_item]() {
 			if (label_edits->size() >= kMaxCardRows)
 				return;
 			const size_t idx = label_edits->size();
@@ -2979,11 +3027,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			wire_row_edits(pr.first, pr.second);
 			if (collect_rows())
 				schedule_save();
+			update_search_entry(card_id);
 			refresh_item();
 			});
 
 	connect(row_del_btn, &QPushButton::clicked, this,
-		[label_edits, value_edits, move_btns, rows_layout, collect_rows, schedule_save, refresh_item]() {
+		[this, card_id, label_edits, value_edits, move_btns, rows_layout, collect_rows, schedule_save, refresh_item]() {
 			if (label_edits->size() <= 1)
 				return;
 			// Letzte Zeilen-HLayout entfernen (Header-Layout bleibt index 0).
@@ -3003,6 +3052,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				move_btns->pop_back();
 			if (collect_rows())
 				schedule_save();
+			update_search_entry(card_id);
 			refresh_item();
 			});
 
@@ -3847,6 +3897,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		nc = copy;
 		nc.id = new_id;
 		create_row_item(nc);
+		update_card_list_height();
 		refresh_top_row();
 		save_state();
 		bool any_text = !nc.zeile1.empty() || !nc.zeile2.empty() || !nc.zeile3.empty();
@@ -3919,16 +3970,7 @@ void TextboxDock::rebuild_rows()
 	for (const auto &card : state_.cards) {
 		create_row_item(card);
 	}
-	// Qt6.8 berechnet den Scroll-Range von QListWidget mit Item-Widgets falsch
-	// (nur ~12px statt voller Content — Johann 01.12: Scroll sprang first→last).
-	// Die Liste bekommt daher ihre volle Content-Höhe als Minimum; der echte
-	// Scroll läuft über dock_scroll_ (QScrollArea), dessen Range dadurch >0 wird.
-	int h = 0;
-	for (int i = 0; i < tbCardList_->count(); ++i)
-		h += tbCardList_->item(i)->sizeHint().height();
-	if (tbCardList_->count() > 1)
-	h += tbCardList_->spacing() * (tbCardList_->count() - 1);
-	tbCardList_->setMinimumHeight(h + 4);
+	update_card_list_height();
 	refresh_top_row();
 	// Runde 9: Scrollbar kann nach Rebuild ein-/ausblenden -> Card-Flucht neu messen.
 	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
@@ -3973,6 +4015,19 @@ void TextboxDock::refresh_icon_sizes()
 void TextboxDock::showEvent(QShowEvent *event)
 {
 	QWidget::showEvent(event);
+	// Ab-/Andocken oder Verschieben des OBS-Docks: Such-Popup schliessen (es ist
+	// ein eigenes Fenster und wuerde sonst an der alten Position stehen bleiben).
+	if (!dock_signals_connected_) {
+		for (QWidget *p = parentWidget(); p; p = p->parentWidget()) {
+			if (auto *dw = qobject_cast<QDockWidget *>(p)) {
+				connect(dw, &QDockWidget::topLevelChanged, this, [this](bool) { hide_search_popup("dock floating changed"); });
+				connect(dw, &QDockWidget::dockLocationChanged, this,
+					[this](Qt::DockWidgetArea) { hide_search_popup("dock moved"); });
+				dock_signals_connected_ = true;
+				break;
+			}
+		}
+	}
 	refresh_icon_sizes();
 	// Johann 02.12: Theme-Font propagiert erst nach dem ersten Show — ein
 	// spaeter Check fangt die PTZ-Groesse (48px) verlaesslich.
@@ -4055,6 +4110,86 @@ void TextboxDock::resizeEvent(QResizeEvent *event)
 	QWidget::resizeEvent(event);
 	refresh_icon_sizes(); // Idempotenz ueber m_icon_sz_applied
 	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+}
+
+void TextboxDock::update_card_list_height()
+{
+	if (!tbCardList_)
+		return;
+	// Qt6.8 berechnet den Scroll-Range von QListWidget mit Item-Widgets falsch
+	// (nur ~12px statt voller Content — Johann 01.12: Scroll sprang first→last).
+	// Die Liste bekommt daher ihre volle Content-Höhe als Minimum; der echte
+	// Scroll läuft über dock_scroll_ (QScrollArea), dessen Range dadurch >0 wird.
+	// Jeder Pfad, der Items hinzufuegt oder deren Hoehe aendert (Add, Duplizieren,
+	// Reorder, Section-/Stil-Toggle, Regelzeilen) muss hierher.
+	// QListView legt jedes Item mit spacing() ober- UND unterhalb ab (Item-Rect =
+	// sizeHint + 2*spacing); die alte Summe (+spacing*(n-1)) war pro Karte ~4px
+	// zu klein -> bei 14 Karten fehlten ~60px, die letzte Karte war abgeschnitten.
+	const int n = tbCardList_->count();
+	int h = 0;
+	for (int i = 0; i < n; ++i)
+		h += tbCardList_->item(i)->sizeHint().height();
+	h += 2 * tbCardList_->spacing() * n;
+	// Innenabstand Liste->Viewport (QSS padding-top, Rahmen) gemessen, sobald gelayoutet.
+	int insets = tb_metrics::kListPadTop;
+	if (tbCardList_->isVisible() && tbCardList_->viewport())
+		insets = std::max(insets, tbCardList_->height() - tbCardList_->viewport()->height());
+	tbCardList_->setMinimumHeight(h + insets + 4);
+}
+
+void TextboxDock::apply_search_filter()
+{
+	if (!card_search_)
+		return;
+	auto *v = static_cast<SearchReorderView *>(card_search_->view());
+	if (!v)
+		return;
+	const QString q = card_search_->lineEdit() ? card_search_->lineEdit()->text().trimmed() : QString();
+	for (int i = 0; i < card_search_->count(); ++i) {
+		const bool match = q.isEmpty() || card_search_->itemText(i).contains(q, Qt::CaseInsensitive) ||
+				   card_search_->itemData(i).toString().contains(q, Qt::CaseInsensitive);
+		v->setRowHidden(i, !match);
+	}
+}
+
+void TextboxDock::update_search_entry(const std::string &card_id)
+{
+	if (!card_search_)
+		return;
+	const TextboxCard *c = state_.find(card_id);
+	if (!c)
+		return;
+	const QString id_q = QString::fromUtf8(card_id.c_str());
+	// Gleiche Regel wie refresh_top_row/Reorder: id + zeile3.
+	const QString label = card_search_label(id_q, QString::fromUtf8(c->zeile3.c_str()));
+	const QSignalBlocker blocker(card_search_);
+	const QString prev_text = card_search_->lineEdit() ? card_search_->lineEdit()->text() : QString();
+	for (int j = 0; j < card_search_->count(); ++j) {
+		if (card_search_->itemData(j).toString() == id_q) {
+			if (card_search_->itemText(j) != label)
+				card_search_->setItemText(j, label);
+			break;
+		}
+	}
+	if (card_search_->lineEdit() && card_search_->lineEdit()->text() != prev_text)
+		card_search_->lineEdit()->setText(prev_text);
+	apply_search_filter();
+}
+
+void TextboxDock::hide_search_popup(const char *why)
+{
+	if (search_popup_ && search_popup_->isVisible()) {
+		blog(LOG_INFO, "[textbox] SearchPopup closed: %s", why);
+		search_popup_->hide();
+	}
+}
+
+void TextboxDock::hideEvent(QHideEvent *event)
+{
+	// Dock ausgeblendet/geschlossen/abgedockt: das Topmost-Popup (eigenes
+	// Tool-Fenster) darf nicht allein stehen bleiben.
+	hide_search_popup("dock hidden");
+	QFrame::hideEvent(event);
 }
 
 void TextboxDock::rebuild_deferred()
@@ -4252,6 +4387,8 @@ void TextboxDock::refresh_top_row()
 		card_search_->setCurrentIndex(-1);
 		if (card_search_->lineEdit())
 			card_search_->lineEdit()->setText(prev_text);
+		// clear() hat die Zeilen-Hidden-Flags verworfen -> Filter neu anwenden.
+		apply_search_filter();
 	}
 }
 
@@ -4318,6 +4455,7 @@ void TextboxDock::on_add_card()
 {
 	const TextboxCard &card = state_.add_card();
 	create_row_item(card);
+	update_card_list_height();
 	refresh_top_row();
 	save_state();
 }
