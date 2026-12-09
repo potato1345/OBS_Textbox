@@ -49,7 +49,6 @@
 #include <QListWidget>
 #include <QPointer>
 #include <QTimeLine>
-#include <QWheelEvent>
 
 // Globaler Zähler aktiver Hintergrund-Jobs zur Synchronisation beim Entladen des Plugins.
 extern std::atomic<int> g_active_jobs;
@@ -75,14 +74,12 @@ class SearchReorderView;
 class SearchCombo;
 
 /**
- * CardListWidget — sicherer Drag-Reorder ohne Qt InternalMove.
+ * CardListWidget — Kartenliste des Docks.
  *
- * Qt's InternalMove mit setItemWidget ist unsicher und verursacht
- * Zugriffsverletzungen. Diese Subklasse implementiert einen eigenen
- * Drag-Reorder via mousePressEvent / mouseMoveEvent / mouseReleaseEvent
- * und einem benutzerdefinierten MIME-Typ. Interaktive Kinder (Buttons,
- * Textfelder) akzeptieren ihre Events selbst, sodass der Drag nur auf
- * leeren Karten-/GroupBox-Flächen startet — das ist beabsichtigt.
+ * Überschreibt nur das Mausrad (gibt es gedeckelt und animiert an die
+ * scrollende Dock-ScrollArea weiter) und klemmt die viewportSizeHint-Breite
+ * auf die Viewport-Breite. Kein Drag-Reorder: sortiert wird nur über die
+ * Kartensuche (SearchReorderView).
  */
 class CardListWidget : public QListWidget {
 	Q_OBJECT
@@ -130,9 +127,8 @@ public:
 
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
-	void hideEvent(QHideEvent *event) override; // Debug: wer schließt das Popup
-	void showEvent(QShowEvent *event) override; // qApp-Hover-Filter + Topmost
-	bool eventFilter(QObject *obj, QEvent *ev) override; // Debug: Hover/Press-Spur
+	void hideEvent(QHideEvent *event) override; // Outside-Klick-Filter abmelden
+	void showEvent(QShowEvent *event) override; // Outside-Klick-Filter + Topmost
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
@@ -150,7 +146,6 @@ class SearchCombo : public QComboBox {
 public:
 	explicit SearchCombo(QWidget *parent = nullptr);
 	void setSearchPopup(SearchPopup *popup);
-	std::function<void(int)> select_cb;
 
 	// Qt-Basis: showPopup/hidePopup sind öffentliche Slots — Override öffentlich,
 	// damit textEdited-Lambda + hide_popup_cb sie aufrufen können (C2248 Fix).
@@ -279,10 +274,6 @@ protected:
 	TextboxState state_;
 	QComboBox *profil_select_ = nullptr;
 	QWidget *tb_top_row_ = nullptr; // Johann 02.12: Top-Leiste fuer symmetrische Rand-Margins
-	QHBoxLayout *top_row_ = nullptr;
-	// Runde 9: Anker-Layouts um Header-/Toolbar-Band — Seitenraender = Card-Flucht.
-	QHBoxLayout *top_anchor_ = nullptr;
-	QHBoxLayout *bottom_anchor_ = nullptr;
 	QFrame *panel_ = nullptr; // Runde 10: Kartenflaeche (CardFramePanel), Rahmen in Card-Flucht
 	QFrame *header_bar_ = nullptr; // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
 	QPushButton *profil_del_btn_ = nullptr;

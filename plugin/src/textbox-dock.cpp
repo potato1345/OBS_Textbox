@@ -30,6 +30,7 @@
 #include <util/config-file.h>
 #endif
 
+#include <QAbstractNativeEventFilter>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -39,48 +40,77 @@
 #include <QCompleter>
 #include <QDate>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QDockWidget>
+#include <QEasingCurve>
+#include <QElapsedTimer>
+#include <QEvent>
 #include <QFile>
-#include <QFileInfo>
-#include <QGuiApplication>
-#include <QScreen>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QDialogButtonBox>
-#include <QDockWidget>
 #include <QIcon>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QListView>
-#include <QAbstractNativeEventFilter>
+#include <QListWidget>
 #include <QMessageBox>
-#include <QMouseEvent>
 #include <QMetaObject>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShortcut>
+#include <QSignalBlocker>
+#include <QSizePolicy>
+#include <QSlider>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTabBar>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QTabWidget>
-#include <QEasingCurve>
-#include <filesystem>
-#include <QWheelEvent>
-#include <QElapsedTimer>
+#include <QtGlobal>
 #include <QTimer>
+#include <QToolButton>
+#include <QUrl>
+#include <QVariant>
 #include <QVBoxLayout>
+#include <QWheelEvent>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <thread>
 #include <unordered_map>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX // windows.h min/max-Makros zerstören Qt::std::min/max
+#endif
+#include <windows.h> // global: inside namespace -> ambiguous HWND (C2872)
+#endif
 
 namespace {
 // QScrollArea::minimumSizeHint() = qMax(widget-minimumSizeHint, own minimum):
@@ -567,8 +597,6 @@ public:
 	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
 	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
 	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
-	std::function<int()> row_height_cb;  // Zeilenpitch für Drag-Delta
-	std::function<int(double global_y)> row_hit_cb; // Cursor-Hit-Test für Zielindex (ersetzt delta/rh)
 	explicit DragBar(int btn_sz, QWidget *parent = nullptr)
 		: IconSquareButton(btn_sz, parent)
 	{
@@ -617,9 +645,6 @@ protected:
 				// Animierte Sortierung: Layout bleibt bis zum Loslassen stehen.
 				if (start_row_ >= 0 && !sorter->begin(this, press_global_y_))
 					start_row_ = -1;
-			} else if (drag_to_cb && start_row_ >= 0) {
-				// Drag-Start ab Press (ohne Farb-Hervorhebung)
-				drag_to_cb(start_row_);
 			}
 			// qApp-Filter: der Drag läuft auch weiter, wenn der Cursor den
 			// kleinen Handle verlässt -> Verschieben über mehrere Zeilen
@@ -637,22 +662,8 @@ protected:
 			if (ev->type() == QEvent::MouseMove) {
 				auto *me = static_cast<QMouseEvent *>(ev);
 				if (me->buttons() & Qt::LeftButton) {
-					if (sorter) {
-						if (start_row_ >= 0)
-							sorter->move(me->globalPosition().y());
-					} else if (row_hit_cb && start_row_ >= 0) {
-						if (drag_to_cb && start_row_ >= 0)
-							drag_to_cb(row_hit_cb(me->globalPosition().y()));
-					} else {
-						// parentWidget() ist css_frame (ganze Section) — darum row_height_cb mit echtem Zeilenpitch
-						int rh = row_height_cb ? row_height_cb() : (parentWidget() ? parentWidget()->height() : 24);
-						if (rh < 18)
-							rh = 18;
-						const int delta =
-							int(std::round((me->globalPosition().y() - press_global_y_) / double(rh)));
-						if (drag_to_cb && start_row_ >= 0)
-							drag_to_cb(start_row_ + delta);
-					}
+					if (sorter && start_row_ >= 0)
+						sorter->move(me->globalPosition().y());
 					return true; // schluckt Hover-Logik während des Drags
 				}
 			} else if (ev->type() == QEvent::MouseButtonRelease) {
@@ -720,34 +731,6 @@ QString normalize_template_id(const QString &raw)
 
 
 } // namespace
-#include <QShortcut>
-#include <QSignalBlocker>
-#include <QSizePolicy>
-#include <QSlider>
-#include <QStyle>
-#include <QTableWidget>
-#include <QTableWidgetItem>
-#include <QTimer>
-#include <QToolButton>
-#include <QUrl>
-#include <QVBoxLayout>
-#include <QVariant>
-#include <QtGlobal>
-
-#include <QDesktopServices>
-#include <QEvent>
-
-#include <algorithm>
-#include <cmath>
-#include <QElapsedTimer>
-#include <functional>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <map>
-#include <memory>
-#include <sstream>
-#include <thread>
 
 namespace {
 
@@ -1324,7 +1307,6 @@ protected:
 				QRect r = visualRect(model()->index(row, 0));
 				if (event->pos().x() >= r.right() - 34) {
 					// Handle-Spalte: Drag starten, Basis nicht aufrufen.
-					blog(LOG_INFO, "[textbox] drag press row=%d x=%d", row, event->pos().x());
 					drag_row_ = row;
 					drag_press_pos_ = event->pos();
 					drag_cursor_y_ = event->pos().y();
@@ -1353,7 +1335,6 @@ protected:
 					       .toString();
 					const std::string id = id_str.toStdString();
 					if (reorder_cb && !id.empty()) {
-						blog(LOG_INFO, "[textbox] drag reorder id=%s target=%d", id.c_str(), target);
 						anim_lo_ = std::min(drag_row_, target);
 						anim_hi_ = std::max(drag_row_, target) - 1;
 						anim_dir_ = (target > drag_row_) ? +1 : -1;
@@ -1533,7 +1514,6 @@ SearchPopup::SearchPopup(QWidget *parent)
 	// keine diese Auto-Close-Semantik; Outside-Klick schließen implementieren
 	// wir selbst (PopupOutsideFilter).
 	setAttribute(Qt::WA_ShowWithoutActivating, true);
-	installEventFilter(this); // Debug-Spur auf eigene Events
 }
 
 // Outside-Klick schließen: Qt::Tool-Popup hat keine Popup-Grab-Semantik, also
@@ -1541,13 +1521,6 @@ SearchPopup::SearchPopup(QWidget *parent)
 // (Qt-Popup-Verhalten: Klick wird konsumiert, nicht durchgereicht).
 // qApp-Filter: Klicks auf Qt-Widgets. Native-Filter: Klicks auf OBS-eigene
 // Child-HWNDs (Preview-GL-Window), die Qt nie als Qt-Event sieht.
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX // windows.h min/max-Makros zerstören Qt::std::min/max
-#endif
-#include <windows.h> // global: inside namespace -> ambiguous HWND (C2872)
-#endif
-
 namespace {
 class PopupOutsideFilter : public QObject {
 public:
@@ -1586,7 +1559,7 @@ public:
 		HWND popupHwnd = reinterpret_cast<HWND>(popup->winId());
 		if (msg->hwnd == popupHwnd || GetAncestor(msg->hwnd, GA_ROOT) == popupHwnd)
 			return false;
-		blog(LOG_INFO, "[textbox] native outside press (hwnd) -> hide");
+		tb_log("native outside press (hwnd) -> hide");
 		popup->hide();
 		// Nicht konsumieren — OBS-Preview etc. soll den Klick normal sehen;
 		// Qt-Widget-Klicks werden vom qApp-Filter bereits konsumiert.
@@ -1628,7 +1601,6 @@ void SearchPopup::setView(SearchReorderView *view)
 
 void SearchPopup::hideEvent(QHideEvent *event)
 {
-	blog(LOG_INFO, "[textbox] SearchPopup hidden");
 	g_popup_outside_filter.popup = nullptr;
 	qApp->removeEventFilter(&g_popup_outside_filter);
 #ifdef Q_OS_WIN
@@ -1657,25 +1629,10 @@ SearchPopup::~SearchPopup()
 #endif
 }
 
-bool SearchPopup::eventFilter(QObject *obj, QEvent *ev)
-{
-	// Debug-Spur: Qt-Hover/Leave/Press beim Popup (Johann: Popup schließt bei Hover)
-	switch (ev->type()) {
-	case QEvent::HoverEnter: blog(LOG_INFO, "[textbox] popup hover enter"); break;
-	case QEvent::HoverLeave: blog(LOG_INFO, "[textbox] popup hover leave"); break;
-	case QEvent::Leave:      blog(LOG_INFO, "[textbox] popup leave"); break;
-	case QEvent::MouseButtonPress: blog(LOG_INFO, "[textbox] popup press"); break;
-	case QEvent::FocusOut:   blog(LOG_INFO, "[textbox] popup focusout"); break;
-	default: break;
-	}
-	return QWidget::eventFilter(obj, ev);
-}
-
 void SearchPopup::mousePressEvent(QMouseEvent *event)
 {
 	// Qt liefert synthetic/Popup-level-Presses ans Popup-Widget statt ans View-
 	// viewport — Presse weiterleiten, damit Drag-Reorder & Auswahl funktionieren.
-	blog(LOG_INFO, "[textbox] popup mousePress at (%d,%d)", event->pos().x(), event->pos().y());
 	if (view_) {
 		QMouseEvent fwd(QEvent::MouseButtonPress, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
 			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
@@ -1766,7 +1723,6 @@ void SearchCombo::showPopup()
 
 void SearchCombo::hidePopup()
 {
-	blog(LOG_INFO, "[textbox] SearchCombo::hidePopup called");
 	if (search_popup_)
 		search_popup_->hide();
 }
@@ -1781,19 +1737,11 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 	// die Liste selbst hat nur einen Mini-Scroll (Johann 28.11: Scroll sprang
 	// über die Dock-Bar ans Ende). Wheel immer an die animierte Dock-Bar geben.
 	QScrollBar *bar = nullptr;
-	// Diag (Johann 01.12): echte List-Geometrie ins Log, damit der max=12-Rätsel lösbar ist.
-	blog(LOG_INFO,
-		"[textbox] wheelinfo: count=%d row0h=%d listH=%d viewH=%d ownbar=%d",
-		count(), count() > 0 ? item(0)->sizeHint().height() : -1, height(),
-		viewport()->height(), verticalScrollBar()->maximum());
 	// Walk parent chain (standard widget tree)
 	QWidget *w = parentWidget();
 	while (w) {
 		if (auto *sa = qobject_cast<QScrollArea *>(w)) {
 			QScrollBar *ab = sa->verticalScrollBar();
-			blog(LOG_INFO, "[textbox] wheelanc: %s max=%d widgetH=%d viewH=%d",
-				w->metaObject()->className(), ab->maximum(), sa->widget() ? sa->widget()->height() : -1,
-				sa->viewport()->height());
 			if (ab->maximum() > 0) {
 				bar = ab;
 				break;
@@ -1849,13 +1797,6 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 	               : bar->value();
 	const int target = std::clamp(base - capped, bar->minimum(), bar->maximum());
 	scroll_target_ = target;
-	blog(LOG_INFO,
-		"[textbox] wheel: delta=%d pd=%.1f bar=%p min=%d max=%d "
-		"start=%d target=%d anim=%d",
-		delta, pd.y(), reinterpret_cast<void *>(bar), bar->minimum(),
-		bar->maximum(), bar->value(), target,
-		(scroll_anim_ && scroll_anim_->state() == QTimeLine::Running) ? 1
-									       : 0);
 	if (!scroll_anim_) {
 		scroll_anim_ = new QTimeLine(240, this);
 		scroll_anim_->setFrameRange(0, 100);
@@ -2009,8 +1950,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	/* No custom QSS paints — the OBS theme renders QFrame#OBSDock,
 	 * QPushButton, QComboBox, QLineEdit, QListWidget, QGroupBox natively. */
 
-	// Container f??r die Toolbar-Zeile + Statuszeile (unterbindet Theme-Einzel-Border
-	// f??r direkte Kind-QWidgets des Dock-Widgets — stattdessen kriegt nur tbTopRow
+	// Container für die Toolbar-Zeile + Statuszeile (unterbindet Theme-Einzel-Border
+	// für direkte Kind-QWidgets des Dock-Widgets — stattdessen kriegt nur tbTopRow
 	// den OBS-Dock-Border ab).
 	auto *tbTopRow = new QWidget(this); // Johann 01.12: feste obere Leiste (außerhalb des Scroll-Views)
 	tbTopRow->setObjectName(QStringLiteral("tbTopRow"));
@@ -2026,7 +1967,6 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	auto *top_row = new QHBoxLayout();
 	top_row->setContentsMargins(0, 0, 0, 0); // Rand kommt aus tb_layout
 	top_row->setSpacing(tb_metrics::kGap);
-	top_row_ = top_row;
 
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
 	const int tb_btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): 29
@@ -2181,8 +2121,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	dock_status_close_->setObjectName(QStringLiteral("tbDockStatusClose"));
 	dock_status_close_->setIcon(palette_icon("close.svg"));
 	dock_status_close_->setIconSize(QSize(12, 12));
-	dock_status_close_->setToolTip(QStringLiteral("Meldung schlie??en"));
-	dock_status_close_->setAccessibleName(QStringLiteral("Meldung schlie??en"));
+	dock_status_close_->setToolTip(QStringLiteral("Meldung schließen"));
+	dock_status_close_->setAccessibleName(QStringLiteral("Meldung schließen"));
 	dock_status_close_->setProperty("tbFlat", true); // Figma Runde 3: randlose Glyphe
 	dock_status_close_->setVisible(false);
 	connect(dock_status_close_, &QPushButton::clicked, this, [this]() {
@@ -2204,11 +2144,11 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Johann 01.12: obere Leiste fest über dem Scroll-View (nicht mitscrollend).
 	// Runde 12: Band ueber die volle Dock-Breite (SVG x1..404) — Anker-Layout ohne
 	// Seitenrand, das Band fuellt das contentsRect des Docks.
-	top_anchor_ = new QHBoxLayout();
-	top_anchor_->setContentsMargins(0, 0, 0, 0);
-	top_anchor_->setSpacing(0);
-	top_anchor_->addWidget(tbTopRow);
-	root_layout->insertLayout(0, top_anchor_);
+	auto *top_anchor = new QHBoxLayout();
+	top_anchor->setContentsMargins(0, 0, 0, 0);
+	top_anchor->setSpacing(0);
+	top_anchor->addWidget(tbTopRow);
+	root_layout->insertLayout(0, top_anchor);
 
 	tbCardList_ = new CardListWidget(content);
 	tbCardList_->setAttribute(Qt::WA_StyledBackground, true);
@@ -2384,11 +2324,11 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_bar->setLayout(bottom_toolbar);
 	// Figma Group 1 (SVG): Toolbar-Band mit eigenem Rahmen unter dem Panel.
 	// Runde 12: wie das Header-Band ueber die volle Dock-Breite (SVG x1..404.5).
-	bottom_anchor_ = new QHBoxLayout();
-	bottom_anchor_->setContentsMargins(0, 0, 0, 0);
-	bottom_anchor_->setSpacing(0);
-	bottom_anchor_->addWidget(bottom_bar);
-	root_layout->addLayout(bottom_anchor_);
+	auto *bottom_anchor = new QHBoxLayout();
+	bottom_anchor->setContentsMargins(0, 0, 0, 0);
+	bottom_anchor->setSpacing(0);
+	bottom_anchor->addWidget(bottom_bar);
+	root_layout->addLayout(bottom_anchor);
 
 	// Gemeinsamer Handler für den Undo-Button und das Tastenkürzel Strg+Z
 	auto perform_undo = [this, tool_undo]() {
@@ -2719,12 +2659,11 @@ void TextboxDock::refreshTheme()
 				u->setFixedHeight(sz);
 		}
 	}
-	if (auto *row = findChild<QWidget *>(QStringLiteral("tbTopRow"))) {
+	if (findChild<QWidget *>(QStringLiteral("tbTopRow"))) {
 		if (profil_select_)
 			profil_select_->setFixedHeight(tb_inbar_h(sz)); // Runde 11: Bar 29 = Feld 27 + Rahmen
 		if (card_search_)
 			card_search_->setFixedHeight(tb_inbar_h(sz));
-		(void)row;
 	}
 	if (dock_status_close_)
 		dock_status_close_->setFixedSize(sz, sz);
@@ -3150,23 +3089,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				if ((*label_edits)[i] == ledit)
 					return int(i);
 			return -1;
-		};
-		drag_bar->row_hit_cb = [label_edits](double global_y) {
-			if (label_edits->empty())
-				return -1;
-			int best = 0;
-			int best_dist = 999999;
-			for (size_t i = 0; i < label_edits->size(); ++i) {
-				auto ledit = (*label_edits)[i];
-				const QPoint global_center = ledit->mapToGlobal(
-					QPoint(0, ledit->height() / 2));
-				const int dist = std::abs(global_center.y() - static_cast<int>(global_y));
-				if (dist < best_dist) {
-					best_dist = dist;
-					best = static_cast<int>(i);
-				}
-			}
-			return std::clamp(best, 0, static_cast<int>(label_edits->size()) - 1);
 		};
 		drag_bar->drag_to_cb = [label_edits, value_edits, move_btns, rows_layout, ledit](int target_raw) {
 			auto &labs = *label_edits;
@@ -3720,23 +3642,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		auto *css_drag = new DragBar(btn_sz, css_frame);
 		css_drag->set_fixed_w(tb_metrics::kDragHandleW); // Runde 13: wie SPEZIFISCHE (Striche fuellen das Widget)
 		css_drag->sorter = css_sorter;
-		css_drag->row_hit_cb = [css_rows](double global_y) {
-			if (css_rows->empty())
-				return -1;
-			int best = 0;
-			int best_dist = 999999;
-			for (size_t i = 0; i < css_rows->size(); ++i) {
-				auto &r = (*css_rows)[i];
-				const QPoint global_center = r.name_edit->mapToGlobal(
-					QPoint(0, r.name_edit->height() / 2));
-				const int dist = std::abs(global_center.y() - static_cast<int>(global_y));
-				if (dist < best_dist) {
-					best_dist = dist;
-					best = static_cast<int>(i);
-				}
-			}
-			return std::clamp(best, 0, static_cast<int>(css_rows->size()) - 1);
-		};
 		css_drag->setToolTip(QStringLiteral("Ziehen: CSS-Regel nach oben oder unten verschieben"));
 		css_drag->row_index_cb = [css_rows, nedit]() {
 			for (size_t i = 0; i < css_rows->size(); ++i)
@@ -4388,25 +4293,12 @@ void TextboxDock::showEvent(QShowEvent *event)
 
 void TextboxDock::apply_top_row_margins()
 {
-	// Johann 02.12: Top-Row rechter Rand = Karten-Rechter Rand (Viewport 6px
-	// Padding + Scrollbar-Gutter abgezogen). Deferred aufgerufen, damit die
-	// finale Widget-Groesse nach Resize-Propagation benutzt wird.
-	if (!top_row_ || !tb_top_row_ || !tbCardList_)
+	// Card-Flucht fuer die Kartenflaeche des Panels und Position des Profil-
+	// Papierkorbs nachziehen. Deferred aufgerufen, damit die finale Widget-
+	// Groesse nach Resize-Propagation benutzt wird. Die Baender haben keinen
+	// Seitenrand (volle Dock-Breite, Anker-Layouts mit 0-Margins).
+	if (!tb_top_row_ || !tbCardList_)
 		return;
-	const int vw = tbCardList_->viewport()->width();
-	// Karten-Paint endet bei viewport-rechts minus 6px Karten-Padding -> Top-Row-
-	// Content muss exakt dort enden -> rm = (tw - vw) + 6 (Johann 03.12: Rand
-	// bündig mit Karten; alte Formel tw-vw-2 liess die Top-Row 8px überstehen).
-	(void)vw;
-	top_row_->setContentsMargins(0, 0, 0, 0);
-	// Runde 12: Header-/Toolbar-Band ueber die volle Dock-Breite (SVG x1..404):
-	// Anker-Layouts ohne Seitenrand, die Baender fuellen das contentsRect des
-	// Docks (innerhalb des 1-px-OBSDock-Rahmens) und schliessen links/rechts
-	// buendig an die Dock-Kante an. Die Karten bleiben eingerueckt.
-	if (top_anchor_)
-		top_anchor_->setContentsMargins(0, 0, 0, 0);
-	if (bottom_anchor_)
-		bottom_anchor_->setContentsMargins(0, 0, 0, 0);
 	// Card-Flucht (gemessene Karten-Item-Kante, Pane-x 12..402 bei 428er Pane;
 	// ohne Karte die tb_metrics-Fallbacks) — nur noch fuer die Kartenflaeche.
 	int anchor_l = tb_metrics::kCardAnchorL;
@@ -4526,7 +4418,7 @@ void TextboxDock::update_search_entry(const std::string &card_id)
 void TextboxDock::hide_search_popup(const char *why)
 {
 	if (search_popup_ && search_popup_->isVisible()) {
-		blog(LOG_INFO, "[textbox] SearchPopup closed: %s", why);
+		tb_log(std::string("SearchPopup closed: ") + why);
 		search_popup_->hide();
 	}
 }

@@ -58,7 +58,6 @@ if(ENABLE_QT)
       src/textbox-dock.hpp
       src/textbox-dock.cpp
       src/textbox-palette.hpp
-      src/square-tool-button.hpp
       src/textbox-render.hpp
       src/textbox-render.cpp
   )

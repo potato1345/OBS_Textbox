@@ -3,7 +3,6 @@
  *
  * Zweck:
  *   - Registriert das OBS-Modul (OBS_DECLARE_MODULE, obs_module_load, obs_module_unload).
- *   - Registriert die native Kartenquelle.
  *   - Erzeugt und bindet das benutzerdefinierte QDockWidget (TextboxDock) über die
  *     OBS-Frontend-API ein. The dock inherits the OBS theme natively (PTZ-style).
  */
@@ -156,9 +155,9 @@ void obs_module_unload(void)
 	}
 #endif
 #ifdef ENABLE_FRONTEND_API
-	/* KEIN remove_all_sources(): Browser-Sources sind eingebaut und bleiben
-	 * in der Szene erhalten (Data-Loss-Fix — Quellen durften beim Entladen
-	 * nicht verschwinden). */
+	/* Karten-Sources werden beim Entladen bewusst NICHT entfernt: Browser-Sources
+	 * sind eingebaut und bleiben in der Szene erhalten (Data-Loss-Fix — Quellen
+	 * durften beim Entladen nicht verschwinden). */
 #ifdef ENABLE_QT
 	g_textbox_dock = nullptr; /* QPointer — OBS-owned, no manual delete */
 #endif

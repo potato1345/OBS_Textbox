@@ -11,7 +11,7 @@
  * Zusammenspiel / Einschränkungen:
  *   - Benötigt libobs (blog). Darf deshalb NUR in Übersetzungseinheiten verwendet
  *     werden, die ausschließlich ins Plugin-Modul gelinkt werden (plugin-main.cpp,
- *     textbox-dock.cpp, textbox-scene.cpp, textbox-card-source.cpp).
+ *     textbox-dock.cpp, textbox-scene.cpp).
  *   - Die Qt-/OBS-freien Test-Targets (textbox-tests, -import-, -ai-, -textfmt-,
  *     -icons-, -render-tests) linken kein libobs; die dort kompilierten
  *     Dateien (textbox-state/import/ai/html/render.cpp sowie alle Header) dürfen

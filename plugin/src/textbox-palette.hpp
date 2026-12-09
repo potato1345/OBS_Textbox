@@ -61,23 +61,12 @@ inline QColor shade(const QPalette &p, QPalette::ColorRole bg, QPalette::ColorRo
  * (Yami: border_color == button_bg == grey4). Karten-, Section-, Feld- und Chip-Rahmen. */
 inline QColor group_border(const QPalette &p = current()) { return p.color(QPalette::Button); }
 inline QColor handle_idle(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.35); }
-inline QColor handle_hover(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.55); }
-inline QColor handle_pressed(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.80); }
 inline QColor item_bg(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.14); }
 inline QColor item_fg(const QPalette &p = current()) { return p.color(QPalette::WindowText); }
-inline QColor item_active(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.26); }
-/* Figma Group 1/Runde 7: inset-Felder (ID-Feld, Regel-Werte, Profil/Suche, VORLAGE-Bar)
- * — dunkler als die Kartenfuellung (widget_bg). */
-inline QColor inset_bg(const QPalette &p = current()) { return p.color(QPalette::Window); }
 /* Figma Runde 7 — Fill-System (Rollen, keine Hex):
  *   widget_bg  = Karten-/Section-Fuellung (Yami: Base, grey6)
- *   section_bg = Header-/Footer-Band, heller als die Karte (Base -> Button, Yami: grey5)
- *   inset_bg   = Felder, DUNKLER als die Karte (Window, Yami: grey7)
- *   border     = group_border (Button, Yami: grey4) — auch Fuellung der Regel-Label-Chips
- *   border_strong = etwas hellerer Rahmen fuer den „ID"-Chip (Yami: ~grey3) */
+ *   border     = group_border (Button, Yami: grey4) — auch Fuellung der Regel-Label-Chips */
 inline QColor widget_bg(const QPalette &p = current()) { return p.color(QPalette::Base); }
-inline QColor section_bg(const QPalette &p = current()) { return mix(p.color(QPalette::Base), p.color(QPalette::Button), 0.5); }
-inline QColor border_strong(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.06); }
 
 /* Figma Group 1 — SVG-Grundtruth (figma/group1.svg, svg_shapes.json). Semantische
  * Slots, ausschliesslich aus QPalette-Rollen des aktiven OBS-Themes. Werte in
@@ -109,16 +98,11 @@ inline QColor drag_line(const QPalette &p = current()) { return p.color(QPalette
 constexpr int kBandRadius = 0;
 
 inline QColor button_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
-inline QColor button_hover(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.10); }
-inline QColor button_pressed(const QPalette &p = current()) { return mix(p.color(QPalette::Button), p.color(QPalette::Shadow), 0.30); }
 inline QColor button_border(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.16); }
-inline QColor button_border_hover(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.32); }
 inline QColor button_disabled_bg(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::Button); }
 inline QColor button_disabled_fg(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::ButtonText); }
-inline QColor focus_border(const QPalette &p = current()) { return p.color(QPalette::ButtonText); }
 
 inline QColor input_border(const QPalette &p = current()) { return shade(p, QPalette::Base, QPalette::Text, 0.30); }
-inline QColor input_border_focus(const QPalette &p = current()) { return shade(p, QPalette::Base, QPalette::Text, 0.55); }
 
 /* Fehlertext: aus Palette abgeleitet (Link-/Highlight-Ton Richtung Rot ist nicht
  * verfuegbar) — Highlight-Farbe mit maximaler Lesbarkeit auf Window. */
