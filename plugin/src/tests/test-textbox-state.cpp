@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
@@ -1052,6 +1053,128 @@ colors:
 		check(ok, "31c. Legacy-Mirror-Heal Roundtrip: Werte stabil nach card_from_json -> card_to_json -> card_from_json", err2);
 	}
 
+
+	// 40. save(): rotiertes Backup (.bak = Vorversion, erst nach erfolgreichem Speichern)
+	{
+		const std::filesystem::path dir = temp_dir / "bak";
+		std::filesystem::create_directories(dir);
+		const std::string path = (dir / "state.json").u8string();
+		auto read_all = [](const std::string &p) {
+			std::ifstream in(std::filesystem::u8path(p), std::ios::binary);
+			return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		};
+		TextboxState s;
+		s.add_card().zeile1 = "v1";
+		const std::string e1 = s.save(path);
+		const bool no_bak_first = !std::filesystem::exists(path + ".bak");
+		const std::string v1 = read_all(path);
+		s.cards[0].zeile1 = "v2";
+		const std::string e2 = s.save(path);
+		const bool bak_is_v1 = read_all(path + ".bak") == v1;
+		const std::string v2 = read_all(path);
+		// unveränderter Stand: weder Datei noch Backup werden angefasst
+		const std::string e3 = s.save(path);
+		const bool bak_still_v1 = read_all(path + ".bak") == v1 && read_all(path) == v2;
+		s.cards[0].zeile1 = "v3";
+		const std::string e4 = s.save(path);
+		const bool bak_is_v2 = read_all(path + ".bak") == v2;
+		const bool no_tmp = !std::filesystem::exists(path + ".tmp") && !std::filesystem::exists(path + ".bak.tmp");
+		check(e1.empty() && e2.empty() && e3.empty() && e4.empty() && no_bak_first && bak_is_v1 && bak_still_v1 &&
+			      bak_is_v2 && no_tmp,
+		      "40. save(): .bak rotiert die Vorversion, unveraenderter Stand schreibt nichts");
+
+		// 41. beschädigte Hauptdatei wird NICHT ins Backup rotiert
+		{
+			std::ofstream(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc) << "{kaputt";
+		}
+		s.cards[0].zeile1 = "v4";
+		const std::string e5 = s.save(path);
+		check(e5.empty() && read_all(path + ".bak") == v2,
+		      "41. save(): beschaedigte Datei ueberschreibt das gute Backup nicht");
+
+		// 42. Speichern schlägt fehl (tmp-Pfad nicht beschreibbar: dort liegt ein
+		// Ordner): Fehler zurück, Datei + Backup unverändert, nichts liegen gelassen.
+		const std::string before = read_all(path);
+		std::filesystem::create_directories(std::filesystem::u8path(path + ".tmp"));
+		s.cards[0].zeile1 = "v5";
+		const std::string e6 = s.save(path);
+		const bool unchanged = read_all(path) == before && read_all(path + ".bak") == v2;
+		std::error_code rm_ec;
+		std::filesystem::remove_all(std::filesystem::u8path(path + ".tmp"), rm_ec);
+		const std::string e7 = s.save(path);
+		check(!e6.empty() && unchanged && e7.empty() && read_all(path + ".bak") == before,
+		      "42. save(): Schreibfehler wird gemeldet, Datei und Backup bleiben unveraendert", e6 + "|" + e7);
+	}
+
+	// 43. Undo: Vorher-Stand wiederherstellen, next_id läuft nie zurück
+	{
+		TextboxState s;
+		s.add_card().zeile1 = "A";
+		s.add_card().zeile1 = "B";
+		s.undo_capture();
+		s.remove_card("box1");
+		s.undo_record_post(); // Speichern der Aktion selbst
+		const bool valid = s.undo_valid();
+		const std::string dup_id = s.add_card().id; // weitere ID-Vergabe vor dem Undo ...
+		s.remove_card(dup_id);                      // ... wieder entfernt -> Stand wie nach der Aktion
+		const int nid = s.next_id;
+		const bool applied = s.undo_apply();
+		check(valid && applied && s.cards.size() == 2 && s.cards[0].id == "box1" && s.next_id == nid &&
+			      !s.undo_available_,
+		      "43. Undo stellt geloeschte Karte her, next_id bleibt");
+	}
+
+	// 44. Undo verfällt bei unabhängiger Bearbeitung nach der Aktion
+	{
+		TextboxState s;
+		s.add_card().zeile1 = "A";
+		s.add_card().zeile1 = "B";
+		s.undo_capture();
+		s.remove_card("box1");
+		s.undo_record_post();
+		s.cards[0].zeile1 = "B geaendert"; // Text in Karte B tippen
+		const bool stale = !s.undo_valid();
+		const bool inval = s.undo_invalidate_if_stale();
+		const bool apply_refused = !s.undo_apply();
+		check(stale && inval && apply_refused && !s.undo_available_ && s.cards.size() == 1 &&
+			      s.cards[0].zeile1 == "B geaendert",
+		      "44. Undo verfaellt nach spaeterer Bearbeitung (B bleibt, A nicht zurueck)");
+	}
+
+	// 45. Undo deckt Einstellungen und Profile ab (Restore / Schnell-Profil)
+	{
+		TextboxState s;
+		s.add_card().zeile1 = "A";
+		s.settings.google_form_id = "alt";
+		s.active_profile = "P1";
+		s.quick_profiles.push_back({"P1", s.cards});
+		s.undo_capture();
+		TextboxState restored;
+		restored.add_card().zeile1 = "X";
+		restored.settings.google_form_id = "neu";
+		const TextboxUndoData pre = s.undo_pre_;
+		s = restored; // Restore ersetzt alles
+		s.undo_capture();
+		s.undo_pre_ = pre;
+		s.undo_record_post();
+		const bool applied = s.undo_apply();
+		check(applied && s.settings.google_form_id == "alt" && s.active_profile == "P1" &&
+			      s.quick_profiles.size() == 1 && s.cards.size() == 1 && s.cards[0].zeile1 == "A",
+		      "45. Undo nach Restore stellt Karten, Einstellungen und Profile her");
+	}
+
+	// 46. Undo: unveränderter Speichervorgang (No-op) lässt Undo gültig
+	{
+		TextboxState s;
+		s.add_card();
+		s.undo_capture();
+		s.cards[0].cleared = true;
+		s.undo_record_post();
+		s.undo_record_post(); // zweites Speichern ohne Aenderung
+		check(s.undo_valid() && !s.undo_invalidate_if_stale(),
+		      "46. Undo bleibt gueltig, solange nichts weiter geaendert wurde");
+	}
+
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
 
@@ -1059,6 +1182,6 @@ colors:
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;
 	}
-	std::cout << "All 34 checks passed.\n";
+	std::cout << "All checks passed.\n";
 	return 0;
 }

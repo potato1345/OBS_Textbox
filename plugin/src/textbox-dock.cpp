@@ -21,6 +21,7 @@
 #include "textbox-palette.hpp"
 #include "textbox-state.hpp"
 #include "textbox-log.hpp"
+#include "textbox-cancel.hpp"
 
 #include <obs.h>
 
@@ -37,6 +38,7 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QDate>
+#include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
@@ -1018,15 +1020,21 @@ bool card_has_any_text(const TextboxCard &card)
 	return false;
 }
 
-// Sichert den aktuellen Kartenstand für einstufiges Undo und aktiviert den Undo-Button.
+// Undo-Button an den Undo-Zustand angleichen.
+void sync_undo_button(const TextboxDock *dock, const TextboxState &state)
+{
+	auto it = g_dock_schedulers.find(dock);
+	if (it != g_dock_schedulers.end() && it->second.undo_btn)
+		it->second.undo_btn->setEnabled(state.undo_available_);
+}
+
+// Sichert den aktuellen Stand (Karten, Einstellungen, Profile) für einstufiges
+// Undo und aktiviert den Undo-Button. Der Nachher-Stand wird beim ersten
+// save_state() danach festgehalten (die Aktion speichert selbst).
 void capture_undo_snapshot(const TextboxDock *dock, TextboxState &state)
 {
-	state.undo_snapshot_ = state.cards;
-	state.undo_available_ = true;
-	auto it = g_dock_schedulers.find(dock);
-	if (it != g_dock_schedulers.end() && it->second.undo_btn) {
-		it->second.undo_btn->setEnabled(true);
-	}
+	state.undo_capture();
+	sync_undo_button(dock, state);
 }
 
 // Zählt die belegten Blöcke einer Einreichung (mindestens eines der Felder nr/zeilen/titel nicht leer).
@@ -1832,12 +1840,23 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 	switch (event) {
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
 		g_frontend_loaded = true;
-		if (dock)
+		if (dock) {
 			dock->ensure_card_sources();
+			dock->show_startup_warning();
+		}
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
 		// Gesicherte Platzierungen gehören zur alten Sammlung.
 		g_removed_placements.clear();
+		break;
+	case OBS_FRONTEND_EVENT_EXIT:
+		// Letztes Event mit lebender Frontend-API: offene Änderungen sichern und
+		// den Callback jetzt abmelden (im Destruktor wäre die API schon weg ->
+		// "Tried to call obs_frontend_remove_event_callback with no callbacks!").
+		if (dock) {
+			dock->flush_pending_save();
+			dock->remove_frontend_callback();
+		}
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
 		// Beim Start kommt das Event ggf. vor FINISHED_LOADING — dort heilt
@@ -2319,22 +2338,22 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	auto perform_undo = [this, tool_undo]() {
 		if (!state_.undo_available_)
 			return;
+		// Seit der Aktion unabhängig weiterbearbeitet (Debounce evtl. noch offen):
+		// Undo verfällt, statt diese Bearbeitung mit zurückzudrehen.
+		if (state_.undo_invalidate_if_stale()) {
+			tool_undo->setEnabled(false);
+			set_dock_status(QStringLiteral("Rückgängig nicht mehr möglich: seitdem wurde weiter bearbeitet"),
+					true);
+			return;
+		}
 		std::vector<std::string> prev_ids;
 		prev_ids.reserve(state_.cards.size());
 		for (const auto &c : state_.cards)
 			prev_ids.push_back(c.id);
 
-		state_.cards = state_.undo_snapshot_;
-		for (const auto &c : state_.cards) {
-			if (c.id.rfind("box", 0) == 0 && c.id.size() > 3) {
-				try {
-					const int num = std::stoi(c.id.substr(3));
-					if (num >= state_.next_id)
-						state_.next_id = num + 1;
-				} catch (...) {
-				}
-			}
-		}
+		// Stellt Karten, Einstellungen und Profile her (next_id läuft nie zurück).
+		if (!state_.undo_apply())
+			return;
 		// IMP-S: Undo stellt Karten-Daten wieder her — die Karten-HTMLs wurden
 		// beim Leeren gelöscht bzw. weggepruned. Alle wiederhergestellten Karten
 		// als dirty markieren, damit save_state() die HTMLs neu schreibt.
@@ -2351,7 +2370,6 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		for (const auto &c : state_.cards)
 			live_ids.push_back(c.id);
 		textbox_html::prune_orphan_card_html(live_ids);
-		state_.undo_available_ = false;
 		tool_undo->setEnabled(false);
 		set_dock_status(QStringLiteral("Vorheriger Zustand wiederhergestellt"), false);
 	};
@@ -2449,36 +2467,101 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	}
 
 	bool file_exists = false;
+	std::uintmax_t file_size = 0;
 	if (!state_path_.empty()) {
 		std::error_code ec;
 		file_exists = std::filesystem::exists(std::filesystem::u8path(state_path_), ec);
+		if (file_exists) {
+			file_size = std::filesystem::file_size(std::filesystem::u8path(state_path_), ec);
+			if (ec)
+				file_size = 0;
+		}
 	}
 
 	const std::string err = state_.load(state_path_);
 	blog(LOG_INFO, "[textbox] Zustand geladen (%zu Karten, Datei: %s)", state_.cards.size(), state_path_.c_str());
 
-	// Reste gelöschter Karten aufräumen, damit cards/ nicht mit Orphan-HTML vollläuft.
-	std::vector<std::string> live_ids;
-	live_ids.reserve(state_.cards.size());
-	for (const auto &c : state_.cards)
-		live_ids.push_back(c.id);
-	const std::size_t pruned = textbox_html::prune_orphan_card_html(live_ids);
-	if (pruned > 0)
-		blog(LOG_INFO, "[textbox] %zu Orphan-Karten-HTML gelöscht", pruned);
-
-	if (!err.empty()) {
-		if (!state_path_.empty()) {
-			std::error_code ec;
-			std::filesystem::copy_file(std::filesystem::u8path(state_path_),
-						   std::filesystem::u8path(state_path_ + ".bak"),
-						   std::filesystem::copy_options::overwrite_existing, ec);
+	// Beschädigte Datei (Ladefehler) oder 0 Karten aus einer nicht-leeren Datei
+	// ohne gültige "cards"-Liste: Datei unverändert als .corrupt-<Zeit> sichern
+	// (der folgende Speichervorgang würde sie sonst überschreiben) und die
+	// rotierte Vorversion (.bak) laden, falls sie Karten enthält. Bei 0 Karten
+	// läuft KEIN Orphan-Prune — mit leerer ID-Liste hätte er sämtliche
+	// Karten-HTMLs gelöscht.
+	bool cards_array_missing = false;
+	if (err.empty() && file_exists && file_size > 0 && state_.cards.empty()) {
+		std::ifstream in(std::filesystem::u8path(state_path_), std::ios::binary);
+		const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		const nlohmann::json root = nlohmann::json::parse(content, nullptr, false);
+		cards_array_missing = root.is_discarded() || !root.is_object() || !root.contains("cards") ||
+				      !root["cards"].is_array();
+	}
+	const bool load_suspect = !err.empty() || cards_array_missing;
+	const bool skip_prune = load_suspect || (file_exists && file_size > 0 && state_.cards.empty());
+	QString corrupt_copy;
+	if (load_suspect && !state_path_.empty()) {
+		const std::string stamp =
+			QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
+		const std::string dst = state_path_ + ".corrupt-" + stamp;
+		std::error_code ec;
+		std::filesystem::copy_file(std::filesystem::u8path(state_path_), std::filesystem::u8path(dst),
+					   std::filesystem::copy_options::overwrite_existing, ec);
+		if (ec) {
+			blog(LOG_WARNING, "[textbox] Beschädigten Zustand sichern fehlgeschlagen (%s): %s", dst.c_str(),
+			     ec.message().c_str());
+		} else {
+			corrupt_copy = QString::fromUtf8(std::filesystem::u8path(dst).filename().u8string().c_str());
+			blog(LOG_WARNING, "[textbox] Zustand nicht lesbar (%s) — Datei gesichert als %s",
+			     err.empty() ? "keine Kartenliste" : err.c_str(), dst.c_str());
 		}
+	}
+
+	bool recovered_from_bak = false;
+	if (load_suspect && !state_path_.empty()) {
+		TextboxState bak;
+		const std::string bak_err = bak.load(state_path_ + ".bak");
+		if (bak_err.empty() && !bak.cards.empty()) {
+			state_ = std::move(bak);
+			recovered_from_bak = true;
+			blog(LOG_WARNING, "[textbox] Vorversion aus %s.bak geladen (%zu Karten)", state_path_.c_str(),
+			     state_.cards.size());
+		}
+	}
+
+	if (!skip_prune) {
+		// Reste gelöschter Karten aufräumen, damit cards/ nicht mit Orphan-HTML vollläuft.
+		std::vector<std::string> live_ids;
+		live_ids.reserve(state_.cards.size());
+		for (const auto &c : state_.cards)
+			live_ids.push_back(c.id);
+		const std::size_t pruned = textbox_html::prune_orphan_card_html(live_ids);
+		if (pruned > 0)
+			blog(LOG_INFO, "[textbox] %zu Orphan-Karten-HTML gelöscht", pruned);
+	} else {
+		blog(LOG_WARNING, "[textbox] Orphan-Prune übersprungen (Zustand nicht zuverlässig geladen)");
+	}
+
+	const QString corrupt_note = corrupt_copy.isEmpty()
+					     ? QStringLiteral("Sicherung fehlgeschlagen")
+					     : QStringLiteral("gesichert als %1").arg(corrupt_copy);
+	if (recovered_from_bak) {
+		// Hauptdatei sofort wieder gültig machen (die beschädigte liegt als
+		// .corrupt-<Zeit> daneben; .bak wird dabei nicht rotiert, da die
+		// Vorgängerdatei kein gültiges JSON ist).
+		save_state();
+		startup_warning_ = QStringLiteral("Warnung: textbox-state.json war beschädigt (%1) — Vorversion aus "
+					       "textbox-state.json.bak geladen")
+					.arg(corrupt_note);
+		set_dock_status(startup_warning_, true);
+	} else if (!err.empty()) {
 		for (int i = 0; i < kDefaultCardCount; ++i) {
 			state_.cards.push_back(make_default_card(static_cast<std::size_t>(i)));
 		}
 		state_.next_id = kDefaultCardCount + 1;
-		set_dock_status(QStringLiteral("Warnung: textbox-state.json war beschädigt (Backup .bak angelegt)"),
-				true);
+		startup_warning_ = QStringLiteral("Warnung: textbox-state.json war beschädigt (%1)").arg(corrupt_note);
+		set_dock_status(startup_warning_, true);
+	} else if (load_suspect) {
+		startup_warning_ = QStringLiteral("Warnung: textbox-state.json enthielt keine Karten (%1)").arg(corrupt_note);
+		set_dock_status(startup_warning_, true);
 	} else if (!file_exists) {
 		for (int i = 0; i < kDefaultCardCount; ++i) {
 			state_.add_card();
@@ -2526,6 +2609,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Self-healing via Frontend-Event (Szenen nach Dock-Aufbau laden).
 #ifdef ENABLE_FRONTEND_API
 	obs_frontend_add_event_callback(&textbox_self_heal_event, this);
+	frontend_cb_added_ = true;
 #endif
 
 	setMinimumSize(360, 240);
@@ -2659,22 +2743,24 @@ TextboxDock::~TextboxDock()
 {
 	if (qApp)
 		qApp->removeEventFilter(this);
-#ifdef ENABLE_FRONTEND_API
-	obs_frontend_remove_event_callback(&textbox_self_heal_event, this);
-#endif
+	// Normalfall: bei OBS_FRONTEND_EVENT_EXIT schon abgemeldet (No-Op).
+	remove_frontend_callback();
+	// Offene Debounce-Änderungen speichern, BEVOR cancel_ gesetzt wird
+	// (save_state() bricht bei gesetztem cancel_ ab).
+	flush_pending_save();
 	// Kooperatives Abbruch-Flag vor sämtlichen weiteren Aufräumarbeiten setzen.
 	if (cancel_)
 		cancel_->store(true);
+	if (import_job_cancel_)
+		import_job_cancel_->store(true);
 	auto it = g_dock_schedulers.find(this);
 	if (it != g_dock_schedulers.end()) {
 		if (it->second.timer && it->second.timer->isActive())
 			it->second.timer->stop();
 		g_dock_schedulers.erase(it);
 	}
-	// Verbleibende Karten-Sources aus Szenen entfernen (Shutdown-Rest).
-	for (const auto &card : state_.cards) {
-		textbox_scene::remove_everywhere(card.id);
-	}
+	// Karten-Quellen bleiben bewusst erhalten (siehe plugin-main.cpp: Browser-
+	// Quellen gehören zur Szenensammlung, Entfernen wäre Data-Loss).
 }
 
 TextboxCard *TextboxDock::find_card_mut(const std::string &id)
@@ -4031,7 +4117,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	});
 
 	connect(del_btn, &QPushButton::clicked, this, [this, card_id]() {
-		capture_undo_snapshot(this, state_);
+		if (state_.find(card_id))
+			capture_undo_snapshot(this, state_);
 		if (state_.remove_card(card_id)) {
 			save_state();
 		}
@@ -4048,10 +4135,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	});
 
 	connect(dup_btn, &QPushButton::clicked, this, [this, card_id]() {
-		capture_undo_snapshot(this, state_);
 		const TextboxCard *src = find_card_mut(card_id);
 		if (!src)
 			return;
+		capture_undo_snapshot(this, state_);
 		TextboxCard copy = *src;
 		TextboxCard &nc = state_.add_card();
 		const std::string new_id = nc.id;
@@ -4571,18 +4658,18 @@ void TextboxDock::apply_quick_profile(const std::string &name)
 	if (name.empty())
 		return;
 
-	std::vector<TextboxCard> prev_cards = state_.cards;
 	std::vector<std::string> prev_ids;
 	prev_ids.reserve(state_.cards.size());
 	for (const auto &c : state_.cards)
 		prev_ids.push_back(c.id);
 
+	const bool exists = std::any_of(state_.quick_profiles.begin(), state_.quick_profiles.end(),
+					[&name](const TextboxQuickProfile &qp) { return qp.name == name; });
+	if (!exists)
+		return;
+	// Undo-Snapshot vor dem Anwenden: umfasst Karten UND active_profile.
+	capture_undo_snapshot(this, state_);
 	if (state_.apply_quick_profile(name)) {
-		state_.undo_snapshot_ = std::move(prev_cards);
-		state_.undo_available_ = true;
-		if (auto it = g_dock_schedulers.find(this); it != g_dock_schedulers.end() && it->second.undo_btn) {
-			it->second.undo_btn->setEnabled(true);
-		}
 		state_.active_profile = name;
 		save_state();
 		sync_all_cards_live(prev_ids);
@@ -5345,6 +5432,13 @@ void TextboxDock::on_open_import_dialog()
 	QPointer<QDialog> dlg_ptr(&dlg);
 	QPointer<TextboxDock> self_ptr(this);
 	const auto cancel = cancel_;
+	// Abbruch-Flag der Import-Jobs dieses Dialogs: gesetzt beim Schliessen des
+	// Dialogs und im Dock-Destruktor. Bricht laufende WinHTTP-Anfragen, den
+	// markitdown-Prozess und LLM-Retries ab (Threads enden dann schnell).
+	const auto job_cancel = std::make_shared<std::atomic<bool>>(false);
+	if (import_job_cancel_)
+		import_job_cancel_->store(true);
+	import_job_cancel_ = job_cancel;
 
 	auto handle_success = [cancel, self_ptr, kopf_group, loaded_services, refresh_services_view, status_lbl,
 			       file_status_lbl, error_lbl](const textbox_import::TextboxImportResult &res,
@@ -5404,7 +5498,7 @@ void TextboxDock::on_open_import_dialog()
 	};
 
 	connect(ai_start_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, cancel, dlg_ptr, self_ptr, api_btn, csv_btn, ai_start_btn, ai_file_edit, ai_key_edit,
+		[this, &dlg, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, ai_start_btn, ai_file_edit, ai_key_edit,
 		 ai_prompt_edit, ai_status_lbl, status_lbl, error_lbl, ai_preview_group, ai_source_lbl, ai_table,
 		 pending_ai_res]() {
 			QString doc_file = ai_file_edit->text().trimmed();
@@ -5444,12 +5538,13 @@ void TextboxDock::on_open_import_dialog()
 			status_lbl->setText(QStringLiteral("Text aus Dokument extrahieren..."));
 
 			// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-			std::thread([cancel, self_ptr, dlg_ptr, api_btn, csv_btn, ai_start_btn, ai_status_lbl,
+			std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, ai_start_btn, ai_status_lbl,
 				     status_lbl, error_lbl, ai_preview_group, ai_source_lbl, ai_table, pending_ai_res,
 				     file_utf8, api_key, sys_prompt, python_exe, referenz_path]() {
 				ActiveJobGuard job_guard;
-				if (*cancel)
+				if (*cancel || *job_cancel)
 					return;
+				textbox_text::HttpCancelScope http_cancel(cancel.get(), job_cancel.get());
 
 				auto post_progress = [cancel, self_ptr, dlg_ptr, ai_status_lbl,
 						      status_lbl](const std::string &msg) {
@@ -5473,7 +5568,7 @@ void TextboxDock::on_open_import_dialog()
 				try {
 					std::string ext_err;
 					const std::string text = textbox_ai::extract_document_text(
-						file_utf8, python_exe, ext_err, cancel);
+						file_utf8, python_exe, ext_err, job_cancel);
 					if (*cancel)
 						return;
 					if (text.empty()) {
@@ -5486,7 +5581,7 @@ void TextboxDock::on_open_import_dialog()
 						try {
 							ai_res = textbox_ai::process_with_llm(api_key, text, sys_prompt,
 											      referenz_path,
-											      post_progress, cancel);
+											      post_progress, job_cancel);
 							if (*cancel)
 								return;
 						} catch (const std::exception &llm_ex) {
@@ -5639,7 +5734,7 @@ void TextboxDock::on_open_import_dialog()
 	});
 
 	connect(api_btn, &QPushButton::clicked, &dlg,
-		[this, cancel, dlg_ptr, self_ptr, api_btn, csv_btn, edit_form_id, status_lbl, error_lbl, handle_success,
+		[this, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, edit_form_id, status_lbl, error_lbl, handle_success,
 		 handle_error]() {
 			const std::string form_id = edit_form_id->text().trimmed().toUtf8().toStdString();
 			state_.settings.google_form_id = form_id;
@@ -5671,11 +5766,13 @@ void TextboxDock::on_open_import_dialog()
 								   : state_.settings.token_path);
 
 			// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-			std::thread([cancel, self_ptr, dlg_ptr, api_btn, csv_btn, cache_path, token_path, form_id,
-				     handle_success, handle_error]() {
+			std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, cache_path, token_path,
+				     form_id, handle_success, handle_error]() {
 				ActiveJobGuard job_guard;
-				if (*cancel)
+				if (*cancel || *job_cancel)
 					return;
+				// WinHTTP-Anfragen brechen bei Dialog-Schliessen/Shutdown sofort ab.
+				textbox_text::HttpCancelScope http_cancel(cancel.get(), job_cancel.get());
 
 				std::string err_msg;
 				auto res = textbox_import::import_from_api(&err_msg, cache_path, token_path, form_id);
@@ -5702,7 +5799,7 @@ void TextboxDock::on_open_import_dialog()
 		});
 
 	connect(csv_btn, &QPushButton::clicked, &dlg,
-		[&dlg, cancel, dlg_ptr, self_ptr, api_btn, csv_btn, status_lbl, file_status_lbl, error_lbl,
+		[&dlg, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, status_lbl, file_status_lbl, error_lbl,
 		 handle_success, handle_error]() {
 			const QString file_name = QFileDialog::getOpenFileName(
 				&dlg, QStringLiteral("Datei importieren"), QString(),
@@ -5723,10 +5820,10 @@ void TextboxDock::on_open_import_dialog()
 			const QString source_basename = QString::fromUtf8(path.filename().u8string().c_str());
 
 			// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-			std::thread([cancel, self_ptr, dlg_ptr, api_btn, csv_btn, path, source_basename, handle_success,
-				     handle_error]() {
+			std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, path, source_basename,
+				     handle_success, handle_error]() {
 				ActiveJobGuard job_guard;
-				if (*cancel)
+				if (*cancel || *job_cancel)
 					return;
 
 				textbox_import::TextboxImportResult res;
@@ -5774,6 +5871,9 @@ void TextboxDock::on_open_import_dialog()
 		rail->setCurrentRow((last_page >= 0 && last_page < rail->count()) ? last_page : 0);
 	}
 	dlg.exec();
+	// Dialog zu: laufende Import-Jobs abbrechen (ihr Ergebnis würde ohnehin
+	// verworfen, da dlg_ptr dann null ist).
+	job_cancel->store(true);
 	tb_save_ui_int(state_path_, "importLastPage", rail->currentRow());
 	if (dlg.result() == QDialog::Accepted) {
 		tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Datenarchiv geschlossen");
@@ -5990,19 +6090,17 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 					return;
 				}
 
-				std::vector<TextboxCard> prev_cards = self_ptr->state_.cards;
 				std::vector<std::string> prev_ids;
 				prev_ids.reserve(self_ptr->state_.cards.size());
 				for (const auto &c : self_ptr->state_.cards)
 					prev_ids.push_back(c.id);
 
+				// Undo stellt den kompletten Vorher-Stand her (Karten, Einstellungen,
+				// Schnell- und Farbprofile) — Restore ersetzt sie alle.
+				TextboxUndoData prev = self_ptr->state_.undo_data();
 				self_ptr->state_ = std::move(restored);
-				self_ptr->state_.undo_snapshot_ = std::move(prev_cards);
-				self_ptr->state_.undo_available_ = true;
-				if (auto it = g_dock_schedulers.find(self_ptr.data());
-				    it != g_dock_schedulers.end() && it->second.undo_btn) {
-					it->second.undo_btn->setEnabled(true);
-				}
+				capture_undo_snapshot(self_ptr.data(), self_ptr->state_);
+				self_ptr->state_.undo_pre_ = std::move(prev);
 				self_ptr->save_state();
 				self_ptr->sync_all_cards_live(prev_ids);
 				if (*cancel)
@@ -6542,6 +6640,15 @@ void TextboxDock::save_state()
 	// im Loop ein partial geschriebener Zustand (HTML ohne state.json) stehen.
 	if (cancel_ && *cancel_)
 		return;
+	// Undo: das erste Speichern nach capture_undo_snapshot() ist das der
+	// Aktion selbst (Nachher-Stand festhalten); jede spätere Abweichung davon
+	// ist eine unabhängige Bearbeitung -> Undo verfällt, Button aus.
+	if (state_.undo_available_) {
+		if (!state_.undo_post_recorded_)
+			state_.undo_record_post();
+		else if (state_.undo_invalidate_if_stale())
+			sync_undo_button(this, state_);
+	}
 	auto it = g_dock_schedulers.find(this);
 	if (it != g_dock_schedulers.end()) {
 		if (it->second.timer && it->second.timer->isActive())
@@ -6560,7 +6667,60 @@ void TextboxDock::save_state()
 		}
 	}
 	if (!state_path_.empty()) {
-		state_.save(state_path_);
-		tb_log("Zustand gespeichert (" + std::to_string(state_.cards.size()) + " Karten)");
+		const std::string err = state_.save(state_path_);
+		if (err.empty()) {
+			tb_log("Zustand gespeichert (" + std::to_string(state_.cards.size()) + " Karten)");
+			if (!last_save_error_.empty()) {
+				last_save_error_.clear();
+				blog(LOG_INFO, "[textbox] Speichern wieder erfolgreich");
+				set_dock_status(QStringLiteral("Speichern wieder erfolgreich"), false);
+			}
+		} else {
+			// Fehler nie still schlucken: Log (einmal je Fehlertext) + Dock-Status.
+			if (err != last_save_error_)
+				blog(LOG_WARNING, "[textbox] Speichern fehlgeschlagen: %s", err.c_str());
+			last_save_error_ = err;
+			set_dock_status(QStringLiteral("Speichern fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
+					true);
+			// Erneut versuchen (z. B. Datei kurz gesperrt) — sonst bliebe der Stand
+			// bis zur nächsten Bearbeitung ungespeichert.
+			if (it != g_dock_schedulers.end() && it->second.timer)
+				it->second.timer->start(3000);
+		}
 	}
+}
+
+void TextboxDock::show_startup_warning()
+{
+	// Warnungen aus dem Konstruktor (beschädigter Zustand) erneut zeigen, wenn
+	// OBS fertig geladen ist — der Start dauert länger als die 15-s-Anzeige.
+	if (startup_warning_.isEmpty())
+		return;
+	set_dock_status(startup_warning_, true);
+	startup_warning_.clear();
+}
+
+void TextboxDock::flush_pending_save()
+{
+	if (cancel_ && *cancel_)
+		return;
+	auto it = g_dock_schedulers.find(this);
+	if (it == g_dock_schedulers.end())
+		return;
+	const bool pending = (it->second.timer && it->second.timer->isActive()) || !it->second.dirty_cards.empty() ||
+			     !last_save_error_.empty();
+	if (pending) {
+		blog(LOG_INFO, "[textbox] Offene Änderungen vor dem Beenden gespeichert");
+		save_state();
+	}
+}
+
+void TextboxDock::remove_frontend_callback()
+{
+#ifdef ENABLE_FRONTEND_API
+	if (frontend_cb_added_) {
+		frontend_cb_added_ = false;
+		obs_frontend_remove_event_callback(&textbox_self_heal_event, this);
+	}
+#endif
 }

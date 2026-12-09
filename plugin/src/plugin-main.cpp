@@ -46,6 +46,14 @@ OBS_DECLARE_MODULE()
  * obs_module_unload; ein rohes delete wäre dann ein Double-Free (AV in
  * qt6widgets, Crash beim Fenster-Schließen). */
 static QPointer<TextboxDock> g_textbox_dock;
+#endif /* ENABLE_QT */
+
+/* true solange textbox_frontend_event registriert ist. Abgemeldet wird bei
+ * OBS_FRONTEND_EVENT_EXIT (danach setzt OBS die Frontend-API auf null; ein
+ * späteres remove in obs_module_unload loggte "Tried to call
+ * obs_frontend_remove_event_callback with no callbacks!"). */
+static bool g_frontend_cb_added = false;
+#ifdef ENABLE_QT
 
 /* Shutdown-Callback: räumt NUR Plugin-eigene Timer/Callbacks auf.
  * Browser-Sources (Typ browser_source) sind eingebaut und können ohne
@@ -56,6 +64,13 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
 	switch (event) {
 	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
 		blog(LOG_INFO, "[textbox] Shutdown-Event empfangen — Timer/Callbacks werden beendet");
+		break;
+	case OBS_FRONTEND_EVENT_EXIT:
+		/* OBS iteriert die Callbacks rückwärts — Selbst-Abmelden hier ist sicher. */
+		if (g_frontend_cb_added) {
+			g_frontend_cb_added = false;
+			obs_frontend_remove_event_callback(textbox_frontend_event, nullptr);
+		}
 		break;
 	case OBS_FRONTEND_EVENT_THEME_CHANGED:
 		/* Zusaetzlich zum qApp-Palette-Filter; beides wird im Dock gebuendelt. */
@@ -122,6 +137,7 @@ bool obs_module_load(void)
 	}
 	// Design-Wechsel + Shutdown-Event-Callback
 	obs_frontend_add_event_callback(textbox_frontend_event, nullptr);
+	g_frontend_cb_added = true;
 #endif
 #endif
 	return true;
@@ -132,8 +148,14 @@ bool obs_module_load(void)
  */
 void obs_module_unload(void)
 {
+#if defined(ENABLE_FRONTEND_API) && defined(ENABLE_QT)
+	/* Normalfall: schon bei OBS_FRONTEND_EVENT_EXIT abgemeldet. */
+	if (g_frontend_cb_added) {
+		g_frontend_cb_added = false;
+		obs_frontend_remove_event_callback(textbox_frontend_event, nullptr);
+	}
+#endif
 #ifdef ENABLE_FRONTEND_API
-	obs_frontend_remove_event_callback(textbox_frontend_event, nullptr);
 	/* KEIN remove_all_sources(): Browser-Sources sind eingebaut und bleiben
 	 * in der Szene erhalten (Data-Loss-Fix — Quellen durften beim Entladen
 	 * nicht verschwinden). */
@@ -141,9 +163,20 @@ void obs_module_unload(void)
 	g_textbox_dock = nullptr; /* QPointer — OBS-owned, no manual delete */
 #endif
 #endif
-	// Bis zu 5 Sekunden (in 100-ms-Schritten) warten, bis alle aktiven Hintergrund-Jobs beendet sind.
-	for (int i = 0; i < 50 && g_active_jobs.load() > 0; ++i) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	// Auf aktive Hintergrund-Jobs warten, bevor die DLL entladen wird: sie
+	// referenzieren Plugin-Code. Der Dock-Destruktor hat ihre Abbruch-Flags
+	// bereits gesetzt (WinHTTP-Requests werden geschlossen, markitdown beendet,
+	// LLM-Retries abgebrochen) — sie enden daher normalerweise in < 1 s. Die
+	// Obergrenze (30 s) greift nur, falls ein Job unerwartet hängt.
+	if (g_active_jobs.load() > 0) {
+		blog(LOG_INFO, "[textbox] Warte auf %d Hintergrund-Job(s)", g_active_jobs.load());
+		const auto start = std::chrono::steady_clock::now();
+		while (g_active_jobs.load() > 0 &&
+		       std::chrono::steady_clock::now() - start < std::chrono::seconds(30))
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		if (g_active_jobs.load() > 0)
+			blog(LOG_WARNING, "[textbox] %d Hintergrund-Job(s) laufen noch beim Entladen",
+			     g_active_jobs.load());
 	}
 #ifdef ENABLE_QT
 	/*

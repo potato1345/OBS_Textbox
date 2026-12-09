@@ -237,6 +237,13 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 				     std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
+	// Abbruch (Dialog zu / Dock-Shutdown) schliesst den Request sofort.
+	if (textbox_text::http_cancel_requested()) {
+		if (out_error)
+			*out_error = "Import abgebrochen.";
+		return std::nullopt;
+	}
+	textbox_text::WinHttpCancelWatch cancel_watch(request);
 
 	LPCWSTR hdr_ptr = headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str();
 	DWORD hdr_len = headers.empty() ? 0 : static_cast<DWORD>(headers.size());
@@ -247,9 +254,10 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 	if (!WinHttpSendRequest(request, hdr_ptr, hdr_len, body_ptr, body_len, body_len, 0) ||
 	    !WinHttpReceiveResponse(request, nullptr)) {
 		if (out_error)
-			*out_error =
-				"Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler " +
-				std::to_string(GetLastError()) + ").";
+			*out_error = cancel_watch.cancelled()
+					     ? std::string("Import abgebrochen.")
+					     : "Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler " +
+						       std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
 
@@ -262,6 +270,11 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 	std::string resp_body;
 	while (true) {
 		DWORD avail = 0;
+		if (cancel_watch.cancelled()) {
+			if (out_error)
+				*out_error = "Import abgebrochen.";
+			return std::nullopt;
+		}
 		if (!WinHttpQueryDataAvailable(request, &avail))
 			break;
 		if (avail == 0)
@@ -724,7 +737,8 @@ ImportError parse_csv_file(const std::filesystem::path &path,
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
 		if (!sz_ec && sz > 50u * 1024u * 1024u) {
-			*out_error = "CSV-Datei zu groß (>50 MB): " + path.u8string();
+			if (out_error)
+				*out_error = "CSV-Datei zu groß (>50 MB): " + path.u8string();
 			return ImportError::File;
 		}
 	}
@@ -1417,7 +1431,8 @@ ImportError parse_xlsx_file(const std::filesystem::path &path,
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
 		if (!sz_ec && sz > 50u * 1024u * 1024u) {
-			*out_error = "XLSX-Datei zu groß (>50 MB): " + path.u8string();
+			if (out_error)
+				*out_error = "XLSX-Datei zu groß (>50 MB): " + path.u8string();
 			return ImportError::File;
 		}
 	}

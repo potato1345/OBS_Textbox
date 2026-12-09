@@ -13,8 +13,14 @@
 
 #pragma once
 
+#include "textbox-cancel.hpp"
+
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -140,6 +146,58 @@ inline std::wstring utf8_to_wide(std::string_view sv)
 	MultiByteToWideChar(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()), out.data(), len);
 	return out;
 }
+#endif
+
+#ifdef _WIN32
+// Beobachtet die Abbruch-Flags während einer synchronen WinHTTP-Anfrage. Bei
+// Abbruch schliesst ein Watch-Thread den Request-Handle — laut WinHTTP-Doku
+// bricht das laufende synchrone Aufrufe (Send/Receive/Read) sofort ab. Der
+// Handle gehört danach nicht mehr dem Aufrufer: der Destruktor setzt
+// request.h = nullptr, damit er nicht doppelt geschlossen wird. Der Watch muss
+// NACH dem Request-Handle deklariert werden (wird also vorher zerstört).
+class WinHttpCancelWatch {
+public:
+	explicit WinHttpCancelWatch(WinHttpHandle &request) : request_(request), flags_(http_cancel_flags())
+	{
+		if (!flags_.active() || !request_.h)
+			return;
+		thread_ = std::thread([this]() {
+			std::unique_lock<std::mutex> lk(m_);
+			while (!done_) {
+				if (flags_.any()) {
+					WinHttpCloseHandle(request_.h);
+					closed_ = true;
+					return;
+				}
+				cv_.wait_for(lk, std::chrono::milliseconds(50));
+			}
+		});
+	}
+	~WinHttpCancelWatch()
+	{
+		{
+			std::lock_guard<std::mutex> lk(m_);
+			done_ = true;
+		}
+		cv_.notify_all();
+		if (thread_.joinable())
+			thread_.join();
+		if (closed_)
+			request_.h = nullptr; // vom Watch geschlossen -> kein zweites Close
+	}
+	bool cancelled() const { return flags_.any(); }
+	WinHttpCancelWatch(const WinHttpCancelWatch &) = delete;
+	WinHttpCancelWatch &operator=(const WinHttpCancelWatch &) = delete;
+
+private:
+	WinHttpHandle &request_;
+	HttpCancelFlags flags_;
+	std::mutex m_;
+	std::condition_variable cv_;
+	bool done_ = false;
+	bool closed_ = false;
+	std::thread thread_;
+};
 #endif
 
 } // namespace textbox_text

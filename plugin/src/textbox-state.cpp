@@ -545,6 +545,78 @@ void TextboxState::reset()
 	quick_profiles.clear();
 	color_profiles.clear();
 	profiles_seeded = false;
+	undo_clear();
+}
+
+TextboxUndoData TextboxState::undo_data() const
+{
+	TextboxUndoData d;
+	d.cards = cards;
+	d.active_profile = active_profile;
+	d.settings = settings;
+	d.quick_profiles = quick_profiles;
+	d.color_profiles = color_profiles;
+	d.profiles_seeded = profiles_seeded;
+	return d;
+}
+
+void TextboxState::undo_capture()
+{
+	undo_pre_ = undo_data();
+	undo_post_ = TextboxUndoData{};
+	undo_available_ = true;
+	undo_post_recorded_ = false;
+}
+
+void TextboxState::undo_record_post()
+{
+	if (!undo_available_ || undo_post_recorded_)
+		return;
+	undo_post_ = undo_data();
+	undo_post_recorded_ = true;
+}
+
+bool TextboxState::undo_valid() const
+{
+	if (!undo_available_)
+		return false;
+	// Noch kein Nachher-Stand: die Aktion läuft gerade (capture -> save).
+	if (!undo_post_recorded_)
+		return true;
+	return undo_data() == undo_post_;
+}
+
+bool TextboxState::undo_invalidate_if_stale()
+{
+	if (!undo_available_ || undo_valid())
+		return false;
+	undo_clear();
+	return true;
+}
+
+void TextboxState::undo_clear()
+{
+	undo_pre_ = TextboxUndoData{};
+	undo_post_ = TextboxUndoData{};
+	undo_available_ = false;
+	undo_post_recorded_ = false;
+}
+
+bool TextboxState::undo_apply()
+{
+	if (!undo_valid())
+		return false;
+	TextboxUndoData pre = std::move(undo_pre_);
+	cards = std::move(pre.cards);
+	active_profile = std::move(pre.active_profile);
+	settings = std::move(pre.settings);
+	quick_profiles = std::move(pre.quick_profiles);
+	color_profiles = std::move(pre.color_profiles);
+	profiles_seeded = pre.profiles_seeded;
+	// next_id nie zurücksetzen (IDs werden nicht wiederverwendet), nur anheben.
+	update_next_id_from_cards(cards, next_id);
+	undo_clear();
+	return true;
 }
 
 // State -> JSON-String.
@@ -600,7 +672,10 @@ std::string TextboxState::load(const std::string &path)
 	return "";
 }
 
-// atomarer Schreib (tmp + rename) mit Backup; Fehlermeldung oder "" bei OK.
+// Atomarer Schreib (tmp + rename). Erst NACH erfolgreichem Ersetzen wird der
+// vorherige Inhalt (nur wenn er gültiges JSON war) als <path>.bak abgelegt —
+// eine rotierende Vorversion, die eine beschädigte Hauptdatei nie überschreibt.
+// Fehlermeldung oder "" bei OK; bei Fehler bleibt die Zieldatei unverändert.
 std::string TextboxState::save(const std::string &path) const
 {
 	if (path.empty())
@@ -614,9 +689,30 @@ std::string TextboxState::save(const std::string &path) const
 			return "Failed to create directory: " + ec.message();
 	}
 
+	// Vorversion merken (nur gültiges JSON-Objekt; leere/defekte Dateien nicht).
+	std::string previous;
+	{
+		std::error_code ec;
+		if (std::filesystem::exists(fs_path, ec) && !ec) {
+			std::ifstream in(fs_path, std::ios::binary);
+			if (in.is_open()) {
+				std::string content((std::istreambuf_iterator<char>(in)),
+						    std::istreambuf_iterator<char>());
+				if (!in.bad()) {
+					const nlohmann::json old_root = nlohmann::json::parse(content, nullptr, false);
+					if (!old_root.is_discarded() && old_root.is_object())
+						previous = std::move(content);
+				}
+			}
+		}
+	}
+
+	const std::string serialized = serialize_json();
+	if (!previous.empty() && previous == serialized)
+		return ""; // unverändert: Datei und Backup bleiben, kein Schreibzugriff nötig
+
 	// Atomares Speichern: erst in temporäre Datei schreiben, danach per rename ersetzen.
 	const std::filesystem::path tmp = to_fs_path(path + ".tmp");
-	const std::string serialized = serialize_json();
 	{
 		std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
 		if (!file.is_open())
@@ -638,6 +734,27 @@ std::string TextboxState::save(const std::string &path) const
 		std::error_code rm_ec;
 		std::filesystem::remove(tmp, rm_ec);
 		return "Failed to rename state file: " + ec.message();
+	}
+
+	// Backup erst nach erfolgreichem Speichern rotieren (best effort; ein
+	// fehlgeschlagenes Backup macht das Speichern nicht ungültig).
+	if (!previous.empty()) {
+		const std::filesystem::path bak = to_fs_path(path + ".bak");
+		const std::filesystem::path bak_tmp = to_fs_path(path + ".bak.tmp");
+		bool ok = false;
+		{
+			std::ofstream out(bak_tmp, std::ios::binary | std::ios::trunc);
+			if (out.is_open()) {
+				out.write(previous.data(), static_cast<std::streamsize>(previous.size()));
+				out.flush();
+				ok = out.good();
+			}
+		}
+		std::error_code bak_ec;
+		if (ok)
+			std::filesystem::rename(bak_tmp, bak, bak_ec);
+		if (!ok || bak_ec)
+			std::filesystem::remove(bak_tmp, bak_ec);
 	}
 
 	return "";

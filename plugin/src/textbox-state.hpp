@@ -126,6 +126,24 @@ struct TextboxQuickProfile {
 	}
 };
 
+// Undo-relevanter Teil des Zustands (alles Persistierte außer next_id:
+// Karten-IDs werden nie wiederverwendet, next_id läuft daher nie zurück).
+struct TextboxUndoData {
+	std::vector<TextboxCard> cards;
+	std::string active_profile;
+	TextboxSettings settings;
+	std::vector<TextboxQuickProfile> quick_profiles;
+	std::vector<TextboxProfile> color_profiles;
+	bool profiles_seeded = false;
+
+	bool operator==(const TextboxUndoData &other) const
+	{
+		return cards == other.cards && active_profile == other.active_profile &&
+		       settings == other.settings && quick_profiles == other.quick_profiles &&
+		       color_profiles == other.color_profiles && profiles_seeded == other.profiles_seeded;
+	}
+};
+
 class TextboxState {
 public:
 	std::vector<TextboxCard> cards;
@@ -137,13 +155,31 @@ public:
 	// false = Standardprofile noch nicht in color_profiles materialisiert
 	// (Seed erfolgt einmalig im Dock; danach bleiben Löschungen/Umbenennungen erhalten).
 	bool profiles_seeded = false;
-	// Einstufiger Undo-Snapshot für destruktive Karten-Aktionen im Dock
-	std::vector<TextboxCard> undo_snapshot_;
+	// Einstufiges Undo für destruktive Aktionen im Dock (Karten löschen/leeren/
+	// umbenennen/duplizieren, Import, Schnell-Profil, Restore). undo_pre_ ist der
+	// Stand VOR der Aktion, undo_post_ der Stand direkt danach (beim ersten
+	// Speichern nach undo_capture() festgehalten). Weicht der aktuelle Stand
+	// später von undo_post_ ab (unabhängige Bearbeitung), verfällt das Undo —
+	// sonst würde es diese Bearbeitung stillschweigend mit zurückdrehen.
+	TextboxUndoData undo_pre_;
+	TextboxUndoData undo_post_;
 	bool undo_available_ = false;
+	bool undo_post_recorded_ = false;
+
+	TextboxUndoData undo_data() const;     // aktueller undo-relevanter Stand
+	void undo_capture();                   // Vorher-Stand sichern, Undo aktivieren
+	void undo_record_post();               // Nachher-Stand festhalten (einmal je Aktion)
+	bool undo_valid() const;               // Undo verfügbar und seit der Aktion unverändert
+	bool undo_invalidate_if_stale();       // true = Undo war verfügbar und ist jetzt verfallen
+	void undo_clear();
+	bool undo_apply();                     // stellt undo_pre_ her; next_id wird nie zurückgesetzt
 
 	void reset();
 	std::string load(const std::string &path); // "" = ok; sonst Fehlerbeschreibung
-	std::string save(const std::string &path) const; // "" = ok
+	// Atomar (tmp + rename). Nach erfolgreichem Ersetzen wird der vorherige,
+	// gültige Dateiinhalt als <path>.bak abgelegt (rotiert: immer genau eine
+	// Vorversion). "" = ok; sonst Fehlerbeschreibung (Datei bleibt unverändert).
+	std::string save(const std::string &path) const;
 	std::string restore_backup(const std::string &path); // "" = ok; bei Fehler bleibt State unverändert
 
 	std::string serialize_json() const;

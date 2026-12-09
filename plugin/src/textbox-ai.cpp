@@ -190,6 +190,12 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 		result.net_err = "WinHttpOpenRequest fehlgeschlagen (" + std::to_string(GetLastError()) + ")";
 		return result;
 	}
+	// Abbruch (Dialog zu / Dock-Shutdown) schliesst den Request sofort.
+	if (textbox_text::http_cancel_requested()) {
+		result.net_err = "Abgebrochen";
+		return result;
+	}
+	textbox_text::WinHttpCancelWatch cancel_watch(request);
 
 	LPCWSTR hdr_ptr = headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str();
 	DWORD hdr_len = headers.empty() ? 0 : static_cast<DWORD>(headers.size());
@@ -199,7 +205,13 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 
 	if (!WinHttpSendRequest(request, hdr_ptr, hdr_len, body_ptr, body_len, body_len, 0) ||
 	    !WinHttpReceiveResponse(request, nullptr)) {
-		result.net_err = "Netzwerkfehler/Timeout (" + std::to_string(GetLastError()) + ")";
+		result.net_err = cancel_watch.cancelled()
+					 ? std::string("Abgebrochen")
+					 : "Netzwerkfehler/Timeout (" + std::to_string(GetLastError()) + ")";
+		return result;
+	}
+	if (cancel_watch.cancelled()) {
+		result.net_err = "Abgebrochen";
 		return result;
 	}
 
@@ -212,6 +224,10 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 
 	while (true) {
 		DWORD avail = 0;
+		if (cancel_watch.cancelled()) {
+			result.net_err = "Abgebrochen";
+			break;
+		}
 		if (!WinHttpQueryDataAvailable(request, &avail) || avail == 0)
 			break;
 		std::string chunk(avail, '\0');
@@ -500,11 +516,17 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 			break;
 	}
 	if (cancelled || wait_res == WAIT_TIMEOUT) {
-		TerminateProcess(pi.hProcess, 1);
-		// stdout_read sofort schliessen, damit der blockierende ReadFile-Thread
-		// (reader) nicht auf ewig hängt. Nach reader.join() kommt kein zweites Close.
-		CloseHandle(stdout_read);
-		stdout_read = nullptr;
+		// Reihenfolge: erst Kindprozess(-baum) beenden und auf ihn warten — dann
+		// schliesst das System die Schreib-Enden und die Reader-Threads kehren
+		// aus ReadFile zurück. Ein evtl. noch hängendes ReadFile (Enkelprozess
+		// hält das Schreib-Ende) per CancelIoEx abbrechen. Die Lese-Handles
+		// werden erst NACH dem join geschlossen (kein Close unter laufendem ReadFile).
+		if (!job || !TerminateJobObject(job, 1))
+			TerminateProcess(pi.hProcess, 1);
+		WaitForSingleObject(pi.hProcess, 5000);
+		CancelIoEx(stdout_read, nullptr);
+		if (stderr_read)
+			CancelIoEx(stderr_read, nullptr);
 	}
 
 	reader.join();
@@ -796,6 +818,10 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 #else
 	if (cancel && cancel->load())
 		return {};
+	// WinHTTP-Anfragen dieses Threads brechen bei cancel sofort ab (zusätzlich
+	// zu bereits vom Aufrufer gesetzten Flags).
+	const textbox_text::HttpCancelFlags outer = textbox_text::http_cancel_flags();
+	textbox_text::HttpCancelScope cancel_scope(cancel ? cancel.get() : outer.a, cancel ? outer.a : outer.b);
 
 	if (on_progress)
 		on_progress("Ermittle verfügbare freie Modelle...");

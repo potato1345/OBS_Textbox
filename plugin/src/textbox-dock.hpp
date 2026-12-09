@@ -179,6 +179,15 @@ public:
 	// neu schreiben und vorhandene Browser-Quellen neu laden; legt nichts an.
 	void ensure_card_sources();
 
+	// Shutdown (OBS_FRONTEND_EVENT_EXIT / Destruktor): offene Debounce-Änderungen
+	// sofort speichern — sonst gingen die letzten 150 ms Bearbeitung verloren.
+	void flush_pending_save();
+	// Frontend-Event-Callback genau einmal abmelden, solange die Frontend-API
+	// noch lebt (bei EXIT); spätere Aufrufe sind No-Ops.
+	void remove_frontend_callback();
+	// Start-Warnung (beschädigter Zustand) nach FINISHED_LOADING erneut anzeigen.
+	void show_startup_warning();
+
 public slots:
 	/* Dock + offene Dialoge nach OBS-Palette-Wechsel neu einfaerben. */
 	void refreshTheme();
@@ -283,6 +292,12 @@ protected:
 	QTimer *dock_status_timer_ = nullptr;      // c1: Auto-dismiss der Statusmeldung
 	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
+	// Letzter Speicherfehler (leer = zuletzt erfolgreich); Log nur bei Wechsel.
+	std::string last_save_error_;
+	bool frontend_cb_added_ = false;
+	QString startup_warning_;
+	// Abbruch-Flag der Jobs des zuletzt geöffneten Import-Dialogs.
+	std::shared_ptr<std::atomic<bool>> import_job_cancel_;
 	// Johann 03.12: Collapse-Zustände pro Karte, überleben rebuild_rows
 	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
 	QHash<QString, bool> m_rows_collapsed;
