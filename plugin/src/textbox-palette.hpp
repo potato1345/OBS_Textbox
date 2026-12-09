@@ -100,6 +100,9 @@ inline QColor inset_field(const QPalette &p = current()) { return p.color(QPalet
 inline QColor accent(const QPalette &p = current()) { return shade(p, QPalette::Light, QPalette::ButtonText, 0.075); }
 inline QColor inner_frame(const QPalette &p = current()) { return mix(p.color(QPalette::Button), accent(p), 1.0 / 3.0); }
 inline QColor placeholder(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::Text); }
+/* Runde 10: Aussenradius der Header-/Toolbar-Baender (Figma Group 1: Card-Ecken ~2.5,
+ * auf ganze QSS-Pixel gerundet). Header: nur oben gerundet, Toolbar: nur unten. */
+constexpr int kBandRadius = 3;
 
 inline QColor button_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
 inline QColor button_hover(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.10); }
@@ -183,21 +186,28 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       .arg(base, in_bd, it_fg, it_bg, scr_h) +
 	       /* Figma Group 1 (SVG-Grundtruth): Karte = card_bg + Rahmen chip_border.
 		* Header-/Toolbar-Band = band_bg + Rahmen (eigene Widgets ueber/unter dem
-		* Panel); Panel dazwischen = card_bg mit Seitenrahmen. Karten-Item = helle
-		* innere Flaeche (inner_frame, randlos). Radien ueberall 4. */
+		* Panel, an der Card-Flucht verankert). Runde 10: Header-Band oben, Toolbar-
+		* Band unten mit Aussenradius kBandRadius (Figma ~2.5), Innenkanten eckig.
+		* Panel dazwischen: Fuellung card_bg + Seitenrahmen chip_border malt
+		* CardFramePanel selbst exakt in der Band-Flucht (kein QSS-Rand, sonst
+		* stuenden die Panel-Kanten an der Pane-Breite statt an der Card).
+		* Karten-Item = helle innere Flaeche (inner_frame, randlos). */
 	       QStringLiteral(
-		       "QFrame#tbPanel { background-color: %1; border: none; border-left: 1px solid %2;"
-		       " border-right: 1px solid %2; border-radius: 0px; }"
+		       "QFrame#tbPanel { background: transparent; border: none; border-radius: 0px; }"
 		       "QFrame#tbPanel > QScrollArea, QFrame#tbPanel > QScrollArea > QWidget#qt_scrollarea_viewport"
 		       " { background: transparent; border: none; }"
 		       "QFrame#tbHeaderBar { background: transparent; border: none; }"
 		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
 		       " { background-color: %3; border: none; border-radius: 4px; }"
-		       "QWidget#tbTopRow { background-color: %4; border: 1px solid %2; }"
+		       "QWidget#tbTopRow { background-color: %4; border: 1px solid %2;"
+		       " border-top-left-radius: %5px; border-top-right-radius: %5px;"
+		       " border-bottom-left-radius: 0px; border-bottom-right-radius: 0px; }"
 		       "QWidget#tbBottomBar { background-color: %4; border: 1px solid %2;"
-		       " border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }")
-		       .arg(css(card_bg(p)), css(chip_border(p)), css(inner_frame(p)), css(band_bg(p))) +
+		       " border-top-left-radius: 0px; border-top-right-radius: 0px;"
+		       " border-bottom-left-radius: %5px; border-bottom-right-radius: %5px; }")
+		       .arg(css(card_bg(p)), css(chip_border(p)), css(inner_frame(p)), css(band_bg(p)))
+		       .arg(kBandRadius) +
 	       /* ID-Zeile: „ID"-Chip = solide accent-Fuellung, direkt (Gap 0) an das
 		* ID-Feld (inset_field + accent-Rahmen) angesetzt. tbFlat = randlose Glyphe.
 		* Felder in Section-Frames (tbInset) = inset_field + accent-Rahmen.
@@ -262,13 +272,10 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px; }"
 		       "QToolButton#tbFieldLabel, QToolButton#tbFieldLabel:hover, QToolButton#tbFieldLabel:pressed"
 		       " { background: transparent; border: none; }"
-		       /* tbFieldBar = eigenstaendiges Feld (ID-Feld, Regel-Wert, VORLAGE, Profil-Combo):
+		       /* tbFieldBar = eigenstaendiges Feld (ID-Feld, Regel-Wert, VORLAGE):
 			* inset_field + accent-Rahmen, Radius 4. ID-Feld links eckig (Chip davor). */
 		       "QLineEdit[tbFieldBar=\"true\"], QLineEdit[tbFieldBar=\"true\"]:hover,"
 		       " QLineEdit[tbFieldBar=\"true\"]:focus"
-		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 4px; }"
-		       "QComboBox[tbFieldBar=\"true\"], QComboBox[tbFieldBar=\"true\"]:hover,"
-		       " QComboBox[tbFieldBar=\"true\"]:focus, QComboBox[tbFieldBar=\"true\"]:on"
 		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 4px; }"
 		       "QLineEdit#tbIdValue, QLineEdit#tbIdValue:hover, QLineEdit#tbIdValue:focus"
 		       " { border-top-left-radius: 0px; border-bottom-left-radius: 0px; padding: 0px 8px; }")

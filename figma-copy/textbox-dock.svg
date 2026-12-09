@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="404" height="558" viewBox="0 0 404 558">
+<g id="Textbox Studio Dock v1.2.69">
+<rect id="hintergrund" x="0" y="0" width="404" height="558" fill="#1d1f26"/>
+<!-- Oberkante: Toolbar des darueberliegenden OBS-Docks (abgeschnitten, wie im Capture) -->
+<g id="obs-dock-oben">
+<rect x="0" y="0" width="404" height="25" fill="#272a33"/>
+<path d="M16.50 11.00L19.00 11.00M15.18 14.18L16.95 15.95M12.00 15.50L12.00 18.00M8.82 14.18L7.05 15.95M7.50 11.00L5.00 11.00M8.82 7.82L7.05 6.05M12.00 6.50L12.00 4.00M15.18 7.82L16.95 6.05" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="butt" stroke-linejoin="round"/>
+<circle cx="12" cy="11" r="3.6" fill="none" stroke="#ffffff" stroke-width="2.4"/>
+<path d="M35 11h12M41 5v12" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="butt" stroke-linejoin="round"/>
+<rect x="56" y="0" width="22" height="22" rx="3" fill="#1d1f26"/>
+<path d="M61 13l6-5 6 5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="82" y="0" width="22" height="22" rx="3" fill="#1d1f26"/>
+<path d="M87 8l6 5 6-5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0" y="25" width="404" height="1" fill="#3c404d"/>
+<rect x="0" y="26" width="404" height="4" fill="#1d1f26"/>
+</g>
+<g id="titelleiste">
+<rect x="0" y="30" width="404" height="21" fill="#323540"/>
+<rect x="0" y="50" width="404" height="1" fill="#3c404d"/>
+<text x="9" y="44" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="12" font-weight="700">Textbox Studio</text>
+</g>
+<g id="kopfzeile">
+<rect x="0" y="51" width="404" height="38" fill="#272a33"/>
+<g id="dropdown-schnellprofil">
+<rect x="11.5" y="59.5" width="149" height="29" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<text x="19" y="80" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">(keines)</text>
+<path d="M145.5 71.75h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+<g id="btn-profil-loeschen">
+<rect x="174" y="59" width="30" height="30" rx="4" fill="#323540"/>
+<g id="icon-trash" transform="translate(180 65) scale(1.1250) translate(-0 -0)">
+<path d="m 5.984375 0.00390625 l -1 0.99609375 l -3 0.003906 s -1 0 -1 1 l 0.015625 0.996094 h 15 l -0.015625 -0.996094 c 0 -1 -1 -1 -1 -1 l -3 -0.003906 l -1 -0.99609375 z m -3.984375 3.99609375 v 9 c 0 3 3 3 3 3 h 7 c 3 0 3 -3 3 -3 v -9 h -2 v 9 c 0 1 -1 1 -1 1 h -7 s -1 0 -1 -1 v -9 z m 4 1 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+<g id="dropdown-kartensuche">
+<rect x="216.5" y="59.5" width="149" height="29" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<text x="224" y="80" fill="#939599" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Karte suchen...</text>
+<path d="M350.5 71.75h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+</g>
+<g id="scrollbereich">
+<rect x="0" y="89" width="404" height="453" fill="#1d1f26"/>
+<g id="scrollbar">
+<rect x="396" y="92" width="4" height="33" rx="2" fill="#5b6273"/>
+</g>
+<g id="karte">
+<rect id="karte-flaeche" x="11" y="97" width="371" height="418" rx="5" fill="#464b59"/>
+<g id="id-zeile">
+<text x="30" y="123" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">ID</text>
+<rect id="feld-id" x="46.5" y="104.5" width="207" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="50" y="123" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">w</text>
+<g id="btn-einklappen">
+<rect x="262.5" y="104.5" width="29" height="29" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<g id="icon-chevron_down" transform="translate(270 112) scale(0.8750) translate(-0 -0)">
+<path d="M2.75 5.5L4 4.25 8 8l4-3.75L13.25 5.5 8 10.75Z" fill="#ffffff"/>
+</g>
+</g>
+<g id="btn-kopieren">
+<rect x="300.5" y="104.5" width="29" height="29" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<g id="icon-copy" transform="translate(307 111) scale(1.0000) translate(-0 -0)">
+<path d="M6 2.5h7.5v8.5H6V2.5zM7.2 3.7v6.1h5.1V3.7z" fill="#ffffff" fill-rule="evenodd"/>
+<path d="M2.5 5.5H6V11h6v2.5H2.5V5.5zM3.7 6.7v4.6h3.6V11H8.5V6.7z" fill="#ffffff" fill-rule="evenodd"/>
+</g>
+</g>
+<g id="btn-loeschen">
+<rect x="338.5" y="104.5" width="29" height="29" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<g id="icon-trash" transform="translate(343 109) scale(1.2500) translate(-0 -0)">
+<path d="m 5.984375 0.00390625 l -1 0.99609375 l -3 0.003906 s -1 0 -1 1 l 0.015625 0.996094 h 15 l -0.015625 -0.996094 c 0 -1 -1 -1 -1 -1 l -3 -0.003906 l -1 -0.99609375 z m -3.984375 3.99609375 v 9 c 0 3 3 3 3 3 h 7 c 3 0 3 -3 3 -3 v -9 h -2 v 9 c 0 1 -1 1 -1 1 h -7 s -1 0 -1 -1 v -9 z m 4 1 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+</g>
+<g id="box-spezifische-css-regeln">
+<rect id="spezifisch-flaeche" x="19.5" y="144.5" width="354" height="151" rx="4" fill="#272a33" stroke="#2c2f39" stroke-width="1"/>
+<path d="M106.5 145L106.5 295" stroke="#3d414f" stroke-width="1" fill="none"/>
+<g id="toggle SPEZIFISCHE CSS-REGELN">
+<rect x="26" y="148" width="183" height="30" rx="4" fill="#3c404d"/>
+<text x="36" y="167.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">▼ SPEZIFISCHE CSS-REGELN</text>
+</g>
+<g id="btn-regel-plus">
+<rect x="299.5" y="148.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-plus" transform="translate(305 154) scale(1.1250) translate(-0 -0)">
+<path d="m 7 1 v 6 h -6 v 2 h 6 v 6 h 2 v -6 h 6 v -2 h -6 v -6 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+<g id="btn-regel-loeschen">
+<rect x="337.5" y="148.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-trash" transform="translate(342 153) scale(1.2500) translate(-0 -0)">
+<path d="m 5.984375 0.00390625 l -1 0.99609375 l -3 0.003906 s -1 0 -1 1 l 0.015625 0.996094 h 15 l -0.015625 -0.996094 c 0 -1 -1 -1 -1 -1 l -3 -0.003906 l -1 -0.99609375 z m -3.984375 3.99609375 v 9 c 0 3 3 3 3 3 h 7 c 3 0 3 -3 3 -3 v -9 h -2 v 9 c 0 1 -1 1 -1 1 h -7 s -1 0 -1 -1 v -9 z m 4 1 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+<g id="zeile-1">
+<rect id="name" x="26.5" y="186.5" width="69" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="30" y="205" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">--zeile-1</text>
+<rect id="wert" x="117.5" y="186.5" width="211" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="122" y="205" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">107</text>
+<g id="griff">
+<rect x="341" y="197" width="22" height="2" fill="#969696"/>
+<rect x="341" y="203" width="22" height="2" fill="#969696"/>
+</g>
+</g>
+<g id="zeile-2">
+<rect id="name" x="26.5" y="224.5" width="69" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="30" y="243" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">--zeile-2</text>
+<rect id="wert" x="117.5" y="224.5" width="211" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="122" y="243" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">1-2</text>
+<g id="griff">
+<rect x="341" y="235" width="22" height="2" fill="#969696"/>
+<rect x="341" y="241" width="22" height="2" fill="#969696"/>
+</g>
+</g>
+<g id="zeile-3">
+<rect id="name" x="26.5" y="262.5" width="69" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="30" y="281" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">--zeile-3</text>
+<rect id="wert" x="117.5" y="262.5" width="211" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="122" y="281" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">t7</text>
+<g id="griff">
+<rect x="341" y="273" width="22" height="2" fill="#969696"/>
+<rect x="341" y="279" width="22" height="2" fill="#969696"/>
+</g>
+</g>
+</g>
+<g id="box-profil">
+<rect id="profil-flaeche" x="19.5" y="307.5" width="354" height="51" rx="4" fill="#272a33" stroke="#2c2f39" stroke-width="1"/>
+<text x="25" y="323" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" font-weight="700">PROFIL</text>
+<g id="dropdown-profil">
+<rect x="26.5" y="325.5" width="225" height="28" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<text x="34" y="345.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Standert</text>
+<path d="M236.5 337.25h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+<g id="btn-profil-neu">
+<rect x="261.5" y="325.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-plus" transform="translate(267 331) scale(1.1250) translate(-0 -0)">
+<path d="m 7 1 v 6 h -6 v 2 h 6 v 6 h 2 v -6 h 6 v -2 h -6 v -6 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+<g id="btn-profil-umbenennen">
+<rect x="299.5" y="325.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-rename" transform="translate(305 331) scale(1.1250) translate(-0 -0)">
+<path d="M2 2h8l5 6-5 6H2V2zm3.4 2.2a1.9 1.9 0 1 0 1.9 1.9 1.9 1.9 0 0 0-1.9-1.9z" fill="#ffffff" fill-rule="evenodd"/>
+</g>
+</g>
+<g id="btn-profil-entfernen">
+<rect x="337.5" y="325.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-trash" transform="translate(341 329) scale(1.3750) translate(-0 -0)">
+<path d="m 5.984375 0.00390625 l -1 0.99609375 l -3 0.003906 s -1 0 -1 1 l 0.015625 0.996094 h 15 l -0.015625 -0.996094 c 0 -1 -1 -1 -1 -1 l -3 -0.003906 l -1 -0.99609375 z m -3.984375 3.99609375 v 9 c 0 3 3 3 3 3 h 7 c 3 0 3 -3 3 -3 v -9 h -2 v 9 c 0 1 -1 1 -1 1 h -7 s -1 0 -1 -1 v -9 z m 4 1 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+</g>
+<g id="box-generelle-css-regeln">
+<rect id="generell-flaeche" x="19.5" y="369.5" width="354" height="37" rx="4" fill="#272a33" stroke="#2c2f39" stroke-width="1"/>
+<g id="toggle GENERELLE CSS-REGELN">
+<rect x="26" y="373" width="171" height="30" rx="4" fill="#3c404d"/>
+<path d="M35 384l5 4-5 4z" fill="#ffffff"/>
+<text x="46" y="392.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">GENERELLE CSS-REGELN</text>
+</g>
+<g id="btn-css-plus">
+<rect x="299.5" y="373.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-plus" transform="translate(305 379) scale(1.1250) translate(-0 -0)">
+<path d="m 7 1 v 6 h -6 v 2 h 6 v 6 h 2 v -6 h 6 v -2 h -6 v -6 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+<g id="btn-css-loeschen">
+<rect x="337.5" y="373.5" width="29" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-trash" transform="translate(342 378) scale(1.2500) translate(-0 -0)">
+<path d="m 5.984375 0.00390625 l -1 0.99609375 l -3 0.003906 s -1 0 -1 1 l 0.015625 0.996094 h 15 l -0.015625 -0.996094 c 0 -1 -1 -1 -1 -1 l -3 -0.003906 l -1 -0.99609375 z m -3.984375 3.99609375 v 9 c 0 3 3 3 3 3 h 7 c 3 0 3 -3 3 -3 v -9 h -2 v 9 c 0 1 -1 1 -1 1 h -7 s -1 0 -1 -1 v -9 z m 4 1 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 2 0 v 7 h 1 v -7 z m 0 0" fill="#ffffff"/>
+</g>
+</g>
+</g>
+<g id="box-vorlage">
+<rect id="vorlage-flaeche" x="19.5" y="417.5" width="354" height="47" rx="4" fill="#272a33" stroke="#2c2f39" stroke-width="1"/>
+<text x="24" y="430" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" font-weight="700">VORLAGE</text>
+<rect id="feld-vorlage" x="24.5" y="431.5" width="306" height="29" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<text x="33" y="451" fill="#939599" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">index.html (leer = classic) oder Pfad zur Vorlage</text>
+<g id="btn-vorlage-import">
+<rect x="338.5" y="431.5" width="30" height="29" rx="4" fill="#272a33" stroke="#30333e" stroke-width="1"/>
+<g id="icon-download" transform="translate(342.5 435) scale(1.3750) translate(-0 -0)">
+<path d="M7 0 h 2 v 8 h 3 l -4 4 l -4 -4 h 3 z M 0 13 h 16 v 2 h -16 z M 0 0" fill="#ffffff"/>
+</g>
+</g>
+</g>
+<g id="btn-zu-szene">
+<rect x="19" y="479" width="174" height="32" rx="4" fill="#272a33"/>
+<text x="106" y="499.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Zu Szene</text>
+</g>
+<g id="btn-leeren">
+<rect x="201" y="479" width="173" height="32" rx="4" fill="#272a33"/>
+<text x="287.5" y="499.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Leeren</text>
+</g>
+</g>
+<g id="karte-2 (angeschnitten)">
+<rect x="11" y="523" width="371" height="19" rx="5" fill="#464b59"/>
+<rect x="46.5" y="531.5" width="207" height="10" rx="4" fill="#1d1f26" stroke="#5b6273" stroke-width="1"/>
+<rect x="262.5" y="531.5" width="29" height="10" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<rect x="300.5" y="531.5" width="29" height="10" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+<rect x="338.5" y="531.5" width="29" height="10" rx="4" fill="#272a33" stroke="#3a3d48" stroke-width="1"/>
+</g>
+</g>
+<g id="bottom-bar">
+<rect x="0" y="542" width="404" height="16" fill="#272a33"/>
+<rect id="btn-karte-neu" x="7.5" y="550.5" width="29" height="7" rx="4" fill="#272a33" stroke="#2f333e" stroke-width="1"/>
+<rect id="btn-rueckgaengig" x="46" y="550" width="80" height="8" rx="4" fill="#323540"/>
+<rect id="btn-import" x="318.5" y="550.5" width="29" height="7" rx="4" fill="#272a33" stroke="#2f333e" stroke-width="1"/>
+<rect id="btn-einstellungen" x="356.5" y="550.5" width="29" height="7" rx="4" fill="#272a33" stroke="#2f333e" stroke-width="1"/>
+</g>
+<g id="dock-rand-links">
+<rect x="0" y="0" width="1" height="22" fill="#3c404d"/>
+<rect x="0" y="33" width="1" height="525" fill="#3c404d"/>
+</g>
+</g>
+</svg>

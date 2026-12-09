@@ -1,0 +1,35 @@
+Ich habe das Dock-Layout an Group 1 angepasst: Build und alle 8 Tests sind grün, nichts committet. Geändert ist nur `plugin/src/textbox-dock.cpp`. Im laufenden OBS habe ich es nicht angesehen, die Pixelgenauigkeit ist also nicht nachgemessen.
+
+**Höhen nicht geändert.** Die Höhen von Feldern und Buttons kommen weiter aus `tb_icon_sz()` (Theme/Density, bei Normal 30 px). Die 27 px in Figma sind nur die sichtbare Fläche eines 30-px-Widgets, das passt zum Zeilenabstand von 38 (= 30 + 8). Hätte ich 27 fest eingetragen, würde die Anpassung an die OBS-Density nicht mehr funktionieren. Geändert habe ich deshalb nur Ränder und Abstände, gesammelt in einem neuen Konstanten-Block `tb_metrics` (Zeile ~461).
+
+## Geänderte Stellen (Zeile → Maß)
+| Zeile | Stelle | Vorher → Nachher | Figma-Herkunft |
+|---|---|---|---|
+| 1419 | `tb_layout` Ränder | 0,8,0,0 → 7,6,7,6 | Such-Strip y 22..62, Combos y=28, x=7…397 |
+| 1424 / 1549 | `top_row` / `status_row` Ränder | 6,0,6,0 → 0 | Rand kommt jetzt aus `tb_layout` |
+| 1565–1576 | `tbCardList_` Abstand/Padding | oben 4 → 2 (+ 4 Wrapper = 6), seitlich 6 bleibt, jetzt über Konstanten | Panel y=63 → Karte y=69, Karte x=6 |
+| 1676 | `bottom_toolbar` Ränder | 6,8,18,8 → 8,6,10,6 | „+" x=8 y=523, Zahnrad endet bei x=394 |
+| 2098 | `inner_layout` (Karte) | 4,2,4,2 → 6,6,6,6 | Karte x=6 → ID-Chip x=12, ID-Bar y=75 |
+| 2109 | `id_layout` Ränder | 6,0,6,0 → 0 | Chip x=12, letzter Button endet am Rand der Frames |
+| ~2112 | ID-Chip + `id_edit` | eigenes Unterlayout ohne Abstand | Chip x=12 w=31 schließt direkt an das Feld bei x=41 an |
+| 2208 | `rows_layout` | 6,4,6,4 → 4,2,4,2 | Frame x=13 → Label x=17, Header-Buttons y=121 |
+| 2287 | Abstand der Regelzeilen | 8 (jetzt Konstante) | Zeilenabstand 38 |
+| 2570 | `css_layout` | 6,4,6,4 → 4,2,4,2 | eingeklappt h=37, Buttons y=280 |
+| 3144 | `tpl_grp_layout` | 4,0,4,4 → 6,0,6,2 | VORLAGE-Feld x=21, Icon endet bei x=373 |
+| 2495 | `prof_grp_layout` | 6,4,6,4 → 6,0,6,2 | Steht nicht in Group 1; gleicher Box-Typ wie VORLAGE, deshalb gleiche Ränder |
+| 3218 | Abstand der Actionbuttons | 8 → 14 | „Zu Szene" endet bei x=190, „Leeren" beginnt bei x=204 |
+
+Alle anderen Abstände sind jetzt `tb_metrics::kGap` (8).
+
+## Akzeptanzkriterien
+1. **Build:** `cmake --build plugin/build_x64 --config Release` läuft durch (Exit 0) und erzeugt `textbox-studio.dll`.
+2. **ctest:** `100% tests passed out of 8` (u. a. textbox-ai, textbox-render, test-textbox-html, test-textbox-templates).
+3. **Farben:** Keine neue Hex-Farbe und keine neue Hover-, Pressed-, Selected- oder Checked-Regel (beide Suchen im Diff ergeben 0 Treffer).
+4. **Verhalten:** Kein `connect`, `setObjectName` oder `setProperty` entfernt. Im Diff stehen nur zwei `addWidget`-Zeilen (`id_prefix`, `id_edit`) als entfernt, weil sie ins ID-Unterlayout verschoben sind. Sie liegen weiter in `id_bar`, Labels und Umlaute sind unverändert.
+5. **Kein Commit.**
+
+## Bewusst nicht angepasst
+- **Papierkorb-Button der Profilauswahl:** `profil_del_btn_` sitzt weiter zwischen den beiden Combos. In Figma liegt er optisch innerhalb der 148 px breiten Combo. Das ginge nur mit einem Umbau der Widgets, und den sollte es laut Auftrag nicht geben.
+- **Abstand ID-Bar → Regel-Frame** bleibt 8 statt der in Figma sichtbaren ca. 12, weil der Rhythmus 8 vorgeht.
+- **Abstand der Icons rechts in der Bottom-Toolbar** bleibt 8 statt 10, aus demselben Grund.
+- **Kartenbreite:** Die Begrenzung auf `width() - 20` ist unverändert. Sie passt zu Figma: Die Karte endet bei x=386, rechts bleibt Platz für die Scrollbar.

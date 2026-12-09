@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="174" viewBox="0 0 200 174">
+<g id="Advanced Scene Switcher Dock">
+<rect id="dock-bg" x="0" y="0" width="200" height="174" fill="#272a33"/>
+<g id="dock-chrome">
+<rect x="0" y="0" width="200" height="30" fill="#202020"/>
+<text x="9" y="18" fill="#797979" font-family="Open Sans, Segoe UI, sans-serif" font-size="12">Erweiterter Automatischer Szenen…</text>
+</g>
+<g id="status-label">
+<text x="100" y="63" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Erweiterter Automatischer</text>
+<text x="100" y="81" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Szenenwechsler ist:</text>
+<g id="status-aktiv">
+<rect x="11" y="101" width="178" height="20" rx="6" fill="none" stroke="#ffffff" stroke-width="2"/>
+<text x="100" y="116" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Aktiv</text>
+</g>
+</g>
+<g id="btn-stop">
+<rect x="10" y="130" width="146" height="32" rx="4" fill="#3c404d"/>
+<text x="83" y="150.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Stop</text>
+</g>
+<g id="toolbar">
+<rect x="162" y="128" width="28" height="1" fill="#3c404d"/>
+<path d="M171 151l9.5-9.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M178.2 139.6a3.6 3.6 0 1 0 4.2 4.2l-2.4 .6-2.4-2.4z" fill="#ffffff"/>
+<path d="M171.5 140.5l5 5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M177 146l5 5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect id="dock-unterkante" x="0" y="172" width="200" height="2" fill="#1d1f26"/>
+</g>
+</svg>

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="630" viewBox="0 0 1000 630">
+<g id="Erweiterter Automatischer Szenenwechsler - Allgemein">
+<rect id="ss-bg" x="0" y="0" width="1000" height="630" fill="#1d1f26"/>
+<g id="ss-titlebar">
+<rect x="0" y="0" width="1000" height="30" fill="#00b7c3"/>
+<circle cx="15.5" cy="13.5" r="6.8" fill="#000000"/>
+<circle cx="15.5" cy="13.5" r="5.2" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<circle cx="15.5" cy="11.2" r="1.6" fill="#ffffff"/>
+<circle cx="13.4" cy="14.8" r="1.6" fill="#ffffff"/>
+<circle cx="17.6" cy="14.8" r="1.6" fill="#ffffff"/>
+<text x="30" y="18.5" fill="#000000" font-family="Segoe UI, sans-serif" font-size="12">Erweiterter Automatischer Szenenwechsler - 1.37.2</text>
+<path id="btn-schliessen" d="M980.5 9.5l9 9M989.5 9.5l-9 9" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="butt" stroke-linejoin="round"/>
+</g>
+<g id="ss-tabs">
+<g id="tab-Allgemein">
+<rect x="11.5" y="43.5" width="84" height="23" rx="4" fill="#284cb8" stroke="#476bd7" stroke-width="1"/>
+<rect x="11.5" y="60" width="84" height="6.5" fill="#284cb8"/>
+<text x="53" y="59" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="12" text-anchor="middle">Allgemein</text>
+</g>
+<g id="tab-Makro">
+<rect x="98" y="43" width="84" height="24" rx="4" fill="#262932"/>
+<rect x="98.5" y="60" width="83" height="6.5" fill="#262932"/>
+<text x="140" y="59" fill="#8e939f" font-family="Open Sans, Segoe UI, sans-serif" font-size="12" text-anchor="middle">Makro</text>
+</g>
+</g>
+<g id="ss-tabpane">
+<rect x="11" y="67" width="978" height="552" fill="#272a33"/>
+<rect x="12" y="72" width="976" height="545" fill="#1d1f26"/>
+</g>
+<g id="resize-grip">
+<rect x="995" y="620" width="2" height="2" fill="#bfbfbf"/>
+<rect x="995" y="623" width="2" height="2" fill="#bfbfbf"/>
+<rect x="995" y="626" width="2" height="2" fill="#bfbfbf"/>
+<rect x="992" y="623" width="2" height="2" fill="#bfbfbf"/>
+<rect x="992" y="626" width="2" height="2" fill="#bfbfbf"/>
+<rect x="989" y="626" width="2" height="2" fill="#bfbfbf"/>
+</g>
+<g id="ss-scroll">
+<g id="card-status">
+<rect x="21" y="81" width="946" height="308" rx="4" fill="#272a33"/>
+<text x="27" y="99" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" font-weight="700">Status</text>
+</g>
+<g id="zeile-checkInterval">
+<text x="31" y="142.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Teste Bedingungen alle</text>
+<g id="spin-checkInterval">
+<rect x="408" y="122" width="550" height="32" rx="4" fill="#3c404d"/>
+<rect x="934" y="123" width="1" height="30" fill="#272a33"/>
+<rect x="934" y="137.5" width="23" height="1" fill="#272a33"/>
+<text x="419" y="143" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">300ms</text>
+<path d="M942.5 132l3-3 3 3" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="butt" stroke-linejoin="miter"/>
+<path d="M942.5 144l3 3 3-3" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="butt" stroke-linejoin="miter"/>
+</g>
+</g>
+<g id="zeile-status">
+<text x="31" y="177.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Erweiterter Automatischer Szenenwechsler ist:</text>
+<rect id="status-aktiv" x="409" y="163" width="39" height="20" rx="5" fill="#292c35" stroke="#ffffff" stroke-width="2"/>
+<text x="428.5" y="177.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Aktiv</text>
+</g>
+<g id="btn-start-stop">
+<rect x="408" y="192" width="550" height="32" rx="4" fill="#3c404d"/>
+<text x="683" y="212.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Stop</text>
+</g>
+<g id="zeile-startupBehavior">
+<text x="31" y="254.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Beim Start von OBS:</text>
+<g id="combo-startupBehavior">
+<rect x="408" y="234" width="550" height="32" rx="4" fill="#3c404d"/>
+<rect x="934" y="235" width="1" height="30" fill="#272a33"/>
+<text x="417" y="254.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Aktiviere den Szenenwechsler wenn er aktiv war</text>
+<path d="M942 247.75h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+</g>
+<g id="zeile-autoStartEvent">
+<text x="31" y="296.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Starte auotmatischen den Szenenwechsler beim:</text>
+<g id="combo-autoStartEvent">
+<rect x="408" y="276" width="550" height="32" rx="4" fill="#3c404d"/>
+<rect x="934" y="277" width="1" height="30" fill="#272a33"/>
+<text x="417" y="296.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Niemals</text>
+<path d="M942 289.75h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+</g>
+<g id="zeile-autoStartScene">
+<rect x="32" y="329" width="12" height="12" rx="2" fill="none" stroke="#c8ccd4" stroke-width="1"/>
+<text x="51" y="338.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Automatically start the scene switcher on scene:</text>
+<g id="combo-autoStartScene">
+<rect x="408" y="318" width="176" height="32" rx="4" fill="#3c404d"/>
+<rect x="560" y="319" width="1" height="30" fill="#272a33"/>
+<text x="417" y="338.5" fill="#969696" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">--Szene auswählen--</text>
+<path d="M568 331.75h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+<g id="btn-regex">
+<rect x="590.5" y="318.5" width="21" height="31" rx="4" fill="#272a33" stroke="#3c404d" stroke-width="1"/>
+<path d="M603.5 326v9M599.6 328.2l7.8 4.6M599.6 332.8l7.8-4.6" fill="none" stroke="#d6d8de" stroke-width="1.3" stroke-linecap="butt" stroke-linejoin="round"/>
+<rect x="594" y="337" width="5" height="4" rx="1" fill="#d6d8de"/>
+</g>
+</g>
+<text x="31" y="371.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Hotkeys können in den OBS Einstellungen konfiguriert werden</text>
+<g id="card-saveload">
+<rect x="21" y="399" width="946" height="130" rx="4" fill="#272a33"/>
+<text x="27" y="417" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" font-weight="700">Speichern / Laden der Einstellungen</text>
+</g>
+<g id="btn-exportieren">
+<rect x="30" y="440" width="928" height="32" rx="4" fill="#3c404d"/>
+<text x="494" y="460.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Exportieren</text>
+</g>
+<g id="btn-importieren">
+<rect x="30" y="482" width="928" height="32" rx="4" fill="#3c404d"/>
+<text x="494" y="502.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" text-anchor="middle">Importieren</text>
+</g>
+<g id="card-generalbehavior">
+<rect x="21" y="539" width="946" height="80" rx="4" fill="#272a33"/>
+<text x="27" y="557" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13" font-weight="700">Allgemeines Verhalten</text>
+</g>
+<g id="zeile-logLevel">
+<text x="31" y="600.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Log level:</text>
+<g id="combo-logLevel">
+<rect x="91" y="580" width="176" height="32" rx="4" fill="#3c404d"/>
+<rect x="243" y="581" width="1" height="30" fill="#272a33"/>
+<text x="100" y="600.5" fill="#ffffff" font-family="Open Sans, Segoe UI, sans-serif" font-size="13">Default</text>
+<path d="M251 593.75h9l-4.5 4.5z" fill="#ffffff"/>
+</g>
+</g>
+</g>
+<rect id="pane-unterkante" x="12" y="617" width="976" height="2" fill="#272a33"/>
+<g id="scrollbar">
+<rect x="979" y="75" width="6" height="224" rx="3" fill="#3c404d"/>
+</g>
+</g>
+</svg>

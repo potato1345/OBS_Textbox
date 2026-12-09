@@ -261,14 +261,15 @@ static void tb_paint_continuous_handle_column(QWidget *frame, const QColor &idle
 
 /* Figma Runde 4: NUR die Kopfzeile (Layout-Index 0) eines Section-Frames als
  * gerahmte inset-Bar (Radius 6, Border group_border, Fuellung seit Runde 7 widget_bg) —
- * Section-Header (▼ Label + „+" + Papierkorb) bzw. PROFIL-/VORLAGE-Zeile
- * (Feld + flache Glyphen). Regelzeilen bekommen KEINEN Hintergrundstreifen
+ * Section-Header (▼ Label + „+" + Papierkorb) bzw. VORLAGE-Zeile
+ * (Feld + flache Glyphen). Frames mit tbNoHeaderBar (Regel-Sections, VORLAGE)
+ * malen keine Bar. Regelzeilen bekommen KEINEN Hintergrundstreifen
  * mehr (dort: Label-Chip + eigene inset-Value-Bar). Rein im paintEvent —
  * Layout/Drag-Umordnung (takeAt/insertItem ab Index 1) bleiben unberuehrt. */
 static void tb_paint_inset_header_bar(QWidget *frame)
 {
 	if (frame && frame->property("tbNoHeaderBar").toBool())
-		return; // Figma Runde 5: PROFIL (Feld-Bar + Chips) / VORLAGE (Box = Bar)
+		return; // Figma Runde 5: Regel-Sections (nur Pill) / VORLAGE (Box = Bar)
 	QLayout *lay = frame ? frame->layout() : nullptr;
 	if (!lay || lay->count() < 1)
 		return;
@@ -545,6 +546,73 @@ constexpr int kRuleLabelW = 72;     // Regel-Label-Chip x16.5..88.9 (Default ohn
 constexpr int kCardWidthInset = 22; // Liste 402 breit -> innere Flaeche 380 (x6.5..386.5, rechts 18 Scrollbar-Gutter)
 constexpr int kTplTitleZone = 18;   // VORLAGE-Frame y319 -> Feld y338 (+1 Rahmen)
 } // namespace tb_metrics
+
+/* Runde 10: Kartenflaeche zwischen Header- und Toolbar-Band. Fuellung (card_bg)
+ * und Seitenrahmen (chip_border) liegen exakt in der Band-Flucht (Properties
+ * tbFluchtL/tbFluchtR = linke/rechte Rahmen-Pixelspalte, panel-lokal, gesetzt
+ * von apply_top_row_margins). Oben/unten KEIN eigener Rand — dort schliessen
+ * die Baender mit ihrem Rahmen an (kein Doppelrand), die Seitenlinien laufen
+ * so lueckenlos in die Bandkanten. Nur paintEvent, Layout unveraendert. */
+class CardFramePanel : public QFrame {
+public:
+	explicit CardFramePanel(QWidget *parent = nullptr) : QFrame(parent) {}
+
+protected:
+	void paintEvent(QPaintEvent *event) override
+	{
+		QFrame::paintEvent(event);
+		bool ok_l = false;
+		bool ok_r = false;
+		int l = property("tbFluchtL").toInt(&ok_l);
+		int r = property("tbFluchtR").toInt(&ok_r);
+		if (!ok_l || !ok_r || l < 0 || r >= width() || r <= l) {
+			l = tb_metrics::kCardAnchorL;
+			r = width() - tb_metrics::kCardAnchorR - 1;
+		}
+		if (r <= l)
+			return;
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing, false);
+		p.fillRect(QRect(l, 0, r - l + 1, height()), tb_palette::card_bg());
+		p.setPen(QPen(tb_palette::chip_border(), 1));
+		p.drawLine(l, 0, l, height() - 1);
+		p.drawLine(r, 0, r, height() - 1);
+	}
+};
+
+/* Runde 10: die Header-Combos sitzen randlos (tbInBar) in einer gerahmten
+ * tbInsetBar, die per QSS-Rahmen 1 px eingerueckt ist. Popups richten sich an
+ * der SICHTBAREN Bar aus (x/Breite), sonst stuende der Popup-Rand 1 px versetzt. */
+static QRect tb_inset_bar_global_rect(const QWidget *combo)
+{
+	const QWidget *bar = combo ? combo->parentWidget() : nullptr;
+	if (!bar || !bar->property("tbInsetBar").toBool())
+		bar = combo;
+	if (!bar)
+		return QRect();
+	return QRect(bar->mapToGlobal(QPoint(0, 0)), bar->size());
+}
+
+/* Schnellprofil-Combo: natives QComboBox-Popup, danach buendig an die Bar. */
+class BarAlignedCombo : public QComboBox {
+public:
+	explicit BarAlignedCombo(QWidget *parent = nullptr) : QComboBox(parent) {}
+
+	void showPopup() override
+	{
+		QComboBox::showPopup();
+		QWidget *popup = view() ? view()->window() : nullptr;
+		const QRect bar = tb_inset_bar_global_rect(this);
+		if (!popup || popup == window() || !bar.isValid())
+			return;
+		QRect g = popup->geometry();
+		g.moveLeft(bar.left());
+		// Nur auf Bar-Breite ziehen, wenn der Inhalt nicht breiter ist (kein Abschneiden).
+		if (g.width() <= bar.width() + 2)
+			g.setWidth(bar.width());
+		popup->setGeometry(g);
+	}
+};
 
 // M7-1: Label-Format der Karten-Suche ("id · titel", Titel getrimmt + auf 20
 // Zeichen gekürzt; leer = nur id). Ein Helper für beide Aufrufstellen
@@ -1255,10 +1323,11 @@ void SearchCombo::showPopup()
 {
 	if (!search_popup_)
 		return;
-	// Popup unter dem Combo positionieren
-	const QRect combo_rect = rect();
-	const QPoint top_left = mapToGlobal(combo_rect.bottomLeft());
-	const int popup_w = combo_rect.width();
+	// Runde 10: Popup buendig unter der sichtbaren inset-Bar (x/Breite der Bar);
+	// die obere Popup-Kante liegt auf der Bar-Unterkante (kein Doppelrand).
+	const QRect bar_rect = tb_inset_bar_global_rect(this);
+	const QPoint top_left(bar_rect.left(), bar_rect.bottom());
+	const int popup_w = bar_rect.width();
 	// Höhe: sizeHint des Views, max 300px
 	SearchReorderView *view = search_popup_->view();
 	int popup_h = 200;
@@ -1440,11 +1509,11 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Johann 03.12: Root-spacing 0 — der Suchleisten->Karten-Abstand kommt
 	// jetzt aus List-Padding+Wrapper (4+4=8); Leiste->Buttons via Bar-Margin 8.
 	root_layout->setSpacing(0);
-	// Figma Group 1: abgerundeter Panel-Rahmen (Radius 8, 1px, widget-bg) um
-	// Scrollbereich + Bottom-Toolbar; Farben via tb_palette::dock_qss (#tbPanel).
-	// Innenrand 1 = Rahmenbreite, damit die Figma-Offsets im Panel (Karte x=6,
-	// Zahnrad 10 vor Rand) unveraendert gelten.
-	auto *panel = new QFrame(this);
+	// Kartenflaeche zwischen Header- und Toolbar-Band (Fuellung + Seitenrahmen
+	// malt CardFramePanel in der Card-Flucht). Innenrand 1 bleibt, damit die
+	// Karten-Position (Item-Kante Pane-x 12) unveraendert gilt.
+	auto *panel = new CardFramePanel(this); // Runde 10: Fuellung+Seitenrahmen in der Card-Flucht
+	panel_ = panel;
 	panel->setObjectName(QStringLiteral("tbPanel"));
 	panel->setAttribute(Qt::WA_StyledBackground, true);
 	auto *panel_layout = new QVBoxLayout(panel);
@@ -1510,7 +1579,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
 	const int tb_btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): 29
 
-	profil_select_ = new QComboBox(tbTopRow);
+	profil_select_ = new BarAlignedCombo(tbTopRow); // Runde 10: Popup buendig an der Bar
 	profil_select_->setFixedHeight(tb_btn_sz);
 	profil_select_->setAttribute(Qt::WA_StyledBackground, true);
 	profil_select_->setEditable(true);
@@ -2348,7 +2417,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Duplikat der Zeile und blähte den Bereich unter der ID-Eingabe (Johann 27.11).
 	auto *rows_frame = new HandleLineGroupBox(QString(), card_widget);
 	// OBS-Theme-Shorthand-padding/margin inflationiert die Box nach unten/rechts —
-	// nur padding-top:0 reichte nicht (Zeile→PROFIL-Lücke 30px statt 8px, Johann
+	// nur padding-top:0 reichte nicht (Lücke zur nächsten Box 30px statt 8px, Johann
 	// 03.12: "Spacing zwischen Boxen nicht gleich"). Voll override: Rand = Layout-margin.
 	// Figma Group 1 (SVG): Section-Frame = card_bg + chip_border, Radius 4.
 	rows_frame->setStyleSheet(QStringLiteral(
@@ -2650,94 +2719,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_layout->setContentsMargins(0, 0, 0, 0);
 	style_layout->setSpacing(tb_metrics::kFrameGap); // Figma (SVG): Frames untereinander 6
 
-	auto *prof_grp = new HandleLineGroupBox(QStringLiteral("PROFIL"), style_section);
-	// Figma Runde 5: keine Bar-Malerei hinter der ganzen Zeile (sonst Doppelrahmen) —
-	// Combo ist selbst die Feld-Bar, +/Tag/Papierkorb sind separate Chips.
-	prof_grp->setProperty("tbNoHeaderBar", true);
-	prof_grp->setToolTip(QStringLiteral("Karten-Farbprofil (Text/Box/Ecken/Deckkraft)"));
-	prof_grp->setAttribute(Qt::WA_StyledBackground, true);
-	// Theme-padding/margin-override: Titel braucht 14px Kopfzone, sonst 0 —
-	// Abstände zu den Nachbarboxen = layout spacing 8 (Johann 03.12).
-	// Figma Group 1 (SVG): gleicher Boxtyp wie VORLAGE (card_bg + chip_border, Radius 4,
-	// Titel-Zone 18, Feld inset_field + accent-Rahmen).
-	prof_grp->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 4px;"
-		" background-color: %2; }"
-		"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: 3px;"
-		" padding: 0px; }")
-					.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg()))
-					.arg(tb_metrics::kTplTitleZone)
-					.arg(tb_metrics::kFramePadL + 1));
-	auto *prof_grp_layout = new QVBoxLayout(prof_grp);
-	// Gleicher Boxtyp wie VORLAGE (Titel-GroupBox) -> gleiche Ränder.
-	prof_grp_layout->setContentsMargins(tb_metrics::kGroupPadL, 0, tb_metrics::kGroupPadR, tb_metrics::kFramePadB);
-	prof_grp_layout->setSpacing(tb_metrics::kGroupRowGap);
-
-	auto *prof_row = new QHBoxLayout();
-	prof_row->setContentsMargins(0, 0, 0, 0);
-	prof_row->setSpacing(tb_metrics::kGroupRowGap); // wie VORLAGE: Feld ->5-> Chips
-
-	/*
-	 * M6-B2 / F1: Dropdown füllt mit 6 Standard-Profilen + Custom-Profilen aus
-	 * state_.color_profiles. Zeigt card.profile auf ein gelöschtes Profil,
-	 * bleibt das harmlos: die auf der Karte gebakten Farben (text_color /
-	 * box_color) werden NICHT automatisch zurückgesetzt.
-	 */
-	auto *profile_combo = new QComboBox(style_section);
-	profile_combo->setFixedHeight(fh);
-	profile_combo->setProperty("tbFieldBar", true); // Figma Runde 5: Combo-Bar, Chips daneben
-	profile_combo->setMinimumWidth(fontMetrics().averageCharWidth() * 16);
-	profile_combo->setSizeAdjustPolicy(QComboBox::AdjustToContentsOnFirstShow);
-	profile_combo->setToolTip(QStringLiteral("Karten-Farbprofil (Text/Box/Ecken/Deckkraft)"));
-	profile_combo->setAccessibleName(
-		QStringLiteral("Karten-Farbprofil %1").arg(QString::fromUtf8(card.id.c_str())));
-	int selected_index = 0;
-	const std::string canonical_prof = profile_name_canonical(card.profile);
-	for (size_t i = 0; i < state_.color_profiles.size(); ++i) {
-		const auto &cp = state_.color_profiles[i];
-		profile_combo->addItem(QString::fromUtf8(cp.name.c_str()));
-		if (cp.name == canonical_prof || cp.name == card.profile)
-			selected_index = static_cast<int>(i);
-	}
-	profile_combo->setCurrentIndex(selected_index);
-
-	auto *new_prof_btn = new IconSquareButton(btn_sz, style_section);
-	new_prof_btn->setObjectName(QStringLiteral("tbBtnNewProfile"));
-	new_prof_btn->setIcon(palette_icon("plus.svg"));
-	new_prof_btn->setIconSize(QSize(18, 18));
-	new_prof_btn->setToolTip(QStringLiteral("Aktuelles Karten-Farbprofil (Text/Box/Ecken/Deckkraft) speichern"));
-	new_prof_btn->setAccessibleName(QStringLiteral("Farbprofil speichern"));
-	new_prof_btn->setProperty("tbChip", true);
-	new_prof_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // wie VORLAGE-Chip 30x29
-
-	auto *prof_rename_btn = new IconSquareButton(btn_sz, style_section);
-	prof_rename_btn->setObjectName(QStringLiteral("tbBtnRenameProfile"));
-	prof_rename_btn->setToolTip(QStringLiteral("Aktuelles Profil umbenennen"));
-	prof_rename_btn->setAccessibleName(QStringLiteral("Aktuelles Profil umbenennen"));
-	prof_rename_btn->setIcon(palette_icon("rename.svg"));
-	prof_rename_btn->setIconSize(QSize(22, 22));
-	prof_rename_btn->setProperty("class", "iconbtn");
-	prof_rename_btn->setProperty("tbChip", true);
-	prof_rename_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW);
-
-	auto *prof_del_btn = new IconSquareButton(btn_sz, style_section);
-	prof_del_btn->setObjectName(QStringLiteral("tbBtnDeleteProfile"));
-	prof_del_btn->setIcon(palette_icon("trash.svg"));
-	prof_del_btn->setIconSize(QSize(22, 22));
-	prof_del_btn->setToolTip(QStringLiteral("Aktuelles Profil löschen"));
-	prof_del_btn->setAccessibleName(QStringLiteral("Aktuelles Profil löschen"));
-	prof_del_btn->setProperty("class", "iconbtn");
-	prof_del_btn->setProperty("tbDanger", true);
-	prof_del_btn->setProperty("tbChip", true);
-	prof_del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW);
-
-	prof_row->addWidget(profile_combo, 1);
-	prof_row->addWidget(new_prof_btn);
-	prof_row->addWidget(prof_rename_btn);
-	prof_row->addWidget(prof_del_btn);
-
-	prof_grp_layout->addLayout(prof_row);
-	style_layout->addWidget(prof_grp);
+	// Karten-Farbprofil wird über Schnellprofile gesetzt (Header-Combo) — die
+	// fruehere PROFIL-Sektion der Karte ist entfernt. card.profile bleibt im
+	// Modell (alte Karten-JSON gueltig), wird hier nur nicht mehr editiert.
 
 	// IMP-G: generelle CSS-Regeln (--variable = wert), einklappbar im Styling-Block.
 	// Titel leer: lbl_css ist der Header. Der QGroupBox-Titel war ein Duplikat
@@ -3215,7 +3199,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 						 build_value_widget(rr.type_combo->currentData().toString(), old, oc);
 					 rr.value_widget = built2.first;
 					 rr.getter = built2.second;
-					 rr.value_widget->setVisible(rr.name_edit->isVisible());
+					 // isHidden statt isVisible: bei ausgeblendetem Dock ist isVisible()
+					 // immer false -> neues Wert-Widget blieb nach Reopen versteckt.
+					 rr.value_widget->setVisible(!rr.name_edit->isHidden());
 					 if (lay && pos >= 0)
 						 lay->insertWidget(pos, built2.first);
 					 oldw->deleteLater();
@@ -3285,7 +3271,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		seed("--box-x", "px", QString::number(c->box_x) + QStringLiteral("px"));
 		seed("--box-y", "px", QString::number(c->box_y) + QStringLiteral("px"));
 		seed("--box-scale", "enum", QString::number(c->box_scale));
-		refresh_item(); // Johann 02.12: Profil-Wechsel rebuildet Zeilen — Item-Höhe neu
+		refresh_item(); // Johann 02.12: Zeilen neu gebaut — Item-Höhe neu
 		};
 
 	rebuild_css_rows();
@@ -3404,16 +3390,25 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		}
 	}
 
-	style_section->setVisible(true);
+	// Runde 10: Collapse-Zustand des Stil-Bereichs persistent (wie die Sections) —
+	// rebuild_rows nach ▼/▶ einer Section klappte ihn sonst wieder auf.
+	const bool style_collapsed = m_style_collapsed.value(QString::fromStdString(card_id), false);
+	style_section->setVisible(!style_collapsed);
 	style_section->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 	inner_layout->addWidget(style_section);
+	if (style_collapsed) {
+		style_toggle_btn->setIcon(palette_icon("chevron_right.svg"));
+		style_toggle_btn->setToolTip(QStringLiteral("Stil-Optionen ausklappen"));
+	}
 
-	connect(style_toggle_btn, &QPushButton::clicked, this, [this, style_section, style_toggle_btn, refresh_item]() {
+	connect(style_toggle_btn, &QPushButton::clicked, this,
+		[this, card_id, style_section, style_toggle_btn, refresh_item]() {
 		// M7-2: isHidden() statt isVisible() — isVisible() ist auch bei
 		// verstecktem Dock-Parent false und flippt das Chevron-Icon vor dem
 		// echten State-Change.
 		const bool expand = style_section->isHidden();
 		style_section->setVisible(expand);
+		m_style_collapsed[QString::fromStdString(card_id)] = !expand;
 		style_toggle_btn->setIcon(palette_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
 		style_toggle_btn->setToolTip(expand ? QStringLiteral("Stil-Optionen einklappen")
 					    : QStringLiteral("Stil-Optionen ausklappen"));
@@ -3454,21 +3449,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// Kein Spacer unter den Buttons — Item-Höhe = Content-SizeHint, damit unter
 	// „Zu Szene“/„Leeren“ kein Rest-Spacing steht (Johann 28.11).
 
-	// activated fires only on USER selection — programmatic setCurrentIndex
-	// during UI rebuild must not re-apply the profile over baked card colors.
-	connect(profile_combo, QOverload<int>::of(&QComboBox::activated), this,
-		[this, card_id, schedule_save, rebuild_css_rows, profile_combo](int) {
-			if (TextboxCard *c = find_card_mut(card_id)) {
-				capture_undo_snapshot(this, state_); // vor der Mutation: Undo stellt alt wieder her
-				c->profile = profile_combo->currentText().toUtf8().toStdString();
-				if (const TextboxProfile *prof =
-					    textbox_profile_lookup(c->profile, state_.color_profiles))
-					profile_switch(*prof, *c); // Farb-Regeln des Profils übernehmen
-				rebuild_css_rows();                // Regelzeilen zeigen jetzt die Profil-Werte
-				schedule_save();
-			}
-		});
-
 	// IMP-H7: Pfad-Eingabe -> debounce (Tippen soll nicht jeden Character
 	// reloaden), Picker -> sofort übernehmen.
 	auto *tpl_timer = new QTimer(style_section);
@@ -3500,129 +3480,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			tpl_edit->setCursorPosition(0);
 			apply_template_id(card_id, normalized.toUtf8().toStdString());
 		}
-	});
-
-	connect(new_prof_btn, &QPushButton::clicked, this, [this, card_id]() {
-		bool ok = false;
-		const QString raw_name = QInputDialog::getText(this, QStringLiteral("Farbprofil speichern"),
-							       QStringLiteral("Profilname:"), QLineEdit::Normal,
-							       QString(), &ok);
-		if (!ok)
-			return;
-		const QString qname = raw_name.trimmed();
-		if (qname.isEmpty()) {
-			set_dock_status(QStringLiteral("Bitte einen Profilnamen eingeben."), true);
-			return;
-		}
-		const std::string name_utf8 = qname.toUtf8().toStdString();
-		TextboxCard *c = find_card_mut(card_id);
-		if (!c)
-			return;
-		const std::string tc = c->text_color.empty() ? "#000000" : c->text_color;
-		const std::string bc = c->box_color.empty() ? "#ffffff" : c->box_color;
-		TextboxProfile prof{
-			name_utf8,
-			tc,
-			bc,
-			c->corner_color_a.empty() ? "#fce647" : c->corner_color_a,
-			c->corner_color_b.empty() ? "#fce647" : c->corner_color_b,
-			c->corner_opacity_a,
-			c->corner_opacity_b,
-			c->text_opacity,
-			c->box_opacity,
-			c->rainbow_corners,
-		};
-		// IMP-H5: Profil = Snapshot der generellen CSS-Regeln der Karte.
-		prof.style = c->style;
-		auto it = std::find_if(state_.color_profiles.begin(), state_.color_profiles.end(),
-				       [&name_utf8](const TextboxProfile &p) { return p.name == name_utf8; });
-		if (it != state_.color_profiles.end()) {
-			*it = std::move(prof);
-		} else {
-			state_.color_profiles.push_back(std::move(prof));
-		}
-		c->profile = name_utf8;
-		// c3 (Bugfix): Karten mit demselben Profil folgen sofort den neuen
-		// Profilfarben — sonst behielten sie ihre alten baked Farben.
-		const std::string canonical = profile_name_canonical(name_utf8);
-		for (auto &other : state_.cards) {
-			if (other.id == c->id)
-				continue;
-			if (other.profile == name_utf8 || profile_name_canonical(other.profile) == canonical) {
-				if (const TextboxProfile *p =
-					    textbox_profile_lookup(other.profile, state_.color_profiles))
-					profile_switch(*p, other);
-				push_card_live(other, state_.settings);
-			}
-		}
-		save_state();
-		rebuild_rows();
-		set_dock_status(QStringLiteral("Farbprofil \"%1\" gespeichert").arg(qname), false);
-	});
-
-	// IMP-H5: Profil löschen (aktuelle Combo-Auswahl) — auch Standardprofile.
-	connect(prof_del_btn, &QPushButton::clicked, this, [this, card_id, profile_combo]() {
-		const QString qname = profile_combo->currentText().trimmed();
-		if (qname.isEmpty())
-			return;
-		const std::string name_utf8 = qname.toUtf8().toStdString();
-		auto it = std::find_if(state_.color_profiles.begin(), state_.color_profiles.end(),
-				       [&name_utf8](const TextboxProfile &p) { return p.name == name_utf8; });
-		if (it == state_.color_profiles.end()) {
-			set_dock_status(QStringLiteral("Profil \"%1\" nicht gefunden.").arg(qname), true);
-			return;
-		}
-		state_.color_profiles.erase(it);
-		if (TextboxCard *c = find_card_mut(card_id))
-			c->profile = ""; // baked Farben bleiben (kein Auto-Reset)
-		// IMP-N: letzte Profile gelöscht -> Defaults nachsaaten, sonst ist
-		// das Profil-Combo dauerhaft leer; dangling Kartenreferenzen bereinigen.
-		const bool reseeded = reconcile_profiles_after_delete(state_);
-		save_state();
-		rebuild_rows();
-		set_dock_status(
-			reseeded ? QStringLiteral("Profil \"%1\" gelöscht — Standardprofile nachgesät").arg(qname)
-				 : QStringLiteral("Profil \"%1\" gelöscht").arg(qname),
-			false);
-	});
-
-	// IMP-H5: Profil umbenennen; Karten mit altem Namen folgen dem neuen.
-	connect(prof_rename_btn, &QPushButton::clicked, this, [this, profile_combo]() {
-		const QString old_name = profile_combo->currentText().trimmed();
-		if (old_name.isEmpty())
-			return;
-		bool ok = false;
-		const QString raw = QInputDialog::getText(this, QStringLiteral("Profil umbenennen"),
-							  QStringLiteral("Neuer Profilname:"), QLineEdit::Normal,
-							  old_name, &ok);
-		if (!ok)
-			return;
-		const QString qname = raw.trimmed();
-		if (qname.isEmpty() || qname == old_name)
-			return;
-		const std::string old_utf8 = old_name.toUtf8().toStdString();
-		const std::string new_utf8 = qname.toUtf8().toStdString();
-		for (const auto &cp : state_.color_profiles) {
-			if (cp.name == new_utf8) {
-				set_dock_status(QStringLiteral("\"%1\" existiert bereits als Profil.").arg(qname),
-						true);
-				return;
-			}
-		}
-		auto it = std::find_if(state_.color_profiles.begin(), state_.color_profiles.end(),
-				       [&old_utf8](const TextboxProfile &p) { return p.name == old_utf8; });
-		if (it == state_.color_profiles.end()) {
-			set_dock_status(QStringLiteral("Profil \"%1\" nicht gefunden.").arg(old_name), true);
-			return;
-		}
-		it->name = new_utf8;
-		for (auto &c : state_.cards) {
-			if (c.profile == old_utf8 || profile_name_canonical(c.profile) == old_utf8)
-				c.profile = new_utf8;
-		}
-		save_state();
-		rebuild_rows();
-		set_dock_status(QStringLiteral("Profil \"%1\" → \"%2\" umbenannt").arg(old_name, qname), false);
 	});
 
 	connect(to_scene_btn, &QPushButton::clicked, this, [this, card_id]() {
@@ -3786,6 +3643,9 @@ void TextboxDock::showEvent(QShowEvent *event)
 	QTimer::singleShot(500, this, &TextboxDock::refresh_icon_sizes);
 	QTimer::singleShot(2000, this, &TextboxDock::refresh_icon_sizes);
 	QTimer::singleShot(4000, this, &TextboxDock::refresh_icon_sizes);
+	// Runde 10: Dock-Toggle (aus-/einblenden) — Baender+Panel sofort im naechsten
+	// Event-Loop an die Card-Flucht, nicht erst nach 500 ms (kein Layoutrest).
+	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
 	QTimer::singleShot(500, this, [this] { apply_top_row_margins(); });
 	QTimer::singleShot(2000, this, [this] { apply_top_row_margins(); });
 }
@@ -3825,6 +3685,14 @@ void TextboxDock::apply_top_row_margins()
 		top_anchor_->setContentsMargins(anchor_l, 0, anchor_r, 0);
 	if (bottom_anchor_)
 		bottom_anchor_->setContentsMargins(anchor_l, 0, anchor_r, 0);
+	// Runde 10: Panel-Seitenrahmen in dieselbe Flucht wie die Baender (Pixelspalten
+	// der Band-Raender, panel-lokal) — Card-Kante und Bandkanten fluchten.
+	if (panel_) {
+		const int off = panel_->mapTo(this, QPoint(0, 0)).x();
+		panel_->setProperty("tbFluchtL", anchor_l - off);
+		panel_->setProperty("tbFluchtR", width() - anchor_r - 1 - off);
+		panel_->update();
+	}
 	// Combo-Breiten aus den Stretch-Faktoren 149:235 im Header-Bar; der
 	// Papierkorb liegt als Overlay in der Profil-Combo.
 	position_profil_del_btn();

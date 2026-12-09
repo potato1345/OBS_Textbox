@@ -1,0 +1,17 @@
+Runde 6 ist umgesetzt. Der RelWithDebInfo-Build endet mit exit 0, ctest besteht 8/8. Im laufenden OBS habe ich es nicht angeschaut: Die 27/29/14/12 sind gesetzte Werte, noch nicht per UIA oder Screenshot nachgemessen.
+
+**Woher die 30 kamen:** Das Theme erzwingt sie nicht. Yami setzt für QComboBox und QLineEdit nur `height: var(--input_height)`, das betrifft nur die Wunschgröße, kein Minimum. Die 30 kamen aus unserem eigenen `tb_icon_sz` (Density-Untergrenze 30 bei „Normal“). Deshalb gibt es jetzt `tb_bar_h(w) = max(16, tb_icon_sz(w) − 3)` in `textbox-dock.hpp`. Bei „Normal“ ergibt das 27, und die anderen Density-Stufen skalieren weiter mit. QSS-Overrides pro objectName waren nicht nötig.
+
+**Höhen:**
+- **27 px:** Profil- und Such-Combo, Papierkorb im Profil-Feld, ID-Feld, PROFIL-Combo, VORLAGE-Feld, die Chips der Karten und im Footer (+, Import, Einstellungen) sowie „Rückgängig“. Auch der Größen-Refresh beim Anzeigen und Theme-Wechsel nutzt jetzt 27.
+- **Regel-Wertfeld:** bleibt bei 33 (27 + 6).
+- **„Zu Szene“/„Leeren“:** 29 px, Gap 14. `dock_qss` begrenzt Buttons auf die Bar-Höhe, deshalb bekommen die beiden ein eigenes Stylesheet, das nur min/max-height auf 29 setzt.
+
+**Gaps und Breiten:**
+- **ID-Zeile zur SPEZIFISCHE-Box:** 12 (Layout-Gap 8 plus 4 extra).
+- **Label-Chip der Regelzeilen:** Standardbreite 71. Das Padding von 6 war schon so, die Höhe ist 27, also Feldhöhe − 6. Eine mit dem Split-Anfasser gezogene Breite hat weiter Vorrang.
+- **Drag-Handle „≡“:** 20 breit. Dafür hat `IconSquareButton` eine optionale feste Breite bekommen (`set_fixed_w`). Die Striche sind jetzt 14 statt 22 breit, damit sie hineinpassen.
+
+**Abweichung von der Vorgabe:** Die Icon-Chips sind jetzt 27×27 statt 28×27, weil `IconSquareButton` quadratisch ist. Mit `set_fixed_w(28)` geht das in einer Zeile pro Chip, falls du den 1 px brauchst.
+
+Neue Konstanten in `tb_metrics`: `kIdToFrameGap`, `kActionExtra`, `kDragHandleW`, `kRuleLabelW`; `kActionGap` steht jetzt auf 14. Es wurden keine connects, objectNames oder Properties entfernt, es gibt keine neuen Hex-Farben und keinen Commit.

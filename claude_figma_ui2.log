@@ -1,0 +1,24 @@
+Sechs der sieben Fixes sind umgesetzt, Fix 7 (Feldbreite 226) habe ich bewusst ausgelassen. Build läuft mit Exit 0 durch, ctest ist 8/8 grün, und der Diff enthält keine neuen Hex-Farben. Nicht gemacht: Ich habe das Dock nicht in OBS gestartet und das Ergebnis nicht gegen Figma verglichen. Ein neuer Screenshot-Vergleich steht also noch aus. Kein Commit.
+
+**1. Header-Bar:** Neuer `QFrame#tbHeaderBar` mit Radius 8 und 1px-Rahmen, gefüllt mit der Kartenfarbe. Darin liegen Profil-Combo und Such-Combo im Verhältnis 148:180 mit Gap 8. Die Combo-Rahmen haben jetzt die Farbe ihres eigenen Hintergrunds und sind dadurch unsichtbar.
+- Die erzwungenen gleichen Combo-Breiten in `apply_top_row_margins()` sind entfernt; die Ausrichtung am Kartenrand bleibt.
+- Der Papierkorb liegt jetzt **in** der Profil-Combo, rechtsbündig vor dem Dropdown-Pfeil. Die Position setzt die neue Methode `position_profil_del_btn()` bei Resize/Show und nach `refresh_icon_sizes()` neu. Ein Text-Rand im Eingabefeld sorgt dafür, dass der Text nicht unter dem Papierkorb verschwindet. Die `connect`s sind unverändert.
+
+**2. ID-Zeile:** „ID" ist jetzt ein eigenes Label links neben dem Feld, mit Gap 8 wie die übrigen Elemente der Zeile. Das frühere Zwischen-Layout ohne Abstand ist weg.
+
+**3. Radien:** Karten haben jetzt Radius 8, Header-Bar und Panel ebenfalls. Die Section-Pills sind unverändert.
+
+**4. Panel-Rahmen:** Neuer `QFrame#tbPanel` (Radius 8, 1px-Rahmen, Fensterhintergrund) um Scrollbereich und Bottom-Toolbar. Die Kopfzeile liegt außerhalb, der native Dock-Titel bleibt.
+- Abweichung von deiner Vorgabe: Der Innenrand ist **1px** (die Rahmenbreite), nicht ~12. Bei 12 würden alle in der letzten Runde gemessenen Abstände im Panel verrutschen (Karte bei x=6, Zahnrad 10px vor dem Rand). Wenn du 12 willst, ist das eine Zeile in `panel_layout->setContentsMargins`.
+
+**5. „Zu Szene"/„Leeren":** Der Abstand ist jetzt 8 statt 14. Beide Buttons sind unabhängig von der Textlänge exakt 50/50 breit. Die Höhe habe ich bei der gemeinsamen Button-Höhe gelassen statt sie fest auf 29 zu setzen, damit alle Bedienelemente gleich hoch bleiben.
+
+**6. Bottom-Toolbar:** Sitzt jetzt innerhalb des Panel-Rahmens. Der rechte Rand war schon 10px und liegt jetzt am Panel-Rand. Plus und „↶ Rückgängig" bleiben links.
+
+**7. Feldbreite 226: nicht umgesetzt.** Bei der bestehenden Kartenbreite (`width()-20`) passen Label 71 + Feld 226 + Drag-Handle + Abstände nicht in die Zeile. Ein festes Feld wäre übergelaufen. Das Feld füllt weiterhin den verfügbaren Platz.
+
+Zwei weitere Punkte:
+- **Neue Objektnamen:** `tbPanel` und `tbHeaderBar` sitzen nur auf neuen Widgets. Bestehende Objektnamen und Properties sind unverändert.
+- **ID-Label:** Im `figma/group1.png` sitzt „ID" eher als eingefärbter Chip direkt am Feld. Ich habe es wie gewünscht als separates Label umgesetzt; bitte prüf beim Screenshot-Vergleich, ob das so gemeint war.
+
+Geändert sind `textbox-dock.cpp`, `textbox-dock.hpp` und `textbox-palette.hpp`.

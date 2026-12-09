@@ -257,6 +257,7 @@ protected:
 	// Runde 9: Anker-Layouts um Header-/Toolbar-Band — Seitenraender = Card-Flucht.
 	QHBoxLayout *top_anchor_ = nullptr;
 	QHBoxLayout *bottom_anchor_ = nullptr;
+	QFrame *panel_ = nullptr; // Runde 10: Kartenflaeche (CardFramePanel), Rahmen in Card-Flucht
 	QFrame *header_bar_ = nullptr; // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;
@@ -272,6 +273,9 @@ protected:
 	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
 	QHash<QString, bool> m_rows_collapsed;
 	QHash<QString, bool> m_css_collapsed;
+	// Runde 10: Stil-Bereich (Chevron in der ID-Zeile) pro Karte — ueberlebt
+	// rebuild_rows (vorher klappte jede Section-Umschaltung ihn wieder auf).
+	QHash<QString, bool> m_style_collapsed;
 
 	// Johann 03.12: per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
 	int m_split_rows_px = -1;
