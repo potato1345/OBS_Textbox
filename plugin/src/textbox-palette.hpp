@@ -148,6 +148,40 @@ inline QString band_qss(const QPalette &p = current())
 		.arg(css(band_bg(p)), css(chip_border(p)), QString::number(kBandRadius));
 }
 
+/* Popups/Drop-downs/Completer-Listen des Docks (Combo-Listen, QCompleter-Popups;
+ * das Karten-Suche-Sortier-Popup malt dieselben Rollen selbst): Flaeche card_bg,
+ * Rahmen chip_border, Eintraege als band_bg-Zeilen (Radius 3, wie die Zeilen im
+ * Sortier-Popup), Text item_fg. Die Scrollbar bleibt die native OBS-Scrollbar
+ * (wie die Dock-Scrollbar, Spur = card_bg der Flaeche). Johanns Regel:
+ * hover/pressed/selected = Normalzustand.
+ * scope = Selektor-Praefix ("QComboBox " im Dock-QSS; leer fuer das eigene
+ * Stylesheet eines parentlosen Completer-Popups, das kein Dock-QSS erbt). */
+inline QString popup_qss(const QString &scope = QString(), const QPalette &p = current())
+{
+	const QString v = scope + QStringLiteral("QAbstractItemView");
+	return QStringLiteral("%1 { background-color: %2; color: %3; border: 1px solid %4; outline: 0px;"
+			      " selection-background-color: %5; selection-color: %3; }"
+			      "%1::item, %1::item:hover, %1::item:selected, %1::item:pressed, %1::item:focus"
+			      " { background-color: %5; color: %3; border: none; border-radius: 3px; margin: 1px 2px; }")
+		.arg(v, css(card_bg(p)), css(item_fg(p)), css(chip_border(p)), css(band_bg(p)));
+}
+
+/* Karten-Suche-Sortier-Popup (SearchPopup, Qt::Tool-Fenster): erbt das Dock-QSS
+ * live NICHT (Live-Messung: Flaeche/Rahmen kamen aus dem OBS-App-QSS) — bekommt
+ * daher dieses eigene Widget-Stylesheet. Flaeche card_bg + Rahmen chip_border,
+ * Liste transparent (die band_bg-Zeilen malt SearchReorderView selbst). */
+inline QString search_popup_qss(const QPalette &p = current())
+{
+	return QStringLiteral("QWidget#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
+			      "QWidget#tbSearchPopup QListView"
+			      " { background-color: transparent; color: %3; border: none; outline: 0px;"
+			      " selection-background-color: transparent; selection-color: %3; }"
+			      "QWidget#tbSearchPopup QListView::item, QWidget#tbSearchPopup QListView::item:hover,"
+			      " QWidget#tbSearchPopup QListView::item:selected, QWidget#tbSearchPopup QListView::item:pressed"
+			      " { background-color: transparent; color: %3; border: none; }")
+		.arg(css(card_bg(p)), css(chip_border(p)), css(item_fg(p)));
+}
+
 /* Scoped Dock-QSS: identische Geometrie wie bisher, Farben vollstaendig aus der
  * Palette. Wird bei jedem Palette-Wechsel neu erzeugt. */
 inline QString dock_qss(int btn_sz, const QPalette &p = current())
@@ -175,31 +209,23 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QLineEdit:hover, QLineEdit:focus { background-color: %1; border-color: %3; }"
 		       "QListWidget { background-color: transparent; border: none; }"
 		       "QListWidget QLineEdit { background-color: %1; border: 1px solid %3; }"
-		       "QComboBox QAbstractItemView { background-color: %1; color: %2; border: 1px solid %3;"
-		       " selection-background-color: %4; selection-color: %5; }"
 		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
 		       " { background-color: %4; color: %5; border: none; }"
 		       "QListWidget#tbProfileList::item, QListWidget#tbProfileList::item:hover,"
 		       " QListWidget#tbProfileList::item:selected, QListWidget#tbProfileList::item:pressed"
-		       " { background-color: %4; color: %5; }"
-		       "QComboBox QAbstractItemView::item, QComboBox QAbstractItemView::item:hover,"
-		       " QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:pressed"
 		       " { background-color: %4; color: %5; }")
 		       .arg(base, text, in_bd, it_bg, it_fg) +
+	       /* Combo-Drop-down-Listen (Schnellprofil, Karten-Combos): Dock-Rollen. */
+	       popup_qss(QStringLiteral("QComboBox "), p) +
 	       QStringLiteral(
-		       "#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
-		       "#tbSearchPopup QListView { background-color: transparent; color: %3; border: none;"
-		       " selection-background-color: %4; selection-color: %3; }"
-		       "#tbSearchPopup QListView::item, #tbSearchPopup QListView::item:hover,"
-		       " #tbSearchPopup QListView::item:selected, #tbSearchPopup QListView::item:pressed"
-		       " { background-color: %4; color: %3; border: none; }"
+		       /* Karten-Suche-Sortier-Popup: eigenes Widget-QSS, siehe search_popup_qss(). */
 		       "QScrollBar:vertical { background-color: %1; width: 12px; margin: 0px; }"
 		       "QScrollBar::handle:vertical, QScrollBar::handle:vertical:hover,"
-		       " QScrollBar::handle:vertical:pressed { background-color: %5; border-radius: 4px; min-height: 30px; }"
+		       " QScrollBar::handle:vertical:pressed { background-color: %2; border-radius: 4px; min-height: 30px; }"
 		       "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
 		       "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }")
-		       .arg(base, in_bd, it_fg, it_bg, scr_h) +
+		       .arg(base, scr_h) +
 	       /* Figma Group 1 (SVG-Grundtruth): Karte = card_bg + Rahmen chip_border.
 		* Header-/Toolbar-Band = band_bg + Rahmen (eigene Widgets ueber/unter dem
 		* Panel, an der Card-Flucht verankert). Runde 10: Header-Band oben, Toolbar-

@@ -506,12 +506,13 @@ namespace tb_metrics {
 // Figma Group 1 — SVG-Grundtruth (figma/group1.svg, 1x = Dock-Pixel 404x557).
 // Hoehen: tb_bar_h() = 29 (Felder/Chips/Combos), Pill = tb_icon_sz() = 30.
 constexpr int kGap = 7;             // Header-Combos Profil|Suche, ID-Chips (Gap 7)
-// Runde 9: Header-/Toolbar-Band ankern an der Card-Flucht (Karten-Item Pane-x
-// 12..402 bei 428er Pane), nicht an der Pane-Breite. Scrollbar/Rand bleiben frei.
-// Rechts wird live aus der Karten-Geometrie gemessen (apply_top_row_margins);
-// die Konstanten sind der Startwert bzw. Fallback ohne Karten.
-constexpr int kCardAnchorL = 12;    // Band links = Card-left (Pane-x 12)
-constexpr int kCardAnchorR = 26;    // Band rechts = Card-right (Pane-x 402 = 428 - 26)
+// Runde 12: Header-/Toolbar-Band laufen ueber die VOLLE Dock-Breite (SVG x1..404,
+// contentsRect des Docks), die Karten bleiben eingerueckt (innere Flaeche x6.5,
+// rechts Scrollbar-Gutter). Card-Flucht (Karten-Item Pane-x 12..402 bei 428er
+// Pane) gilt nur noch fuer die Kartenflaeche des CardFramePanel; rechts wird sie
+// live gemessen (apply_top_row_margins), die Konstanten sind der Fallback.
+constexpr int kCardAnchorL = 12;    // Card-left (Pane-x 12)
+constexpr int kCardAnchorR = 26;    // Card-right (Pane-x 402 = 428 - 26)
 constexpr int kStripPadX = 6;       // Header-Band 12..402: Profil x18, Suche endet x396
 constexpr int kStripPadY = 6;       // Header-Band y21..62 (h41) = 6 + 29 + 6
 // Runde 11: SVG-Verhaeltnis der beiden Header-Bars (x6.5..155.5 = 149 |
@@ -558,12 +559,12 @@ static int tb_inbar_h(int bar_h)
 	return qMax(12, bar_h - 2);
 }
 
-/* Runde 10: Kartenflaeche zwischen Header- und Toolbar-Band. Fuellung (card_bg)
- * und Seitenrahmen (chip_border) liegen exakt in der Band-Flucht (Properties
- * tbFluchtL/tbFluchtR = linke/rechte Rahmen-Pixelspalte, panel-lokal, gesetzt
- * von apply_top_row_margins). Oben/unten KEIN eigener Rand — dort schliessen
- * die Baender mit ihrem Rahmen an (kein Doppelrand), die Seitenlinien laufen
- * so lueckenlos in die Bandkanten. Nur paintEvent, Layout unveraendert. */
+/* Runde 10/12: Kartenflaeche zwischen Header- und Toolbar-Band. Fuellung
+ * (card_bg) in der Card-Flucht (Properties tbFluchtL/tbFluchtR = linke/rechte
+ * Pixelspalte, panel-lokal, gesetzt von apply_top_row_margins). Runde 12: die
+ * Baender laufen ueber die volle Dock-Breite, den Seitenrahmen liefert der
+ * OBS-Dock-Rahmen (SVG: innere Flaeche ohne eigene Kontur) — keine Seiten-
+ * linien in der Card-Flucht mehr. Nur paintEvent, Layout unveraendert. */
 class CardFramePanel : public QFrame {
 public:
 	explicit CardFramePanel(QWidget *parent = nullptr) : QFrame(parent) {}
@@ -585,9 +586,6 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing, false);
 		p.fillRect(QRect(l, 0, r - l + 1, height()), tb_palette::card_bg());
-		p.setPen(QPen(tb_palette::chip_border(), 1));
-		p.drawLine(l, 0, l, height() - 1);
-		p.drawLine(r, 0, r, height() - 1);
 	}
 };
 
@@ -602,6 +600,15 @@ static QRect tb_inset_bar_global_rect(const QWidget *combo)
 	if (!bar)
 		return QRect();
 	return QRect(bar->mapToGlobal(QPoint(0, 0)), bar->size());
+}
+
+/* QCompleter-Popups sind parentlose Top-Level-Listen (Qt setzt sie in
+ * setPopup auf parent = nullptr) und erben das Dock-QSS daher nicht — sie
+ * bekommen dieselben Popup-Rollen als eigenes Stylesheet. */
+static void tb_style_completer_popup(QCompleter *c)
+{
+	if (c && c->popup())
+		c->popup()->setStyleSheet(tb_palette::popup_qss());
 }
 
 /* Schnellprofil-Combo: natives QComboBox-Popup, danach buendig an die Bar. */
@@ -867,7 +874,9 @@ protected:
 		QPainter p(viewport());
 		p.setRenderHint(QPainter::Antialiasing);
 		const QPalette tb_pal = tb_palette::current();
-		const QColor item_bg = tb_palette::item_bg(tb_pal);
+		// Dock-Rollen: Zeile band_bg, Text item_fg, Drag-Striche placeholder (wie
+		// die Drag-Striche der Regelzeilen). Flaeche/Rahmen: #tbSearchPopup im Dock-QSS.
+		const QColor item_bg = tb_palette::band_bg(tb_pal);
 		const QColor item_fg = tb_palette::item_fg(tb_pal);
 		p.setPen(Qt::NoPen);
 		p.setFont(font());
@@ -908,7 +917,7 @@ protected:
 			p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
 				   Qt::AlignVCenter | Qt::AlignLeft, text);
 			p.setPen(Qt::NoPen);
-			const QColor line_color = tb_palette::handle_idle(tb_pal);
+			const QColor line_color = tb_palette::placeholder(tb_pal);
 			p.setBrush(line_color);
 			const int x = r.right() - margin_right - handle_w;
 			const int cy = r.center().y();
@@ -1610,6 +1619,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	if (QCompleter *c = profil_select_->completer()) {
 		c->setCaseSensitivity(Qt::CaseInsensitive);
 		c->setFilterMode(Qt::MatchContains);
+		tb_style_completer_popup(c);
 	}
 	if (profil_select_->lineEdit()) {
 		profil_select_->lineEdit()->setPlaceholderText(QStringLiteral("Schnellprofil suchen…"));
@@ -1633,6 +1643,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	if (QCompleter *c = card_search_->completer()) {
 		c->setCaseSensitivity(Qt::CaseInsensitive);
 		c->setFilterMode(Qt::MatchContains);
+		tb_style_completer_popup(c);
 	}
 	if (card_search_->lineEdit()) {
 		card_search_->lineEdit()->setCompleter(nullptr);
@@ -1747,9 +1758,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tb_layout->addLayout(status_row);
 
 	// Johann 01.12: obere Leiste fest über dem Scroll-View (nicht mitscrollend).
-	// Runde 9: Band in Anker-Layout — Seitenraender = Card-Flucht statt Pane-Breite.
+	// Runde 12: Band ueber die volle Dock-Breite (SVG x1..404) — Anker-Layout ohne
+	// Seitenrand, das Band fuellt das contentsRect des Docks.
 	top_anchor_ = new QHBoxLayout();
-	top_anchor_->setContentsMargins(tb_metrics::kCardAnchorL, 0, tb_metrics::kCardAnchorR, 0);
+	top_anchor_->setContentsMargins(0, 0, 0, 0);
 	top_anchor_->setSpacing(0);
 	top_anchor_->addWidget(tbTopRow);
 	root_layout->insertLayout(0, top_anchor_);
@@ -1923,9 +1935,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_bar->setAttribute(Qt::WA_StyledBackground, true);
 	bottom_bar->setLayout(bottom_toolbar);
 	// Figma Group 1 (SVG): Toolbar-Band mit eigenem Rahmen unter dem Panel.
-	// Runde 9: wie das Header-Band an der Card-Flucht verankert (Anker-Layout).
+	// Runde 12: wie das Header-Band ueber die volle Dock-Breite (SVG x1..404.5).
 	bottom_anchor_ = new QHBoxLayout();
-	bottom_anchor_->setContentsMargins(tb_metrics::kCardAnchorL, 0, tb_metrics::kCardAnchorR, 0);
+	bottom_anchor_->setContentsMargins(0, 0, 0, 0);
 	bottom_anchor_->setSpacing(0);
 	bottom_anchor_->addWidget(bottom_bar);
 	root_layout->addLayout(bottom_anchor_);
@@ -2170,8 +2182,16 @@ void TextboxDock::refreshTheme()
 		if (auto *bar = findChild<QWidget *>(QStringLiteral("tbBottomBar")))
 			bar->setStyleSheet(band);
 	}
+	/* Karten-Suche-Sortier-Popup (Qt::Tool-Fenster) erbt das Dock-QSS live nicht —
+	 * Dock-Rollen (card_bg/chip_border/item_fg) als eigenes Widget-QSS. */
+	if (search_popup_)
+		search_popup_->setStyleSheet(tb_palette::search_popup_qss(pal));
 	/* Rebuild row items to refresh icons on buttons */
 	rebuild_rows();
+	/* Parentlose Completer-Popups (Header-Combos, Karten-Felder) erben das neue
+	 * Dock-QSS nicht — Popup-Rollen aus der aktuellen Palette neu setzen. */
+	for (QCompleter *c : findChildren<QCompleter *>())
+		tb_style_completer_popup(c);
 	/* Johann 02.12: OBS setzt die App-Schrift erst nach Dock-Konstruktion —
 	 * feste Größen hier mit dem Theme-Font neu anwenden, damit Buttons,
 	 * Combos und Felder exakt gleich groß bleiben (tb_icon_sz ist die einzige Quelle). */
@@ -3057,6 +3077,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		nedit->setFixedHeight(fh);
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
+		tb_style_completer_popup(comp);
 		nedit->setCompleter(comp);
 		nedit->setAccessibleName(QStringLiteral("Name der CSS-Regel %1").arg(name));
 		auto *tcombo = new QComboBox(css_frame);
@@ -3405,6 +3426,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				auto *completer = new QCompleter(html_files, style_section);
 				completer->setCaseSensitivity(Qt::CaseInsensitive);
 				completer->setFilterMode(Qt::MatchContains);
+				tb_style_completer_popup(completer);
 				tpl_edit->setCompleter(completer);
 			}
 		}
@@ -3693,20 +3715,18 @@ void TextboxDock::apply_top_row_margins()
 	// bündig mit Karten; alte Formel tw-vw-2 liess die Top-Row 8px überstehen).
 	(void)vw;
 	top_row_->setContentsMargins(0, 0, 0, 0);
-	// Runde 9: Header-/Toolbar-Band an der Card-Flucht verankern. Links/rechts =
-	// gemessene Karten-Item-Kante (Pane-x 12..402 bei 428er Pane); ohne Karte
-	// gelten die tb_metrics-Fallbacks. Band-Innenrand (kStripPadX/kBottomPad*)
-	// setzt Combos/Chips dann 6 px innerhalb der Card-Kanten.
+	// Runde 12: Header-/Toolbar-Band ueber die volle Dock-Breite (SVG x1..404):
+	// Anker-Layouts ohne Seitenrand, die Baender fuellen das contentsRect des
+	// Docks (innerhalb des 1-px-OBSDock-Rahmens) und schliessen links/rechts
+	// buendig an die Dock-Kante an. Die Karten bleiben eingerueckt.
+	if (top_anchor_)
+		top_anchor_->setContentsMargins(0, 0, 0, 0);
+	if (bottom_anchor_)
+		bottom_anchor_->setContentsMargins(0, 0, 0, 0);
+	// Card-Flucht (gemessene Karten-Item-Kante, Pane-x 12..402 bei 428er Pane;
+	// ohne Karte die tb_metrics-Fallbacks) — nur noch fuer die Kartenflaeche.
 	int anchor_l = tb_metrics::kCardAnchorL;
 	int anchor_r = tb_metrics::kCardAnchorR;
-	// Runde 11: anchor_l/anchor_r sind Kanten in Dock-Koordinaten (wie die
-	// gemessene Karten-Kante). Die Anker-Layouts liegen aber im contentsRect
-	// des Docks (OBS-Theme: QFrame#OBSDock mit 1 px Rahmen) — ohne Abzug
-	// standen beide Baender 1 px rechts/innen neben der Card (Live-UIA: Band
-	// 2145..2535 vs Karte 2144..2536).
-	const QRect cr = contentsRect();
-	const int cr_l = cr.left();
-	const int cr_r = width() - cr.right() - 1;
 	if (tbCardList_->count() > 0 && tbCardList_->viewport()) {
 		const QRect ir = tbCardList_->visualItemRect(tbCardList_->item(0));
 		if (ir.isValid() && ir.width() > 0) {
@@ -3719,14 +3739,7 @@ void TextboxDock::apply_top_row_margins()
 			}
 		}
 	}
-	const int lay_l = qMax(0, anchor_l - cr_l);
-	const int lay_r = qMax(0, anchor_r - cr_r);
-	if (top_anchor_)
-		top_anchor_->setContentsMargins(lay_l, 0, lay_r, 0);
-	if (bottom_anchor_)
-		bottom_anchor_->setContentsMargins(lay_l, 0, lay_r, 0);
-	// Runde 10: Panel-Seitenrahmen in dieselbe Flucht wie die Baender (Pixelspalten
-	// der Band-Raender, panel-lokal) — Card-Kante und Bandkanten fluchten.
+	// Kartenflaeche des Panels in der Card-Flucht (Pixelspalten, panel-lokal).
 	if (panel_) {
 		const int off = panel_->mapTo(this, QPoint(0, 0)).x();
 		panel_->setProperty("tbFluchtL", anchor_l - off);
