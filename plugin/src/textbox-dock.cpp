@@ -514,8 +514,10 @@ constexpr int kCardAnchorL = 12;    // Band links = Card-left (Pane-x 12)
 constexpr int kCardAnchorR = 26;    // Band rechts = Card-right (Pane-x 402 = 428 - 26)
 constexpr int kStripPadX = 6;       // Header-Band 12..402: Profil x18, Suche endet x396
 constexpr int kStripPadY = 6;       // Header-Band y21..62 (h41) = 6 + 29 + 6
-constexpr int kHeaderProfStretch = 148;   // Profil-Combo x18..166 (~148)
-constexpr int kHeaderSearchStretch = 223; // Gap 7 -> Karten-Suche x173..396 (~223)
+// Runde 11: SVG-Verhaeltnis der beiden Header-Bars (x6.5..155.5 = 149 |
+// Gap 7 | x162.5..397.5 = 235) — proportional zur variablen Bandbreite.
+constexpr int kHeaderProfStretch = 149;   // Profil-Bar 149 (SVG)
+constexpr int kHeaderSearchStretch = 235; // Such-Bar 235 (SVG)
 constexpr int kBottomPadL = 6;      // Toolbar-Band 12..402: „+"-Chip x18
 constexpr int kBottomPadR = 6;      // Toolbar-Band: Zahnrad-Chip endet x396
 constexpr int kBottomRightGap = 9;  // Toolbar: Import x327.5..356.5 -> Zahnrad x365.5
@@ -546,6 +548,15 @@ constexpr int kRuleLabelW = 72;     // Regel-Label-Chip x16.5..88.9 (Default ohn
 constexpr int kCardWidthInset = 22; // Liste 402 breit -> innere Flaeche 380 (x6.5..386.5, rechts 18 Scrollbar-Gutter)
 constexpr int kTplTitleZone = 18;   // VORLAGE-Frame y319 -> Feld y338 (+1 Rahmen)
 } // namespace tb_metrics
+
+/* Runde 11: Hoehe eines randlosen Felds IN einer gerahmten tbInsetBar. Die Bar
+ * (QFrame, 1 px QSS-Rahmen = frameWidth) hat die volle Bar-Hoehe (SVG 29,
+ * y27..56) — das Feld darin ist 2 px kleiner, sonst waechst die Bar auf 31
+ * und das Toolbar-Band auf 43 statt 41. */
+static int tb_inbar_h(int bar_h)
+{
+	return qMax(12, bar_h - 2);
+}
 
 /* Runde 10: Kartenflaeche zwischen Header- und Toolbar-Band. Fuellung (card_bg)
  * und Seitenrahmen (chip_border) liegen exakt in der Band-Flucht (Properties
@@ -1580,7 +1591,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	const int tb_btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): 29
 
 	profil_select_ = new BarAlignedCombo(tbTopRow); // Runde 10: Popup buendig an der Bar
-	profil_select_->setFixedHeight(tb_btn_sz);
+	profil_select_->setFixedHeight(tb_inbar_h(tb_btn_sz)); // Runde 11: Bar 29 = Feld 27 + Rahmen
 	profil_select_->setAttribute(Qt::WA_StyledBackground, true);
 	profil_select_->setEditable(true);
 	profil_select_->setInsertPolicy(QComboBox::NoInsert);
@@ -1609,7 +1620,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	// SearchCombo + SearchPopup für Karten-Suche
 	card_search_ = new SearchCombo(tbTopRow);
-	card_search_->setFixedHeight(tb_btn_sz);
+	card_search_->setFixedHeight(tb_inbar_h(tb_btn_sz)); // Runde 11: Bar 29 = Feld 27 + Rahmen
 	card_search_->setAttribute(Qt::WA_StyledBackground, true);
 	card_search_->setEditable(true);
 	card_search_->setInsertPolicy(QComboBox::NoInsert);
@@ -1678,7 +1689,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	header_layout->addWidget(make_header_inset_bar(card_search_), tb_metrics::kHeaderSearchStretch);
 	top_row->addWidget(header_bar_, 1);
 	{
-		const int sz = tb_bar_h(this);
+		const int sz = tb_inbar_h(tb_bar_h(this)); // Runde 11: so hoch wie die Combo in der Bar
 		// Overlay: Papierkorb liegt rechtsbuendig IN der Profil-Combo-Flaeche
 		// (vor dem Dropdown-Pfeil); Position per Resize-Event der Combo.
 		profil_del_btn_ = new IconSquareButton(sz, profil_select_);
@@ -2168,15 +2179,15 @@ void TextboxDock::refreshTheme()
 	}
 	if (auto *row = findChild<QWidget *>(QStringLiteral("tbTopRow"))) {
 		if (profil_select_)
-			profil_select_->setFixedHeight(sz);
+			profil_select_->setFixedHeight(tb_inbar_h(sz)); // Runde 11: Bar 29 = Feld 27 + Rahmen
 		if (card_search_)
-			card_search_->setFixedHeight(sz);
+			card_search_->setFixedHeight(tb_inbar_h(sz));
 		(void)row;
 	}
 	if (dock_status_close_)
 		dock_status_close_->setFixedSize(sz, sz);
 	if (profil_del_btn_)
-		profil_del_btn_->setFixedSize(sz, sz);
+		profil_del_btn_->setFixedSize(tb_inbar_h(sz), tb_inbar_h(sz));
 	/* Johann 02.12: alle Icon-Buttons/Karten auf die PTZ-Formel-Groesse am
 	 * aktuell gebpolishten Font bringen (showEvent-Pfad, Idempotenz uber m_icon_sz_applied). */
 	refresh_icon_sizes();
@@ -3626,10 +3637,20 @@ void TextboxDock::refresh_icon_sizes()
 		else
 			b->setFixedHeight(sz);
 	}
+	// Runde 11: Felder IN einer gerahmten Header-Bar (tbInBar-Combos) 2 px
+	// kleiner — die Bar selbst bleibt so 29 hoch (SVG y27..56).
 	for (QComboBox *c : findChildren<QComboBox *>())
-		c->setFixedHeight(sz);
-	for (QLineEdit *e : findChildren<QLineEdit *>())
+		c->setFixedHeight(c->property("tbInBar").toBool() ? tb_inbar_h(sz) : sz);
+	for (QLineEdit *e : findChildren<QLineEdit *>()) {
+		// Der Edit einer Header-Combo wird von der Combo selbst platziert;
+		// eine feste Hoehe liesse ihn unten aus der 27er-Combo ragen.
+		auto *owner = qobject_cast<QComboBox *>(e->parentWidget());
+		if (owner && owner->property("tbInBar").toBool())
+			continue;
 		e->setFixedHeight(sz);
+	}
+	if (auto *del = dynamic_cast<IconSquareButton *>(profil_del_btn_))
+		del->set_square_size(tb_inbar_h(sz)); // Overlay so hoch wie die Combo
 	position_profil_del_btn(); // Overlay-Papierkorb nach Groessenwechsel neu ausrichten
 	rebuild_rows(); // Karten enthalten die Buttons mit neuer Groesse
 }
@@ -3669,6 +3690,14 @@ void TextboxDock::apply_top_row_margins()
 	// setzt Combos/Chips dann 6 px innerhalb der Card-Kanten.
 	int anchor_l = tb_metrics::kCardAnchorL;
 	int anchor_r = tb_metrics::kCardAnchorR;
+	// Runde 11: anchor_l/anchor_r sind Kanten in Dock-Koordinaten (wie die
+	// gemessene Karten-Kante). Die Anker-Layouts liegen aber im contentsRect
+	// des Docks (OBS-Theme: QFrame#OBSDock mit 1 px Rahmen) — ohne Abzug
+	// standen beide Baender 1 px rechts/innen neben der Card (Live-UIA: Band
+	// 2145..2535 vs Karte 2144..2536).
+	const QRect cr = contentsRect();
+	const int cr_l = cr.left();
+	const int cr_r = width() - cr.right() - 1;
 	if (tbCardList_->count() > 0 && tbCardList_->viewport()) {
 		const QRect ir = tbCardList_->visualItemRect(tbCardList_->item(0));
 		if (ir.isValid() && ir.width() > 0) {
@@ -3681,10 +3710,12 @@ void TextboxDock::apply_top_row_margins()
 			}
 		}
 	}
+	const int lay_l = qMax(0, anchor_l - cr_l);
+	const int lay_r = qMax(0, anchor_r - cr_r);
 	if (top_anchor_)
-		top_anchor_->setContentsMargins(anchor_l, 0, anchor_r, 0);
+		top_anchor_->setContentsMargins(lay_l, 0, lay_r, 0);
 	if (bottom_anchor_)
-		bottom_anchor_->setContentsMargins(anchor_l, 0, anchor_r, 0);
+		bottom_anchor_->setContentsMargins(lay_l, 0, lay_r, 0);
 	// Runde 10: Panel-Seitenrahmen in dieselbe Flucht wie die Baender (Pixelspalten
 	// der Band-Raender, panel-lokal) — Card-Kante und Bandkanten fluchten.
 	if (panel_) {

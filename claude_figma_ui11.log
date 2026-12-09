@@ -1,0 +1,33 @@
+Runde 11 ist im Code fertig: Der Build läuft ohne Fehler durch (exit 0) und ctest besteht 8/8. **Live habe ich die Änderungen nicht geprüft.** Im laufenden OBS steckt noch die alte DLL, und für den Test müsste ich OBS neu starten – das habe ich nicht ohne dich gemacht. Die Abweichungen habe ich aber vorher live per UIA am laufenden Dock gemessen, gegen die SVG gestellt und dann behoben. Kein Commit, keine neuen Dateien. Geändert sind nur `textbox-dock.cpp` und `textbox-palette.hpp`.
+
+## Was live falsch war und behoben ist
+
+1. **Bänder 1 px nach innen versetzt.** Gemessen: Band x2145..2535, Karte x2144..2536. Das ist der „2px-Versatz“ aus deiner Prüfliste. Ursache: OBS gibt dem Dock einen 1-px-Rahmen. Die Ränder der Bänder wurden in Dock-Koordinaten berechnet, aber im Inhaltsbereich des Docks gesetzt, der schon 1 px eingerückt ist. Dazu passte der linke Rand der Kartenfläche (`tbFluchtL`) zur Karte, aber nicht zum Band. Jetzt ziehe ich den Dock-Rahmen ab, und Band, Kartenfläche und Karte liegen auf derselben Pixelspalte.
+2. **Toolbar-Band 43 statt 41 hoch, Header-Combos 31 statt 29.** Die Combos waren 29 hoch und bekamen durch den 1-px-Rahmen ihrer Bar 2 px dazu. `refresh_icon_sizes` hat sie außerdem immer wieder auf 29 zurückgesetzt. Jetzt sind Combos und Papierkorb in der Bar 27 hoch, also Bar 29 und Band 6+29+6 = 41. Die Eingabefelder in diesen beiden Combos bekommen keine feste Höhe mehr; vorher ragten sie unten 2 px heraus.
+3. **„↶ Rückgängig“ war 31 statt 29 hoch** (gemessen y1324..1355, auch 3 px tiefer als die anderen Chips). Die allgemeine Höhenregel für Buttons im Stylesheet hat den Rahmen zusätzlich draufgerechnet. Eine eigene Höhenregel für Chips setzt die Außenhöhe jetzt auf 29.
+4. **Breitenverhältnis Profil-Bar zu Such-Bar** war 148:223, jetzt wie in der SVG 149:235 und damit proportional zur Dock-Breite.
+
+## SVG-Form → Code-Stelle → Status
+
+| SVG-Form | Code-Stelle | Status |
+|---|---|---|
+| Card-Seitenrahmen `#3C404D`, auf einer Linie mit den Bändern | `textbox-dock.cpp:3693-3724` (`apply_top_row_margins`), `:567` `CardFramePanel` | **korrigiert** (Punkt 1) |
+| Toolbar-Band y21..62, h41 | `textbox-dock.cpp:1594`, `:1623`, `:2182-2190`, `:3640-3653`, Hilfsfunktion `tb_inbar_h` `:552` | **korrigiert** (Punkt 2) |
+| Top-Bars 149 \| 7 \| 235, h29 | `textbox-dock.cpp:517-520` | **korrigiert** (Punkte 2 und 4) |
+| Footer-Chip „Rückgängig“ 90×29 | `textbox-palette.hpp:260-265` | **korrigiert** (Punkt 3) |
+| Top-Bars: Randabstand 6, Radius 4 | `textbox-dock.cpp:515-516`, `textbox-palette.hpp:239` | stimmt, unverändert |
+| Ecken der Bänder (gerendert ca. 2–3 px) | `textbox-palette.hpp:105`, `:203`, `:206` (Radius 3) | stimmt, unverändert |
+| Footer h41, Chips 29, Abstände 7/9 | `textbox-dock.cpp:521-522`, Footer-Layout ab `:1876` | stimmt, unverändert |
+| Abstand zwischen Karten 8 | `textbox-dock.cpp:1522` (Root-spacing 0), `:525` (`kListItemSpacing` 4); live gemessen 984→992 | stimmt, unverändert |
+| Durchgehende Trennlinie | `textbox-dock.cpp:234` | stimmt, unverändert |
+| Farben | alle über die Palette-Rollen, keine neuen Hex-Werte, keine Hover-/Press-Farben | unverändert |
+
+## Was ich nicht korrigiert habe (mit Grund)
+
+- **Titelband y1..20.6 mit dem Titel „Textbox Studio“:** Das ist die normale Titelleiste des OBS-Docks, nicht Plugin-Code. Was in deiner Prüfliste „Header-Band“ heißt, entspricht im Code dem Toolbar-Band (`tbTopRow`).
+- **Rechter Footer-Rand:** In der SVG endet das Zahnrad 10 px vor dem Bandrand, im Code sind es 6. Ich habe deine Entscheidung vom 02.12. für symmetrische Ränder nicht überschrieben. Wenn du es exakt willst: `kBottomPadR` (`textbox-dock.cpp:522`) auf 10 setzen.
+- **Import und Zahnrad liegen in der SVG 2 px tiefer** (y524) als die linken Chips (y522). Das halte ich für eine Ungenauigkeit in Figma; im Code stehen die Chips in einer Reihe, das bleibt so.
+- **Pfeil der Such-Combo:** In der SVG sitzt er bei x341–354, also 44 px vor dem Bar-Ende. Der Code nutzt den nativen OBS-Pfeil am rechten Rand, wie bei der Profil-Combo.
+- **Innenfläche der Karte:** In der SVG liegt sie 6 px innerhalb der Card-Kante (rechts 18 px Platz für die Scrollbar). Seit Runde 9 sitzen die Bänder aber bündig an der Karte selbst, so wie es auch deine Prüfliste verlangt. Ich habe diese Grundentscheidung bewusst nicht wieder umgebaut.
+
+Zum Prüfen: OBS beenden, die neue DLL installieren und dann per UIA nachmessen. Erwartet sind Band und Karte auf derselben Spalte (x2144..2536), `tbTopRow` und `tbBottomBar` jeweils 41 hoch, die Header-Bars 29 hoch und „Rückgängig“ 29 hoch bündig mit den anderen Chips.

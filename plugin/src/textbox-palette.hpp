@@ -257,6 +257,12 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px;"
 		       " padding: 0px 6px; }"
 		       "QPushButton[tbChip=\"true\"]:disabled { color: %4; }"
+		       /* Runde 11: die generische QPushButton-Regel setzt min-/max-height =
+			* btn_sz als INHALTS-Hoehe; mit 1 px Rahmen wuerde ein Text-Chip
+			* (Rueckgaengig) 31 statt 29 hoch (SVG y522..551). Chips: Aussenhoehe
+			* = btn_sz, also Inhalt btn_sz - 2 (randloser Profil-Papierkorb: 27 =
+			* Combo-Hoehe in der Bar). */
+		       "QPushButton[tbChip=\"true\"] { min-height: %8px; max-height: %8px; }"
 		       "QPushButton[tbChip=\"true\"][tbFlat=\"true\"], QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:hover,"
 		       " QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:pressed, QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:focus,"
 		       " QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:disabled"
@@ -280,7 +286,8 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QLineEdit#tbIdValue, QLineEdit#tbIdValue:hover, QLineEdit#tbIdValue:focus"
 		       " { border-top-left-radius: 0px; border-bottom-left-radius: 0px; padding: 0px 8px; }")
 		       .arg(css(chip_bg(p)), css(chip_border(p)), it_fg, css(placeholder(p)), css(inset_field(p)),
-			    css(accent(p)), is_dark(p) ? QStringLiteral("Dark") : QStringLiteral("Light"));
+			    css(accent(p)), is_dark(p) ? QStringLiteral("Dark") : QStringLiteral("Light"),
+			    QString::number(std::max(0, btn_sz - 2)));
 }
 
 /* Icon-Engine: faerbt die mitgelieferten SVG-Glyphen bei JEDEM Zeichnen in der
