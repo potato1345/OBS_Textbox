@@ -132,6 +132,22 @@ inline QString css(const QColor &c)
 	return c.alpha() == 255 ? c.name(QColor::HexRgb) : c.name(QColor::HexArgb);
 }
 
+/* Header-/Toolbar-Band (tbTopRow / tbBottomBar): band_bg + chip_border, Aussenradius
+ * kBandRadius (Header oben, Toolbar unten gerundet). Wird ZUSAETZLICH als eigenes
+ * Widget-Stylesheet der beiden Baender gesetzt: ein eigenes Stylesheet hat in Qt
+ * Vorrang vor jedem geerbten (OBS-App-QSS), unabhaengig von der Spezifitaet —
+ * sonst gewinnt live die OBS-Widget-Fuellung statt band_bg (SVG #323540). */
+inline QString band_qss(const QPalette &p = current())
+{
+	return QStringLiteral("QWidget#tbTopRow { background-color: %1; border: 1px solid %2;"
+			      " border-top-left-radius: %3px; border-top-right-radius: %3px;"
+			      " border-bottom-left-radius: 0px; border-bottom-right-radius: 0px; }"
+			      "QWidget#tbBottomBar { background-color: %1; border: 1px solid %2;"
+			      " border-top-left-radius: 0px; border-top-right-radius: 0px;"
+			      " border-bottom-left-radius: %3px; border-bottom-right-radius: %3px; }")
+		.arg(css(band_bg(p)), css(chip_border(p)), QString::number(kBandRadius));
+}
+
 /* Scoped Dock-QSS: identische Geometrie wie bisher, Farben vollstaendig aus der
  * Palette. Wird bei jedem Palette-Wechsel neu erzeugt. */
 inline QString dock_qss(int btn_sz, const QPalette &p = current())
@@ -199,15 +215,10 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QFrame#tbHeaderBar { background: transparent; border: none; }"
 		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
-		       " { background-color: %3; border: none; border-radius: 4px; }"
-		       "QWidget#tbTopRow { background-color: %4; border: 1px solid %2;"
-		       " border-top-left-radius: %5px; border-top-right-radius: %5px;"
-		       " border-bottom-left-radius: 0px; border-bottom-right-radius: 0px; }"
-		       "QWidget#tbBottomBar { background-color: %4; border: 1px solid %2;"
-		       " border-top-left-radius: 0px; border-top-right-radius: 0px;"
-		       " border-bottom-left-radius: %5px; border-bottom-right-radius: %5px; }")
-		       .arg(css(card_bg(p)), css(chip_border(p)), css(inner_frame(p)), css(band_bg(p)))
-		       .arg(kBandRadius) +
+		       " { background-color: %1; border: none; border-radius: 4px; }")
+		       .arg(css(inner_frame(p))) +
+		       /* Header-/Toolbar-Band: siehe band_qss() (auch als eigenes Widget-QSS gesetzt). */
+		       band_qss(p) +
 	       /* ID-Zeile: „ID"-Chip = solide accent-Fuellung, direkt (Gap 0) an das
 		* ID-Feld (inset_field + accent-Rahmen) angesetzt. tbFlat = randlose Glyphe.
 		* Felder in Section-Frames (tbInset) = inset_field + accent-Rahmen.

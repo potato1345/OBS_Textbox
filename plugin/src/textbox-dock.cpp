@@ -2161,6 +2161,15 @@ void TextboxDock::refreshTheme()
 	 * der aktuellen OBS-Palette abgeleitet werden (bei jedem Wechsel neu). */
 	const QPalette pal = tb_palette::current();
 	setStyleSheet(tb_palette::dock_qss(tb_bar_h(this), pal));
+	/* Header-/Toolbar-Band: band_bg als EIGENES Widget-QSS — schlaegt die geerbte
+	 * OBS-Widget-Fuellung (sonst live #464B59 statt SVG-Band #323540). */
+	{
+		const QString band = tb_palette::band_qss(pal);
+		if (auto *row = findChild<QWidget *>(QStringLiteral("tbTopRow")))
+			row->setStyleSheet(band);
+		if (auto *bar = findChild<QWidget *>(QStringLiteral("tbBottomBar")))
+			bar->setStyleSheet(band);
+	}
 	/* Rebuild row items to refresh icons on buttons */
 	rebuild_rows();
 	/* Johann 02.12: OBS setzt die App-Schrift erst nach Dock-Konstruktion —
