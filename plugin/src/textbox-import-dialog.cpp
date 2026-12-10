@@ -19,6 +19,7 @@
 #include "textbox-jobs.hpp"
 #include "textbox-scene.hpp"
 #include "textbox-state.hpp"
+#include "textbox-text-util.hpp"
 #include "widgets/tb-panels.hpp"
 
 #include <obs.h>
@@ -111,6 +112,25 @@ std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
 	}
 	return count;
 }
+// Offline-Auswertung ohne AI: Tabellen-Dokumente (MarkItDown) wie beim Datei-Import
+// strukturiert lesen; sonst der Zeilen-Parser — beide ohne Markdown-Reste.
+std::vector<textbox_ai::AiPoint> offline_document_items(const std::string &text)
+{
+	textbox_import::GenericImport gi;
+	if (textbox_import::parse_generic(text, textbox_import::GenericFormat::Document, gi) ==
+		    textbox_import::ImportError::None &&
+	    gi.table) {
+		std::vector<textbox_ai::AiPoint> items;
+		for (const auto &l : gi.lines)
+			items.push_back(textbox_ai::AiPoint{l[0], l[1], l[2]});
+		return items;
+	}
+	std::string cleaned;
+	for (const auto &line : textbox_text::split_char(text, '\n'))
+		cleaned += textbox_import::strip_inline_markdown(line) + "\n";
+	return textbox_ai::parse_textbox_locally(cleaned);
+}
+
 } // namespace
 
 // Widgets, geteilter Zustand und Callbacks des Datenarchivs, die Seiten-Builder,
@@ -1148,9 +1168,11 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				} catch (const std::exception &llm_ex) {
 					if (*cancel)
 						return;
-					blog(LOG_INFO, "[textbox] AI-Import: Wechsle auf Offline-Fallback-Parser");
+					// Grund ins Log: sonst sieht man nur "Offline-Fallback" ohne Ursache.
+					blog(LOG_INFO, "[textbox] AI-Import: Wechsle auf Offline-Fallback-Parser (%s)",
+					     llm_ex.what());
 					post_progress("Free-Tier nicht erreichbar – nutze lokalen Offline-Parser...");
-					auto local_items = textbox_ai::parse_textbox_locally(text);
+					auto local_items = offline_document_items(text);
 					if (local_items.empty())
 						throw std::runtime_error(llm_ex.what());
 					ai_res.items = std::move(local_items);
@@ -1159,7 +1181,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			} else {
 				blog(LOG_INFO, "[textbox] AI-Import: Verwende lokalen Offline-Parser");
 				post_progress("Kein API-Key – lokale Offline-Analyse");
-				auto local_items = textbox_ai::parse_textbox_locally(text);
+				auto local_items = offline_document_items(text);
 				if (local_items.empty()) {
 					throw std::runtime_error(
 						"Weder API-Key vorhanden noch konnte der lokale Parser Einträge erkennen.");
@@ -1170,6 +1192,12 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 
 			if (*cancel)
 				return;
+
+			// Modelle antworten trotz JSON-Vorgabe gelegentlich mit **fett** in den Werten.
+			for (auto &pt : ai_res.items) {
+				for (std::string *v : {&pt.zeile1, &pt.zeile2, &pt.zeile3})
+					*v = textbox_text::trim_str(textbox_import::strip_inline_markdown(*v));
+			}
 
 			const auto ref_table = load_reference_table(referenz_path);
 			if (*cancel)
@@ -1508,8 +1536,8 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 					return;
 				err = text.empty()
 					      ? textbox_import::ImportError::File
-					      : textbox_import::parse_generic(text, textbox_import::GenericFormat::Text,
-									      gi, &err_msg);
+					      : textbox_import::parse_generic(
+							text, textbox_import::GenericFormat::Document, gi, &err_msg);
 				if (text.empty() && err_msg.empty())
 					err_msg = "Kein Text im Dokument gefunden.";
 			} else {

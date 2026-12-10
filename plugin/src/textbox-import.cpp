@@ -2293,20 +2293,51 @@ ImportError parse_generic_json(std::string_view body, GenericImport &out, std::s
 	return ImportError::None;
 }
 
-// Markdown-Zeilen von Ueberschrift-/Aufzaehlungszeichen befreien.
-std::string clean_text_line(std::string_view raw)
+// ASCII-Buchstabe/Ziffer oder UTF-8-Byte (Umlaute zählen als Wortzeichen).
+bool is_word_byte(char c)
 {
-	std::string line = trim_str(raw);
-	std::size_t i = 0;
-	while (i < line.size() && line[i] == '#')
+	const auto u = static_cast<unsigned char>(c);
+	return u >= 0x80 || std::isalnum(u) != 0;
+}
+
+// Ab pos "<br>", "<br/>" oder "<br />" (beliebige Schreibweise)? Liefert die Länge, sonst 0.
+std::size_t br_tag_length(std::string_view s, std::size_t pos)
+{
+	if (pos + 3 > s.size() || s[pos] != '<' || (s[pos + 1] != 'b' && s[pos + 1] != 'B') ||
+	    (s[pos + 2] != 'r' && s[pos + 2] != 'R'))
+		return 0;
+	std::size_t i = pos + 3;
+	while (i < s.size() && (s[i] == ' ' || s[i] == '/'))
 		++i;
-	if (i > 0 && (i == line.size() || line[i] == ' '))
-		line = trim_str(std::string_view(line).substr(i));
-	if (line.size() >= 2 && (line[0] == '-' || line[0] == '*') && line[1] == ' ')
-		line = trim_str(std::string_view(line).substr(2));
-	else if (line.rfind("\xE2\x80\xA2", 0) == 0) // "•"
-		line = trim_str(std::string_view(line).substr(3));
-	return line;
+	return (i < s.size() && s[i] == '>') ? i - pos + 1 : 0;
+}
+
+// Eine Tabellenzeile "| a | b \| c |" in Zellen; "\|" gehört zur Zelle (Escape bleibt bis
+// strip_inline_markdown stehen).
+std::vector<std::string> split_md_row(std::string_view line)
+{
+	std::vector<std::string> cells;
+	std::string cur;
+	for (std::size_t i = 0; i < line.size(); ++i) {
+		if (line[i] == '\\' && i + 1 < line.size()) {
+			cur += line[i];
+			cur += line[++i];
+		} else if (line[i] == '|') {
+			cells.push_back(std::move(cur));
+			cur.clear();
+		} else {
+			cur += line[i];
+		}
+	}
+	cells.push_back(std::move(cur));
+	// Text vor dem ersten und nach dem letzten '|' gehört nicht zur Tabelle.
+	if (!cells.empty())
+		cells.erase(cells.begin());
+	if (!cells.empty() && trim_str(cells.back()).empty())
+		cells.pop_back();
+	for (auto &c : cells)
+		c = trim_str(c);
+	return cells;
 }
 
 bool is_md_separator_row(const std::vector<std::string> &cells)
@@ -2324,65 +2355,179 @@ bool is_md_separator_row(const std::vector<std::string> &cells)
 	return any;
 }
 
-ImportError parse_generic_text(std::string_view body, GenericImport &out)
+// Zelle komplett fett (**x** / __x__)? Kennzeichnet Kopfzeilen aus Word-Tabellen, die
+// MarkItDown nicht als Kopf erkennt.
+bool is_bold_cell(std::string_view c)
+{
+	if (c.size() < 5)
+		return false;
+	const std::string_view d = c.substr(0, 2);
+	return (d == "**" || d == "__") && c.substr(c.size() - 2) == d;
+}
+
+bool is_bold_row(const std::vector<std::string> &cells)
+{
+	std::size_t n = 0;
+	for (const auto &c : cells) {
+		if (c.empty())
+			continue;
+		if (!is_bold_cell(c))
+			return false;
+		++n;
+	}
+	return n >= 2;
+}
+
+// Absätze einer Zelle (MarkItDown: <br> oder mehrere Leerzeichen) mit " · " trennen,
+// Inline-Markdown entfernen.
+std::string clean_md_cell(std::string_view raw)
+{
+	std::string s;
+	for (std::size_t i = 0; i < raw.size();) {
+		if (const std::size_t n = br_tag_length(raw, i); n > 0) {
+			s += "  ";
+			i += n;
+		} else {
+			s += raw[i++];
+		}
+	}
+	s = strip_inline_markdown(s);
+	std::string out;
+	std::size_t start = 0;
+	while (start < s.size()) {
+		std::size_t gap = s.find("  ", start);
+		if (gap == std::string::npos)
+			gap = s.size();
+		const std::string part = trim_str(std::string_view(s).substr(start, gap - start));
+		if (!part.empty()) {
+			if (!out.empty())
+				out += kGenericSep;
+			out += part;
+		}
+		start = gap;
+		while (start < s.size() && is_ascii_space(static_cast<unsigned char>(s[start])))
+			++start;
+	}
+	return out;
+}
+
+// Ein zusammenhängender Markdown-Tabellenabschnitt -> Datenzeilen (ohne Kopf und Trennzeile).
+// merged_cells: Zeilen mit weniger Zellen stammen aus verbundenen Zellen (rowspan), die
+// MarkItDown weglässt; die fehlenden vorderen Spalten gelten dann wie in der Zeile darüber.
+std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::string> &lines, bool merged_cells)
+{
+	std::vector<std::vector<std::string>> raw;
+	for (const auto &l : lines) {
+		std::vector<std::string> cells = split_md_row(l);
+		if (!is_md_separator_row(cells))
+			raw.push_back(std::move(cells));
+	}
+	if (raw.empty())
+		return {};
+	const std::size_t width = raw.front().size();
+	std::size_t first = 1;
+	const bool empty_header =
+		std::all_of(raw.front().begin(), raw.front().end(), [](const std::string &c) { return c.empty(); });
+	// Leerer Kopf + fette erste Zeile: Word-Tabelle ohne Kopfzeilen-Markierung. Ohne
+	// Fettdruck bleibt die Zeile Daten — lieber eine Karte zu viel als eine verlorene.
+	if (empty_header && raw.size() > 2 && is_bold_row(raw[1]) && !is_bold_row(raw[2]))
+		first = 2;
+	std::vector<std::vector<std::string>> rows;
+	for (std::size_t i = first; i < raw.size(); ++i) {
+		std::vector<std::string> cells;
+		cells.reserve(raw[i].size());
+		for (const auto &c : raw[i])
+			cells.push_back(clean_md_cell(c));
+		if (merged_cells && !rows.empty() && cells.size() < width) {
+			const std::vector<std::string> &prev = rows.back();
+			const std::size_t missing = std::min(width - cells.size(), prev.size());
+			cells.insert(cells.begin(), prev.begin(), prev.begin() + static_cast<std::ptrdiff_t>(missing));
+		}
+		rows.push_back(std::move(cells));
+	}
+	return rows;
+}
+
+// Markdown-Zeilen von Ueberschrift-/Aufzaehlungszeichen und Inline-Markdown befreien.
+std::string clean_text_line(std::string_view raw)
+{
+	std::string line = trim_str(raw);
+	std::size_t i = 0;
+	while (i < line.size() && line[i] == '#')
+		++i;
+	if (i > 0 && (i == line.size() || line[i] == ' '))
+		line = trim_str(std::string_view(line).substr(i));
+	if (line.size() >= 2 && (line[0] == '-' || line[0] == '*') && line[1] == ' ')
+		line = trim_str(std::string_view(line).substr(2));
+	else if (line.rfind("\xE2\x80\xA2", 0) == 0) // "•"
+		line = trim_str(std::string_view(line).substr(3));
+	return trim_str(strip_inline_markdown(line));
+}
+
+ImportError parse_generic_text(std::string_view body, GenericImport &out, bool merged_cells)
 {
 	std::vector<std::string> raw_lines = split_char(body, '\n');
 	for (auto &l : raw_lines) {
 		if (!l.empty() && l.back() == '\r')
 			l.pop_back();
 	}
-	// Markdown-Tabelle (z. B. aus MarkItDown): Tabellenzeilen wie CSV-Zeilen.
+	// Einträge in Dokumentreihenfolge: Textblöcke (an Leerzeilen getrennt) und
+	// Tabellenzeilen (je Zeile ein Eintrag); first = stammt aus einer Tabelle.
+	std::vector<std::pair<bool, std::vector<std::string>>> entries;
+	std::vector<std::string> block;
+	auto flush = [&]() {
+		if (!block.empty())
+			entries.emplace_back(false, std::move(block));
+		block.clear();
+	};
 	std::size_t non_empty = 0, pipe_rows = 0;
-	for (const auto &l : raw_lines) {
-		const std::string t = trim_str(l);
-		if (t.empty())
-			continue;
-		++non_empty;
-		if (t.front() == '|')
-			++pipe_rows;
-	}
-	if (pipe_rows >= 2 && pipe_rows * 2 >= non_empty) {
-		std::vector<std::vector<std::string>> rows;
-		for (const auto &l : raw_lines) {
-			const std::string t = trim_str(l);
-			if (t.empty() || t.front() != '|')
-				continue;
-			std::vector<std::string> cells = split_char(t, '|');
-			if (!cells.empty())
-				cells.erase(cells.begin());
-			if (!cells.empty() && trim_str(cells.back()).empty())
-				cells.pop_back();
-			for (auto &c : cells)
-				c = trim_str(c);
-			if (!is_md_separator_row(cells))
-				rows.push_back(std::move(cells));
-		}
-		table_to_import(rows, true, out);
-		return ImportError::None;
-	}
-
-	std::vector<std::vector<std::string>> blocks(1);
-	for (const auto &l : raw_lines) {
-		const std::string t = clean_text_line(l);
+	for (std::size_t i = 0; i < raw_lines.size(); ++i) {
+		const std::string t = trim_str(raw_lines[i]);
 		if (t.empty()) {
-			if (!blocks.back().empty())
-				blocks.emplace_back();
+			flush();
 			continue;
 		}
-		blocks.back().push_back(t);
+		if (t.front() == '|') {
+			flush();
+			std::vector<std::string> table_lines;
+			for (; i < raw_lines.size(); ++i) {
+				std::string tl = trim_str(raw_lines[i]);
+				if (tl.empty() || tl.front() != '|')
+					break;
+				table_lines.push_back(std::move(tl));
+			}
+			--i;
+			non_empty += table_lines.size();
+			pipe_rows += table_lines.size();
+			for (auto &row : md_table_rows(table_lines, merged_cells))
+				entries.emplace_back(true, std::move(row));
+			continue;
+		}
+		++non_empty;
+		std::string c = clean_text_line(t);
+		if (c.empty()) { // z. B. reine Bildzeile
+			flush();
+			continue;
+		}
+		block.push_back(std::move(c));
 	}
-	if (blocks.back().empty())
-		blocks.pop_back();
-	// Ein einziger Block mit vielen Zeilen ist eine Liste: eine Karte je Zeile.
-	if (blocks.size() == 1 && blocks.front().size() > 3) {
-		for (const auto &line : blocks.front()) {
+	flush();
+
+	// Überwiegend Tabelle (z. B. MarkItDown-Ablaufplan): umgebender Text ist Kopf/Notiz.
+	const bool table_mode = pipe_rows >= 2 && pipe_rows * 2 >= non_empty;
+	out.table = table_mode;
+	// Ein einziger Textblock mit vielen Zeilen ist eine Liste: eine Karte je Zeile.
+	if (!table_mode && entries.size() == 1 && !entries.front().first && entries.front().second.size() > 3) {
+		for (const auto &line : entries.front().second) {
 			if (!push_values(out, {line}))
 				break;
 		}
 		return ImportError::None;
 	}
-	for (const auto &b : blocks) {
-		if (!push_values(out, b))
+	for (const auto &e : entries) {
+		if (table_mode && !e.first)
+			continue;
+		if (!push_values(out, e.second))
 			break;
 	}
 	return ImportError::None;
@@ -2458,6 +2603,105 @@ std::array<std::string, 3> values_to_lines(const std::vector<std::string> &value
 	return lines;
 }
 
+std::string strip_inline_markdown(std::string_view s)
+{
+	struct Tok {
+		std::string text;
+		char delim = 0; // '*', '_', '`' oder 0 (Text)
+		bool can_open = false;
+		bool can_close = false;
+		bool removed = false;
+	};
+	std::vector<Tok> toks;
+	auto add_text = [&toks](std::string_view t) {
+		if (toks.empty() || toks.back().delim != 0)
+			toks.emplace_back();
+		toks.back().text.append(t);
+	};
+	for (std::size_t i = 0; i < s.size();) {
+		const char c = s[i];
+		if (c == '\\' && i + 1 < s.size() && std::ispunct(static_cast<unsigned char>(s[i + 1]))) {
+			add_text(s.substr(i + 1, 1));
+			i += 2;
+			continue;
+		}
+		// Bild ![alt](ziel) trägt keinen Kartentext; Link [text](ziel) -> text.
+		if (c == '[' || (c == '!' && i + 1 < s.size() && s[i + 1] == '[')) {
+			const std::size_t lb = c == '!' ? i + 1 : i;
+			const std::size_t rb = s.find("](", lb + 1);
+			const std::size_t rp = rb == std::string_view::npos ? rb : s.find(')', rb + 2);
+			if (rp != std::string_view::npos) {
+				const std::string_view label = s.substr(lb + 1, rb - lb - 1);
+				const std::string_view target = s.substr(rb + 2, rp - rb - 2);
+				const bool plain_target = std::none_of(target.begin(), target.end(), [](char ch) {
+					return is_ascii_space(static_cast<unsigned char>(ch));
+				});
+				if (plain_target && label.find('[') == std::string_view::npos) {
+					if (c == '[')
+						add_text(strip_inline_markdown(label));
+					i = rp + 1;
+					continue;
+				}
+			}
+		}
+		if (c == '*' || c == '_' || c == '`') {
+			std::size_t j = i;
+			while (j < s.size() && s[j] == c)
+				++j;
+			Tok t;
+			t.text = std::string(s.substr(i, j - i));
+			t.delim = c;
+			const bool prev_space = i == 0 || is_ascii_space(static_cast<unsigned char>(s[i - 1]));
+			const bool next_space = j >= s.size() || is_ascii_space(static_cast<unsigned char>(s[j]));
+			if (c == '`') {
+				t.can_open = t.can_close = true;
+			} else if (j - i <= 3) {
+				t.can_open = !next_space;
+				t.can_close = !prev_space;
+				// "datei_name_neu": Unterstriche im Wort sind Text, keine Betonung.
+				if (c == '_') {
+					const bool prev_word = i > 0 && is_word_byte(s[i - 1]);
+					const bool next_word = j < s.size() && is_word_byte(s[j]);
+					t.can_open = t.can_open && !prev_word;
+					t.can_close = t.can_close && !next_word;
+				}
+			}
+			toks.push_back(std::move(t));
+			i = j;
+			continue;
+		}
+		add_text(s.substr(i, 1));
+		++i;
+	}
+	// Nur gepaarte Begrenzer entfallen: ein einzelnes "*" (Fußnote) oder "5 * 3" bleibt.
+	std::vector<std::size_t> open;
+	for (std::size_t k = 0; k < toks.size(); ++k) {
+		Tok &t = toks[k];
+		if (t.delim == 0)
+			continue;
+		bool matched = false;
+		if (t.can_close) {
+			for (std::size_t m = open.size(); m-- > 0;) {
+				Tok &o = toks[open[m]];
+				if (o.delim == t.delim && o.text.size() == t.text.size()) {
+					o.removed = t.removed = true;
+					open.resize(m);
+					matched = true;
+					break;
+				}
+			}
+		}
+		if (!matched && t.can_open)
+			open.push_back(k);
+	}
+	std::string out;
+	for (const auto &t : toks) {
+		if (!t.removed)
+			out += t.text;
+	}
+	return out;
+}
+
 GenericFormat detect_generic_format(std::string_view body, std::string_view content_type, std::string_view name)
 {
 	const std::string ct = utf8_casefold(content_type);
@@ -2502,7 +2746,7 @@ ImportError parse_generic(std::string_view body, GenericFormat format, GenericIm
 		break;
 	default:
 		out.format = "Text";
-		err = parse_generic_text(text, out);
+		err = parse_generic_text(text, out, format == GenericFormat::Document);
 		break;
 	}
 	if (err != ImportError::None)

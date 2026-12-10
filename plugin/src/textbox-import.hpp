@@ -203,8 +203,12 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error = null
 //   CSV/Tabelle: erste Zeile = Kopfzeile, jede weitere Zeile eine Karte.
 //   Text: Blöcke durch Leerzeilen getrennt (Zeilen des Blocks = Kartenzeilen);
 //         ein einziger Block mit mehr als 3 Zeilen = eine Karte je Zeile;
-//         Markdown-Tabellen wie CSV.
-enum class GenericFormat { Auto, Json, Csv, Text };
+//         Markdown-Tabellen wie CSV (je Tabelle eigener Kopf; überwiegt die Tabelle,
+//         entfällt der umgebende Text); Inline-Markdown (**fett**, Links) wird entfernt.
+//   Document: Text aus MarkItDown (PDF/DOCX). Wie Text, zusätzlich: kürzere
+//         Tabellenzeilen stammen aus verbundenen Zellen und übernehmen die fehlenden
+//         vorderen Spalten aus der Zeile darüber.
+enum class GenericFormat { Auto, Json, Csv, Text, Document };
 
 inline constexpr std::size_t kGenericMaxCards = 100;
 
@@ -212,6 +216,7 @@ struct GenericImport {
 	std::vector<std::array<std::string, 3>> lines;
 	std::string format;     // "JSON", "CSV", "Text", "Tabelle"
 	bool truncated = false; // mehr als kGenericMaxCards Einträge
+	bool table = false;     // Text/Dokument: Einträge stammen aus Markdown-Tabellen
 };
 
 struct FetchedData {
@@ -221,6 +226,9 @@ struct FetchedData {
 };
 
 std::array<std::string, 3> values_to_lines(const std::vector<std::string> &values);
+// Inline-Markdown entfernen: gepaarte **, __, *, _, `-Begrenzer, Backslash-Escapes,
+// Links ([Text](url) -> Text) und Bilder (entfallen). Einzelne "*" bleiben stehen.
+std::string strip_inline_markdown(std::string_view text);
 // Format aus Content-Type, Endung des Namens/URL-Pfads oder Inhalt.
 GenericFormat detect_generic_format(std::string_view body, std::string_view content_type, std::string_view name);
 ImportError parse_generic(std::string_view body, GenericFormat format, GenericImport &out,

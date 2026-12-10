@@ -780,6 +780,111 @@ int main()
 		      "30. Generische Datei: CSV ohne Formularspalten -> Karten; XLSX als Tabelle", err);
 	}
 
+	// 31. MarkItDown-Ausgabe eines Word-Ablaufplans (samples/ablaufplan_markitdown.md):
+	//     leere Kopfzeile + fette Kopfzeile, **fett**/*kursiv*, Absätze in Zellen, verbundene Zellen.
+	{
+		std::string md;
+		{
+			std::ifstream in(std::filesystem::u8path(std::string(kSamplesDir) + "ablaufplan_markitdown.md"),
+					 std::ios::binary);
+			std::ostringstream ss;
+			ss << in.rdbuf();
+			md = ss.str();
+		}
+		std::string md_crlf; // MarkItDown schreibt unter Windows CRLF
+		for (char ch : md) {
+			if (ch == '\n')
+				md_crlf += '\r';
+			md_crlf += ch;
+		}
+		GenericImport doc, doc_crlf, text;
+		std::string err;
+		const auto e = parse_generic(md, GenericFormat::Document, doc, &err);
+		const auto e2 = parse_generic(md_crlf, GenericFormat::Document, doc_crlf);
+		const auto e3 = parse_generic(md, GenericFormat::Text, text);
+		bool clean = true;
+		for (const auto &l : doc.lines) {
+			for (const auto &v : l) {
+				if (v.find("**") != std::string::npos || v.find('|') != std::string::npos ||
+				    v.find('*') != std::string::npos || v.find("  ") != std::string::npos)
+					clean = false;
+			}
+		}
+		using L = std::array<std::string, 3>;
+		const bool ok =
+			e == ImportError::None && e2 == ImportError::None && doc.lines.size() == 15 && doc.table &&
+			doc.lines == doc_crlf.lines && clean &&
+			doc.lines[0] ==
+				L{"10:00", "Beginn", "Moderation (Lena) · Glockengeläut, Countdown-Video läuft aus"} &&
+			doc.lines[2] ==
+				L{"10:05", "Anbetung",
+				  "Lobpreisteam (Jonas) · „Lobe den Herren“ – Joachim Neander (1680) · Str. 1–3"} &&
+			doc.lines[3] ==
+				L{"10:05", "Anbetung",
+				  "Lobpreisteam (Jonas) · „Licht über der Stadt“ – Text & Melodie: Anna Beispiel (2024)"} &&
+			doc.lines[4][2] ==
+				"Lobpreisteam (Jonas) · „Großer Gott, wir loben dich“ – Ignaz Franz (1771) · Str. 1, 2 und 4" &&
+			doc.lines[7] == L{"10:30", "Predigt",
+					  "Pastor Daniel M. · „Wenn das Licht kommt“ · Bibelstelle: Jesaja 60,1–3"} &&
+			doc.lines[10] == L{"Kollekte während des Liedes – Körbe am Ausgang", "", ""} &&
+			doc.lines[14] == L{"11:25", "Schluss", "Technik · Abspann, Stream endet 11:30"};
+		// Ohne Dokument-Kennung gelten kurze Zeilen wie in GFM als rechts aufgefüllt.
+		const bool ok_text = e3 == ImportError::None && text.lines.size() == 15 &&
+				     text.lines[3][0] ==
+					     "„Licht über der Stadt“ – Text & Melodie: Anna Beispiel (2024)";
+		check(ok && ok_text,
+		      "31. MarkItDown-Ablaufplan: Kopf erkannt, kein Markdown-Rest, Zellen-Absätze, verbundene Zellen",
+		      err + " n=" + std::to_string(doc.lines.size()) +
+			      (doc.lines.size() > 3 ? " l3=" + doc.lines[3][0] + "|" + doc.lines[3][2]
+						    : std::string()));
+	}
+
+	// 32. Inline-Markdown: nur gepaarte Begrenzer, Escapes, Links, Bilder
+	{
+		const bool ok = strip_inline_markdown("**Beginn**") == "Beginn" &&
+				strip_inline_markdown("*Kollekte* und __mehr__") == "Kollekte und mehr" &&
+				strip_inline_markdown("***beides***") == "beides" &&
+				strip_inline_markdown("**a *b* c**") == "a b c" &&
+				strip_inline_markdown("5 * 3 * 2") == "5 * 3 * 2" &&
+				strip_inline_markdown("Lied 12*") == "Lied 12*" &&
+				strip_inline_markdown("datei_name_neu") == "datei_name_neu" &&
+				strip_inline_markdown("\\*nicht fett\\*") == "*nicht fett*" &&
+				strip_inline_markdown("[Ablauf](https://x.y/a)") == "Ablauf" &&
+				strip_inline_markdown("![](data:image/png;base64...)Text") == "Text" &&
+				strip_inline_markdown("`code`") == "code" &&
+				strip_inline_markdown("[1] (Fußnote)") == "[1] (Fußnote)";
+		check(ok, "32. strip_inline_markdown: Betonung, Escapes, Links, Bilder; einzelne * bleiben");
+	}
+
+	// 33. Text mit eingebetteter Tabelle: Tabellenzeilen ohne Pipes, Kopf/Trennzeile entfallen
+	{
+		GenericImport gi;
+		const auto e =
+			parse_generic("# Titel\n**Hinweis:** bitte lesen\n\nAbsatz\nzwei\n\n| A | B |\n|---|---|\n"
+				      "| x \\| y | a<br>b |\n\nSchluss\n",
+				      GenericFormat::Text, gi);
+		using L = std::array<std::string, 3>;
+		check(e == ImportError::None && gi.lines.size() == 4 && !gi.table &&
+			      gi.lines[0] == L{"Titel", "Hinweis: bitte lesen", ""} &&
+			      gi.lines[1] == L{"Absatz", "zwei", ""} && gi.lines[2] == L{"x | y", "a · b", ""} &&
+			      gi.lines[3] == L{"Schluss", "", ""},
+		      "33. Text mit Tabelle: Reihenfolge, keine Pipes, <br> als Trenner, Escape \\|",
+		      "n=" + std::to_string(gi.lines.size()));
+	}
+
+	// 34. Mehrere Tabellen mit eigenem Kopf; leerer Kopf ohne fette Zeile verliert keine Daten
+	{
+		GenericImport gi;
+		const auto e = parse_generic("| | |\n|---|---|\n| 10:00 | Beginn |\n| 10:05 | Lied |\n\n"
+					     "| Name | Rolle |\n|---|---|\n| Anna | Moderation |\n",
+					     GenericFormat::Document, gi);
+		using L = std::array<std::string, 3>;
+		check(e == ImportError::None && gi.lines.size() == 3 && gi.lines[0] == L{"10:00", "Beginn", ""} &&
+			      gi.lines[2] == L{"Anna", "Moderation", ""},
+		      "34. Mehrere Tabellen: je eigener Kopf; leerer Kopf ohne Fettzeile behält erste Zeile",
+		      "n=" + std::to_string(gi.lines.size()));
+	}
+
 	{
 		std::error_code ec;
 		std::filesystem::remove_all(temp_dir, ec);
