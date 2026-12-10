@@ -17,6 +17,7 @@
 
 #include <obs.hpp>
 
+#include <QLabel>
 #include <QToolButton>
 
 #include <filesystem>
@@ -59,6 +60,37 @@ void tb_save_ui_int(const std::string &state_path, const char *key, int val)
 		data = obs_data_create();
 	obs_data_set_int(data, key, val);
 	obs_data_save_json_safe(data, path.c_str(), "tmp", "bak");
+}
+
+std::string tb_load_ui_string(const std::string &state_path, const char *key)
+{
+	const std::string path = tb_ui_state_path(state_path);
+	if (path.empty())
+		return {};
+	OBSDataAutoRelease data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
+	if (!data)
+		return {};
+	const char *v = obs_data_get_string(data, key);
+	return v ? std::string(v) : std::string();
+}
+
+void tb_save_ui_string(const std::string &state_path, const char *key, const std::string &val)
+{
+	const std::string path = tb_ui_state_path(state_path);
+	if (path.empty())
+		return;
+	OBSDataAutoRelease data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
+	if (!data)
+		data = obs_data_create();
+	obs_data_set_string(data, key, val.c_str());
+	obs_data_save_json_safe(data, path.c_str(), "tmp", "bak");
+}
+
+void tb_mark_hint(QLabel *label)
+{
+	label->setObjectName(QStringLiteral("tbHint"));
+	label->setStyleSheet(
+		QStringLiteral("QLabel#tbHint { color: %1; }").arg(tb_palette::css(tb_palette::hint_text())));
 }
 
 /* Rahmenfarbe fuer Karten-Gruppen: aus der OBS-Palette (Window -> WindowText). */

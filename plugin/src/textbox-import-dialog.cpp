@@ -359,7 +359,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 			"JSON-Liste, CSV-Tabelle (erste Zeile = Kopfzeile) oder Text (Blöcke durch Leerzeilen). "
 			"Je Eintrag eine Karte: erster Wert → Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3."),
 		generic_panel);
-	url_hint->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(url_hint);
 	url_hint->setWordWrap(true);
 	auto *url_fetch_btn = new QPushButton(QStringLiteral("Daten von URL holen"), generic_panel);
 	url_fetch_btn->setObjectName(QStringLiteral("tbBtnUrlFetch"));
@@ -390,7 +390,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	auto *google_info = new QLabel(
 		QStringLiteral("Antworten eines Google-Formulars über die Forms-API laden (OAuth-Token nötig)."),
 		google_panel);
-	google_info->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(google_info);
 	google_info->setWordWrap(true);
 
 	auto *lbl_form_id = new QLabel(QStringLiteral("Form-ID"), google_panel);
@@ -562,7 +562,7 @@ void TextboxDock::build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, I
 			"ohne AI). Je Eintrag eine Karte: erster Wert → Zeile 1, zweiter → Zeile 2, weitere → Zeile 3. "
 			"Dokumente mit AI auswerten: Seite „AI-Import“."),
 		&dlg);
-	csv_hint->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(csv_hint);
 	csv_hint->setWordWrap(true);
 	/* Status des Datei-Imports auf der eigenen Seite; die Einreichungs-/
 	 * Kopfdaten-Auswahl danach liegt (wie beim URL-Import) unter „Daten von URL“. */
@@ -661,7 +661,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 					    : QString::fromUtf8(state_.settings.openrouter_model.c_str()));
 	auto *ai_prompt_lbl =
 		new QLabel(prompt_info + QStringLiteral(" — ändern unter Einstellungen › AI-Import."), ai_group);
-	ai_prompt_lbl->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(ai_prompt_lbl);
 	ai_prompt_lbl->setWordWrap(true);
 	if (!state_.settings.ai_prompt_file.empty())
 		ai_prompt_lbl->setToolTip(QString::fromUtf8(state_.settings.ai_prompt_file.c_str()));

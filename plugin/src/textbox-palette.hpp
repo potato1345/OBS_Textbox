@@ -92,7 +92,8 @@ inline QColor widget_bg(const QPalette &p = current())
  *   inset_field Felder (ID, Regel-Label/-Wert, VORLAGE)= Window         (#1D1F26)
  *   accent      Feldrahmen, Trennlinie, ID-Chip       = Light->Text 7.5% (#5B6273)
  *   inner_frame helle innere Kartenflaeche            = Button->accent 1/3 (#464B59)
- *   placeholder Platzhalter, Drag-Striche             = Disabled Text   (#969696) */
+ *   placeholder Platzhalter, Drag-Striche             = Disabled Text   (#969696)
+ *   hint_text   Hinweistexte in Dialogen              = placeholder     (#969696) */
 inline QColor card_bg(const QPalette &p = current())
 {
 	return p.color(QPalette::Base);
@@ -137,6 +138,12 @@ inline QColor placeholder(const QPalette &p = current())
 	if (dis != p.color(QPalette::Active, QPalette::Text))
 		return dis;
 	return mix(p.color(QPalette::Active, QPalette::Text), p.color(QPalette::Active, QPalette::Shadow), 0.7);
+}
+/* Derselbe Ton wie OBS' eigenes --text_muted (Yami white5 #969696), mit dem OBS
+ * Erklärtexte in seinen Dialogen dämpft. */
+inline QColor hint_text(const QPalette &p = current())
+{
+	return placeholder(p);
 }
 /* Drag-Striche (Regelzeilen + Karten-Suche): immer die Active-Gruppe — die
  * Disabled-/Inactive-Gruppe der App-Palette folgt der Fensteraktivierung

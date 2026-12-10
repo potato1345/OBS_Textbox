@@ -1295,7 +1295,9 @@ int main()
 		TextboxSettings s1;
 		s1.ai_system_prompt = "Alter Prompt äöü";
 		std::string written;
-		const bool moved = migrate_legacy_ai_prompt(s1, dir.u8string(), written);
+		// Gemischte Trenner wie beim echten State-Pfad (APPDATA + "/plugin_config/…").
+		const bool moved = migrate_legacy_ai_prompt(
+			s1, dir.parent_path().u8string() + "/" + dir.filename().u8string(), written);
 		std::string content;
 		{
 			std::ifstream in(std::filesystem::u8path(written), std::ios::binary);
@@ -1316,9 +1318,12 @@ int main()
 		const bool moved3 = migrate_legacy_ai_prompt(s3, dir.u8string(), w3);
 		const bool ok = moved && content == "Alter Prompt äöü" && foreign == "fremd" &&
 				s1.ai_prompt_file == written && s1.ai_system_prompt.empty() &&
-				written.find("master-prompt-2.txt") != std::string::npos && !moved2 &&
-				s2.ai_system_prompt == "x" && s2.ai_prompt_file == "C:/eigen.md" && !moved3 &&
-				w3.empty();
+				written.find("master-prompt-2.txt") != std::string::npos &&
+#ifdef _WIN32
+				written.find('/') == std::string::npos &&
+#endif
+				!moved2 && s2.ai_system_prompt == "x" && s2.ai_prompt_file == "C:/eigen.md" &&
+				!moved3 && w3.empty();
 		check(ok, "63. migrate_legacy_ai_prompt: Datei angelegt, nichts überschrieben", written);
 		std::filesystem::remove_all(dir, ec);
 	}

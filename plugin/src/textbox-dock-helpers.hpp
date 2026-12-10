@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+class QLabel;
 class QToolButton;
 class QWidget;
 
@@ -30,6 +31,12 @@ constexpr int kDefaultCardCount = 12;
 // UI-Zustand der Dialoge (zuletzt geöffneter Tab / Schienen-Eintrag) in ui-state.json.
 int tb_load_ui_int(const std::string &state_path, const char *key, int def_val);
 void tb_save_ui_int(const std::string &state_path, const char *key, int val);
+std::string tb_load_ui_string(const std::string &state_path, const char *key);
+void tb_save_ui_string(const std::string &state_path, const char *key, const std::string &val);
+
+// Hinweis-Label (objectName tbHint) gedämpft. Dialoge erhalten kein Plugin-QSS und das
+// OBS-QSS setzt QWidget { color }, daher die Farbe am Label selbst (Palette-Rolle hint_text).
+void tb_mark_hint(QLabel *label);
 
 // Rahmenfarbe fuer Karten-Gruppen (aus der OBS-Palette).
 QString tb_group_border_color();

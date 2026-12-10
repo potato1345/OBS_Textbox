@@ -327,6 +327,18 @@ void test_metrics()
 	      "tb_metrics: Ebene 1 überall kSpaceCard");
 }
 
+void test_legacy_settings_tab()
+{
+	// Alte 6er-Reihenfolge: Index 3 war „Farbprofile“ (entfernt), danach Profile/Backup.
+	check(legacy_settings_tab(0) == "tbSettingsPageGeneral" && legacy_settings_tab(2) == "tbSettingsPageAi",
+	      "legacy_settings_tab: unveränderte Tabs vor der Lücke");
+	check(legacy_settings_tab(3).empty(), "legacy_settings_tab: entfernter Tab Farbprofile -> leer");
+	check(legacy_settings_tab(4) == "tbSettingsPageProfiles" && legacy_settings_tab(5) == "tbSettingsPageBackup",
+	      "legacy_settings_tab: Tabs nach der Lücke behalten ihr Ziel");
+	check(legacy_settings_tab(-1).empty() && legacy_settings_tab(6).empty(),
+	      "legacy_settings_tab: Index außerhalb -> leer");
+}
+
 } // namespace
 
 int main()
@@ -340,6 +352,7 @@ int main()
 	test_template_id();
 	test_split_rules();
 	test_metrics();
+	test_legacy_settings_tab();
 
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";

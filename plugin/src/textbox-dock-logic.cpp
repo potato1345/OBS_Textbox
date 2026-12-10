@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -194,6 +195,16 @@ QString card_search_label(const QString &id, const QString &title)
 bool search_matches(const QString &query, const QString &text, const QString &id)
 {
 	return query.isEmpty() || text.contains(query, Qt::CaseInsensitive) || id.contains(query, Qt::CaseInsensitive);
+}
+
+std::string legacy_settings_tab(int index)
+{
+	static constexpr const char *kLegacyTabs[] = {"tbSettingsPageGeneral",  "tbSettingsPageTemplates",
+						      "tbSettingsPageAi",       "",
+						      "tbSettingsPageProfiles", "tbSettingsPageBackup"};
+	if (index < 0 || index >= static_cast<int>(std::size(kLegacyTabs)))
+		return "";
+	return kLegacyTabs[index];
 }
 
 QString normalize_template_id(const QString &raw, const QString &tpl_dir)

@@ -10,6 +10,7 @@
 
 #include "textbox-dock.hpp"
 #include "textbox-dock-helpers.hpp"
+#include "textbox-dock-logic.hpp"
 #include "textbox-dock-metrics.hpp"
 #include "textbox-events.hpp"
 #include "textbox-html.hpp"
@@ -144,13 +145,23 @@ void TextboxDock::on_open_settings_dialog()
 	save_btn->setDefault(true);
 
 	/* Zuletzt geöffneten Tab wiederherstellen/merken (ASW: SetCurrentTab /
-	 * SaveLastOpenedTab), persistiert als obs_data in ui-state.json. */
+	 * SaveLastOpenedTab), persistiert als obs_data in ui-state.json. Gespeichert
+	 * wird der Objektname: ein Index verrutscht, sobald ein Tab wegfällt. */
 	{
-		const int last_tab = tb_load_ui_int(state_path_, "settingsLastTab", 0);
-		tabs->setCurrentIndex((last_tab >= 0 && last_tab < tabs->count()) ? last_tab : 0);
+		std::string last = tb_load_ui_string(state_path_, "settingsLastTabName");
+		if (last.empty())
+			last = tb::logic::legacy_settings_tab(tb_load_ui_int(state_path_, "settingsLastTab", 0));
+		const QString want = QString::fromStdString(last);
+		int idx = 0;
+		for (int i = 0; i < tabs->count(); ++i) {
+			if (tabs->widget(i)->objectName() == want)
+				idx = i;
+		}
+		tabs->setCurrentIndex(idx);
 	}
 	dlg.exec();
-	tb_save_ui_int(state_path_, "settingsLastTab", tabs->currentIndex());
+	if (QWidget *cur = tabs->currentWidget())
+		tb_save_ui_string(state_path_, "settingsLastTabName", cur->objectName().toStdString());
 	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Einstellungen geschlossen");
 	refresh_top_row();
 }
@@ -278,7 +289,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 					  "Das JSON-Ausgabeformat hängt das Plugin immer selbst an. "
 					  "Beispiel: examples/ablaufplan-master-prompt.md im Plugin-Datenordner."),
 			   m5_group);
-	prompt_hint->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(prompt_hint);
 	prompt_hint->setWordWrap(true);
 	m5_layout->addWidget(prompt_hint);
 
@@ -290,7 +301,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	auto *key_hint = new QLabel(QStringLiteral("Die Datei enthält OPENROUTER_API_KEY=… — der Key selbst wird "
 						   "weder gespeichert noch protokolliert."),
 				    m5_group);
-	key_hint->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(key_hint);
 	key_hint->setWordWrap(true);
 	m5_layout->addWidget(key_hint);
 
@@ -348,7 +359,7 @@ void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_back
 	backup_btn_row->addStretch(1);
 	auto *backup_hint =
 		new QLabel(QStringLiteral("JSON-Backup aller Karten, Profile und Einstellungen."), backup_group);
-	backup_hint->setObjectName(QStringLiteral("tbHint"));
+	tb_mark_hint(backup_hint);
 	backup_hint->setWordWrap(true);
 	backup_layout->addLayout(backup_btn_row);
 	backup_layout->addWidget(backup_hint);

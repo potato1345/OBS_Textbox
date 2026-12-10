@@ -85,6 +85,10 @@ QString card_search_label(const QString &id, const QString &title);
 // Filter der Such-Liste; query ist bereits getrimmt.
 bool search_matches(const QString &query, const QString &text, const QString &id);
 
+// Objektname des Einstellungs-Tabs zu einem früher gespeicherten Tab-Index. Bis 1.2.73
+// galt die Reihenfolge mit „Farbprofile“ (Index 3); "" = Tab gibt es nicht mehr.
+std::string legacy_settings_tab(int index);
+
 // ── Vorlagen ──────────────────────────────────────────────────────────────
 // Absoluter Pfad im Vorlagen-Ordner tpl_dir -> Basisname ohne Endung; sonst unverändert.
 QString normalize_template_id(const QString &raw, const QString &tpl_dir);

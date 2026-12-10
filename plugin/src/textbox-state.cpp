@@ -1036,7 +1036,9 @@ bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir,
 		if (!out)
 			return false;
 	}
-	written_path = target.u8string();
+	// config_dir kommt mit gemischten Trennern ("C:\…\obs-studio/plugin_config/…");
+	// einheitlich für Log und Einstellungsfeld.
+	written_path = target.make_preferred().u8string();
 	s.ai_prompt_file = written_path;
 	s.ai_system_prompt.clear();
 	return true;
