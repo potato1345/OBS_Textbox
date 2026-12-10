@@ -231,24 +231,6 @@ struct PromptTabEdit : QPlainTextEdit {
 	}
 };
 
-// Hält die Timer- und Zustandsdaten für das verzögerte Speichern pro Dock-Instanz.
-struct DockSaveScheduler {
-	QPointer<QTimer> timer;               // Debounce-Timer (150 ms) für save_state()
-	QPointer<QPushButton> undo_btn;       // Referenz auf den Undo-Button (Enabled-State)
-	std::vector<std::string> dirty_cards; // Karten-IDs, deren HTML neu geschrieben werden muss
-};
-
-// Pro Dock-Instanz ein Scheduler; überlebt das Dock kurz (via QPointer im Timer).
-std::map<const TextboxDock *, DockSaveScheduler> g_dock_schedulers;
-
-// Platzierungen gelöschter/entfernter Karten-Quellen (Karten-ID -> Szene/Transform/...).
-// Undo/Restore legt eine Quelle nur dann neu an, wenn die Karte vorher eine hatte —
-// und zwar dort, wo sie war (nicht zentriert in der aktuellen Szene).
-std::map<std::string, std::vector<textbox_scene::SourcePlacement>> g_removed_placements;
-
-// true, sobald OBS_FRONTEND_EVENT_FINISHED_LOADING kam (Szenensammlung geladen).
-bool g_frontend_loaded = false;
-
 // Karte hat mindestens eine nicht-leere Zeile (gleiche Prüfung wie der Start-Heal).
 bool card_has_any_text(const TextboxCard &card)
 {
@@ -256,23 +238,6 @@ bool card_has_any_text(const TextboxCard &card)
 		if (!r.value.empty())
 			return true;
 	return false;
-}
-
-// Undo-Button an den Undo-Zustand angleichen.
-void sync_undo_button(const TextboxDock *dock, const TextboxState &state)
-{
-	auto it = g_dock_schedulers.find(dock);
-	if (it != g_dock_schedulers.end() && it->second.undo_btn)
-		it->second.undo_btn->setEnabled(state.undo_available_);
-}
-
-// Sichert den aktuellen Stand (Karten, Einstellungen, Profile) für einstufiges
-// Undo und aktiviert den Undo-Button. Der Nachher-Stand wird beim ersten
-// save_state() danach festgehalten (die Aktion speichert selbst).
-void capture_undo_snapshot(const TextboxDock *dock, TextboxState &state)
-{
-	state.undo_capture();
-	sync_undo_button(dock, state);
 }
 
 // Zählt die belegten Blöcke einer Einreichung (mindestens eines der Felder nr/zeilen/titel nicht leer).
@@ -322,21 +287,6 @@ void push_card_live(const TextboxCard &card, const TextboxSettings &settings)
 			continue;
 		textbox_html::push_update(src, card, false, settings, dir);
 	}
-}
-
-// Markiert eine Karte als "dirty" (HTML muss neu geschrieben werden) und startet
-// einen Debounce-Timer (150 ms). Der Timer sammelt mehrere Änderungen, bevor save_state() läuft.
-void mark_card_dirty_and_schedule(const TextboxDock *dock, const std::string &card_id)
-{
-	auto it = g_dock_schedulers.find(dock);
-	if (it == g_dock_schedulers.end() || !it->second.timer)
-		return;
-	if (!card_id.empty()) {
-		auto &vec = it->second.dirty_cards;
-		if (std::find(vec.begin(), vec.end(), card_id) == vec.end())
-			vec.push_back(card_id);
-	}
-	it->second.timer->start(150);
 }
 
 std::map<std::string, std::pair<std::string, std::string>> load_reference_table(const std::string &referenz_path)
@@ -403,15 +353,16 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 	auto *dock = static_cast<TextboxDock *>(data);
 	switch (event) {
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
-		g_frontend_loaded = true;
 		if (dock) {
+			dock->frontend_loaded_ = true;
 			dock->ensure_card_sources();
 			dock->show_startup_warning();
 		}
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
 		// Gesicherte Platzierungen gehören zur alten Sammlung.
-		g_removed_placements.clear();
+		if (dock)
+			dock->removed_placements_.clear();
 		break;
 	case OBS_FRONTEND_EVENT_EXIT:
 		// Letztes Event mit lebender Frontend-API: offene Änderungen sichern und
@@ -425,7 +376,7 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
 		// Beim Start kommt das Event ggf. vor FINISHED_LOADING — dort heilt
 		// FINISHED_LOADING einmal; danach nur echte Sammlungswechsel.
-		if (g_frontend_loaded && dock)
+		if (dock && dock->frontend_loaded_)
 			dock->ensure_card_sources();
 		break;
 	default:
@@ -497,9 +448,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	save_timer->setObjectName(QStringLiteral("tbSaveTimer"));
 	save_timer->setSingleShot(true);
 	save_timer->setInterval(150);
-	g_dock_schedulers[this].timer = save_timer;
+	save_timer_ = save_timer;
 	connect(save_timer, &QTimer::timeout, this, &TextboxDock::save_state);
-	connect(this, &QObject::destroyed, [this]() { g_dock_schedulers.erase(this); });
 
 	/* Live-Folge des OBS-Designs: Palette-Wechsel der Anwendung abfangen. */
 	if (qApp)
@@ -884,7 +834,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tool_undo->setMinimumWidth(tb_metrics::kUndoW); // Figma Group 1 (SVG): 90 breit
 	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
 	tool_undo->setEnabled(state_.undo_available_);
-	g_dock_schedulers[this].undo_btn = tool_undo;
+	undo_btn_ = tool_undo;
 
 	auto *tool_import = make_tool_btn(QStringLiteral("tbToolImport"), "download.svg",
 					  QStringLiteral("AI-Import / Datei-Import (CSV, XLSX, ZIP, Google)"));
@@ -943,7 +893,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		// beim Leeren gelöscht bzw. weggepruned. Alle wiederhergestellten Karten
 		// als dirty markieren, damit save_state() die HTMLs neu schreibt.
 		for (const auto &c : state_.cards)
-			mark_card_dirty_and_schedule(this, c.id);
+			mark_card_dirty_and_schedule(c.id);
 		save_state();
 		rebuild_rows_keep_scroll(); // kein Sprung ans Listenende nach Undo
 		sync_all_cards_live(prev_ids);
@@ -1356,12 +1306,12 @@ TextboxDock::~TextboxDock()
 		cancel_->store(true);
 	if (import_job_cancel_)
 		import_job_cancel_->store(true);
-	auto it = g_dock_schedulers.find(this);
-	if (it != g_dock_schedulers.end()) {
-		if (it->second.timer && it->second.timer->isActive())
-			it->second.timer->stop();
-		g_dock_schedulers.erase(it);
-	}
+	// Ab hier plant nichts mehr ein Speichern ein (mark_card_dirty_and_schedule
+	// prueft save_timer_), auch nicht aus Signalen beim Abbau der Kind-Widgets.
+	if (save_timer_ && save_timer_->isActive())
+		save_timer_->stop();
+	save_timer_ = nullptr;
+	dirty_cards_.clear();
 	// Karten-Quellen bleiben bewusst erhalten (siehe plugin-main.cpp: Browser-
 	// Quellen gehören zur Szenensammlung, Entfernen wäre Data-Loss).
 }
@@ -1498,7 +1448,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 			c->cleared = false;
 			push_card_live(*c, state_.settings);
 		}
-		mark_card_dirty_and_schedule(this, card_id);
+		mark_card_dirty_and_schedule(card_id);
 	};
 
 	auto refresh_item = [this, card_widget, item]() {
@@ -2680,7 +2630,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 
 	connect(clear_src_btn, &QPushButton::clicked, this, [this, card_id]() {
 		if (TextboxCard *c = find_card_mut(card_id)) {
-			capture_undo_snapshot(this, state_); // Undo stellt den Text wieder her
+			capture_undo_snapshot(); // Undo stellt den Text wieder her
 			// Persistent leeren: Szenenwechsel, Neustart, Reload und Heal schreiben
 			// die Quelle leer, bis "Zu Szene" oder eine Bearbeitung kommt.
 			c->cleared = true;
@@ -2691,7 +2641,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 
 	connect(del_btn, &QPushButton::clicked, this, [this, card_id]() {
 		if (state_.find(card_id))
-			capture_undo_snapshot(this, state_);
+			capture_undo_snapshot();
 		if (state_.remove_card(card_id)) {
 			save_state();
 		}
@@ -2703,7 +2653,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 		// Platzierung sichern: Undo legt die Quelle dort wieder an, wo sie war.
 		auto placements = textbox_scene::remove_everywhere(card_id);
 		if (!placements.empty())
-			g_removed_placements[card_id] = std::move(placements);
+			removed_placements_[card_id] = std::move(placements);
 		rebuild_rows_keep_scroll(); // Nachbarkarten bleiben stehen, kein Sprung ans Ende
 	});
 
@@ -2711,7 +2661,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 		const TextboxCard *src = find_card_mut(card_id);
 		if (!src)
 			return;
-		capture_undo_snapshot(this, state_);
+		capture_undo_snapshot();
 		TextboxCard copy = *src;
 		TextboxCard &nc = state_.add_card();
 		const std::string new_id = nc.id;
@@ -2746,7 +2696,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 		TextboxCard *c = find_card_mut(card_id);
 		if (!c)
 			return;
-		capture_undo_snapshot(this, state_);
+		capture_undo_snapshot();
 		std::error_code ec;
 		std::filesystem::remove(std::filesystem::u8path(textbox_html::cards_dir() + "/" +
 								textbox_html::sanitize_card_id(card_id) + ".html"),
@@ -2779,7 +2729,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 		// Widget mit neuer ID neu aufbauen (alte Handler capturen die alte ID).
 		rebuild_rows();
 		// Dirty-Eintrag mit der NEUEN ID (die alte ID existiert nicht mehr).
-		mark_card_dirty_and_schedule(this, new_id);
+		mark_card_dirty_and_schedule(new_id);
 	});
 
 	// Als QListWidgetItem in die Liste einfügen
@@ -3340,7 +3290,7 @@ void TextboxDock::apply_quick_profile(const std::string &name)
 	if (!exists)
 		return;
 	// Undo-Snapshot vor dem Anwenden: umfasst Karten UND active_profile.
-	capture_undo_snapshot(this, state_);
+	capture_undo_snapshot();
 	if (state_.apply_quick_profile(name)) {
 		state_.active_profile = name;
 		save_state();
@@ -3431,7 +3381,7 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 		}
 		auto placements = textbox_scene::remove_everywhere(old_id);
 		if (!placements.empty())
-			g_removed_placements[old_id] = std::move(placements);
+			removed_placements_[old_id] = std::move(placements);
 	}
 	for (const auto &card : state_.cards) {
 		if (cancel_ && *cancel_)
@@ -3443,10 +3393,10 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 		// Eine geleerte Karte (cleared) hatte ihr Szenen-Item noch: es kommt an
 		// derselben Stelle zurueck, write_card/push_update schreiben es leer.
 		if (!textbox_scene::source_exists(card.id)) {
-			auto it = g_removed_placements.find(card.id);
-			if (it != g_removed_placements.end() && card_has_any_text(card) &&
+			auto it = removed_placements_.find(card.id);
+			if (it != removed_placements_.end() && card_has_any_text(card) &&
 			    textbox_scene::restore_source(card, state_.settings, it->second) > 0) {
-				g_removed_placements.erase(it);
+				removed_placements_.erase(it);
 				continue;
 			}
 		}
@@ -3492,7 +3442,7 @@ void TextboxDock::set_dock_status(const QString &msg, bool is_error)
 
 void TextboxDock::apply_import_result(const textbox_import::TextboxImportResult &res)
 {
-	capture_undo_snapshot(this, state_);
+	capture_undo_snapshot();
 	const auto &punkte = !res.punkte.empty() ? res.punkte : res.service.punkte;
 	blog(LOG_INFO, "[textbox] Import übernommen: %zu Einträge", punkte.size());
 	const std::size_t total_items = punkte.size();
@@ -4364,7 +4314,7 @@ void TextboxDock::on_open_import_dialog()
 		if (pending_ai_res->items.empty())
 			return;
 
-		capture_undo_snapshot(this, state_);
+		capture_undo_snapshot();
 
 		const std::size_t total_items = pending_ai_res->items.size();
 		while (state_.cards.size() < total_items) {
@@ -4778,7 +4728,7 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 				// Schnell- und Farbprofile) — Restore ersetzt sie alle.
 				TextboxUndoData prev = self_ptr->state_.undo_data();
 				self_ptr->state_ = std::move(restored);
-				capture_undo_snapshot(self_ptr.data(), self_ptr->state_);
+				self_ptr->capture_undo_snapshot();
 				self_ptr->state_.undo_pre_ = std::move(prev);
 				self_ptr->save_state();
 				self_ptr->sync_all_cards_live(prev_ids);
@@ -5314,6 +5264,33 @@ void TextboxDock::on_open_settings_dialog()
 	refresh_top_row();
 }
 
+// Undo-Button an den Undo-Zustand angleichen.
+void TextboxDock::sync_undo_button()
+{
+	if (undo_btn_)
+		undo_btn_->setEnabled(state_.undo_available_);
+}
+
+// Sichert den aktuellen Stand (Karten, Einstellungen, Profile) für einstufiges
+// Undo und aktiviert den Undo-Button. Der Nachher-Stand wird beim ersten
+// save_state() danach festgehalten (die Aktion speichert selbst).
+void TextboxDock::capture_undo_snapshot()
+{
+	state_.undo_capture();
+	sync_undo_button();
+}
+
+// Markiert eine Karte als "dirty" (HTML muss neu geschrieben werden) und startet
+// einen Debounce-Timer (150 ms). Der Timer sammelt mehrere Änderungen, bevor save_state() läuft.
+void TextboxDock::mark_card_dirty_and_schedule(const std::string &card_id)
+{
+	if (!save_timer_)
+		return;
+	if (!card_id.empty() && std::find(dirty_cards_.begin(), dirty_cards_.end(), card_id) == dirty_cards_.end())
+		dirty_cards_.push_back(card_id);
+	save_timer_->start(150);
+}
+
 void TextboxDock::save_state()
 {
 	// Abbruch vor allen Writes prüfen — sonst bleibt bei Abbruch mitten
@@ -5327,22 +5304,19 @@ void TextboxDock::save_state()
 		if (!state_.undo_post_recorded_)
 			state_.undo_record_post();
 		else if (state_.undo_invalidate_if_stale())
-			sync_undo_button(this, state_);
+			sync_undo_button();
 	}
-	auto it = g_dock_schedulers.find(this);
-	if (it != g_dock_schedulers.end()) {
-		if (it->second.timer && it->second.timer->isActive())
-			it->second.timer->stop();
-		std::vector<std::string> ids;
-		ids.swap(it->second.dirty_cards);
-		for (const std::string &id : ids) {
-			if (const TextboxCard *c = find_card_mut(id)) {
-				std::string html_path;
-				if (textbox_html::write_card(*c, html_path, state_.settings)) {
-					tb_log("HTML geschrieben: " + html_path);
-					// Live-Text/Farbe ohne Reload in alle Szenen pushen.
-					textbox_scene::push_all_scenes(*c, state_.settings);
-				}
+	if (save_timer_ && save_timer_->isActive())
+		save_timer_->stop();
+	std::vector<std::string> ids;
+	ids.swap(dirty_cards_);
+	for (const std::string &id : ids) {
+		if (const TextboxCard *c = find_card_mut(id)) {
+			std::string html_path;
+			if (textbox_html::write_card(*c, html_path, state_.settings)) {
+				tb_log("HTML geschrieben: " + html_path);
+				// Live-Text/Farbe ohne Reload in alle Szenen pushen.
+				textbox_scene::push_all_scenes(*c, state_.settings);
 			}
 		}
 	}
@@ -5365,8 +5339,8 @@ void TextboxDock::save_state()
 				true);
 			// Erneut versuchen (z. B. Datei kurz gesperrt) — sonst bliebe der Stand
 			// bis zur nächsten Bearbeitung ungespeichert.
-			if (it != g_dock_schedulers.end() && it->second.timer)
-				it->second.timer->start(3000);
+			if (save_timer_)
+				save_timer_->start(3000);
 		}
 	}
 }
@@ -5385,10 +5359,7 @@ void TextboxDock::flush_pending_save()
 {
 	if (cancel_ && *cancel_)
 		return;
-	auto it = g_dock_schedulers.find(this);
-	if (it == g_dock_schedulers.end())
-		return;
-	const bool pending = (it->second.timer && it->second.timer->isActive()) || !it->second.dirty_cards.empty() ||
+	const bool pending = (save_timer_ && save_timer_->isActive()) || !dirty_cards_.empty() ||
 			     !last_save_error_.empty();
 	if (pending) {
 		blog(LOG_INFO, "[textbox] Offene Änderungen vor dem Beenden gespeichert");

@@ -13,6 +13,7 @@
 
 #include "textbox-ai.hpp"
 #include "textbox-import.hpp"
+#include "textbox-scene.hpp"
 #include "textbox-state.hpp"
 
 #include <obs.h>
@@ -42,6 +43,7 @@
 
 #include <functional>
 #include <atomic>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -130,6 +132,17 @@ protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+#ifdef ENABLE_FRONTEND_API
+	// Frontend-Event-Callback (C-Signatur fuer obs_frontend_add_event_callback)
+	// pflegt frontend_loaded_ und removed_placements_.
+	friend void textbox_self_heal_event(enum obs_frontend_event event, void *data);
+#endif
+	// Undo-Button an den Undo-Zustand angleichen.
+	void sync_undo_button();
+	// Vorher-Stand fuer einstufiges Undo sichern und den Undo-Button aktivieren.
+	void capture_undo_snapshot();
+	// Karte fuer das HTML-Neuschreiben vormerken und das verzoegerte Speichern starten.
+	void mark_card_dirty_and_schedule(const std::string &card_id);
 	// Durchsucht state_.cards nach der ID; nullptr bei Nichtfund (mutable access).
 	TextboxCard *find_card_mut(const std::string &id);
 	// Baut die komplette Qt-Widget-Zeile für eine Karte (ID-Bar, Zeilen, CSS-Regeln, Profil, Aktionen)
@@ -250,4 +263,16 @@ protected:
 	// Per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
 	int m_split_rows_px = -1;
 	int m_split_css_px = -1;
+
+	// Debounce-Timer (150 ms) fuer save_state(); Kind des Scroll-Inhalts, daher QPointer.
+	QPointer<QTimer> save_timer_;
+	QPointer<QPushButton> undo_btn_; // Enabled-Zustand folgt state_.undo_available_
+	// Karten-IDs, deren HTML beim naechsten save_state() neu geschrieben wird.
+	std::vector<std::string> dirty_cards_;
+	// Platzierungen geloeschter/entfernter Karten-Quellen (Karten-ID -> Szene/Transform/...).
+	// Undo/Restore legt eine Quelle nur dann neu an, wenn die Karte vorher eine hatte —
+	// und zwar dort, wo sie war (nicht zentriert in der aktuellen Szene).
+	std::map<std::string, std::vector<textbox_scene::SourcePlacement>> removed_placements_;
+	// true, sobald OBS_FRONTEND_EVENT_FINISHED_LOADING kam (Szenensammlung geladen).
+	bool frontend_loaded_ = false;
 };
