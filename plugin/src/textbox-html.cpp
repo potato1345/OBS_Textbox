@@ -516,57 +516,29 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 		return raw;
 	}
 
-	// Lokalen Pfad auflösen (absolut oder relativ zu settings.animation_dir).
+	// Lokalen Pfad auflösen: absolut, oder relativ zu den mitgelieferten
+	// Beispiel-Animationen. Eigene Dateien setzt jede Karte über ihre Regel
+	// --anim-file (Datei-Auswahl liefert absolute Pfade); einen globalen
+	// Animations-Ordner gibt es nicht mehr.
+	(void)settings;
 	std::string resolved;
 	if (is_abs_win_path(raw)) {
 		resolved = std::filesystem::u8path(raw).generic_u8string();
 	} else {
-		const std::string base_dir_str = !settings.animation_dir.empty() ? settings.animation_dir
-										 : shipped_animations_dir();
-		std::error_code ec;
-		const std::filesystem::path anim_dir = std::filesystem::u8path(base_dir_str);
-		const std::filesystem::path candidate = anim_dir / std::filesystem::u8path(raw);
-		const bool cand_inside = path_inside_dir(candidate.u8string(), anim_dir.u8string());
-		bool parent_inside = false;
-
-		if (cand_inside && !settings.animation_dir.empty() && std::filesystem::exists(candidate, ec) && !ec) {
-			const std::filesystem::path abs_cand = std::filesystem::absolute(candidate, ec);
-			resolved = (!ec && !abs_cand.empty()) ? abs_cand.generic_u8string()
-							      : candidate.generic_u8string();
-		}
-		// Fallback, falls "animation/..." oder "animation\..." relativ zum Repo-Root angegeben wurde
-		if (resolved.empty() && anim_dir.has_parent_path()) {
-			const std::filesystem::path parent_cand = anim_dir.parent_path() / std::filesystem::u8path(raw);
-			parent_inside = path_inside_dir(parent_cand.u8string(), anim_dir.u8string());
-			ec.clear();
-			if (parent_inside && !settings.animation_dir.empty() &&
-			    std::filesystem::exists(parent_cand, ec) && !ec) {
-				const std::filesystem::path abs_cand = std::filesystem::absolute(parent_cand, ec);
-				resolved = (!ec && !abs_cand.empty()) ? abs_cand.generic_u8string()
-								      : parent_cand.generic_u8string();
-			}
-		}
-		// Fallback auf den mitgelieferten Plugin-Animations-Ordner,
-		// falls die Datei im User-Ordner nicht existiert.
-		bool shipped_inside = false;
-		if (resolved.empty()) {
-			const std::string shipped = shipped_animations_dir();
-			if (!shipped.empty()) {
-				std::error_code sec;
-				const std::filesystem::path shipped_dir = std::filesystem::u8path(shipped);
-				const std::filesystem::path shipped_cand = shipped_dir / std::filesystem::u8path(raw);
-				shipped_inside = path_inside_dir(shipped_cand.u8string(), shipped_dir.u8string());
-				if (shipped_inside && std::filesystem::exists(shipped_cand, sec) && !sec) {
-					const std::filesystem::path abs_cand =
-						std::filesystem::absolute(shipped_cand, sec);
-					resolved = (!sec && !abs_cand.empty()) ? abs_cand.generic_u8string()
-									       : shipped_cand.generic_u8string();
-				}
-			}
-		}
-		// Pfad-Guard: relative Pfade müssen nach weakly_canonical im Animation-Base-Ordner bleiben.
-		if (!cand_inside && !parent_inside && !shipped_inside)
+		const std::string shipped = shipped_animations_dir();
+		if (shipped.empty())
 			return "";
+		std::error_code sec;
+		const std::filesystem::path shipped_dir = std::filesystem::u8path(shipped);
+		const std::filesystem::path shipped_cand = shipped_dir / std::filesystem::u8path(raw);
+		// Pfad-Guard: relative Pfade müssen im Animations-Ordner des Plugins bleiben.
+		if (!path_inside_dir(shipped_cand.u8string(), shipped_dir.u8string()))
+			return "";
+		if (std::filesystem::exists(shipped_cand, sec) && !sec) {
+			const std::filesystem::path abs_cand = std::filesystem::absolute(shipped_cand, sec);
+			resolved = (!sec && !abs_cand.empty()) ? abs_cand.generic_u8string()
+							       : shipped_cand.generic_u8string();
+		}
 	}
 	if (resolved.empty())
 		return "";

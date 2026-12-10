@@ -130,7 +130,7 @@ std::string sanitize_css_value(const std::string &raw);
 // Wandelt den rohen anim_file-Wert in einen für CEF ladbaren src-Wert um:
 // - "" → ""
 // - beginnt mit "http://" / "https://" / "file://" → unverändert
-// - lokale Datei (absoluter Win-Pfad oder aufgelöst über settings.animation_dir):
+// - lokale Datei (absoluter Pfad, oder relativer Name im mitgelieferten Animations-Ordner):
 //   * Bilder (gif/png/jpg/jpeg/webp/bmp, ≤16 MB) → base64-DATA-URI
 //     ("data:<mime>;base64,...") — CEF 127 lädt file://-Seiten NICHT mit
 //     Sub-Ressourcen aus anderen Verzeichnisbäumen ("Not allowed to load

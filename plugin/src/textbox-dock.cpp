@@ -171,7 +171,6 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	wire_header_signals();
 	load_state_with_recovery();
-	seed_profiles();
 
 	rebuild_rows();
 
@@ -898,25 +897,6 @@ void TextboxDock::load_state_with_recovery()
 		}
 		save_state();
 	}
-}
-
-void TextboxDock::seed_profiles()
-{
-	switch (state_.seed_default_profiles()) {
-	case TextboxState::ProfileSeed::Seeded:
-		save_state();
-		break;
-	case TextboxState::ProfileSeed::Reseeded:
-		// Sonst wäre das Profil-Combo dauerhaft leer und die Profilfunktion tot.
-		save_state();
-		set_dock_status(QStringLiteral("Standardprofile nachgesät"), false);
-		break;
-	case TextboxState::ProfileSeed::None:
-		break;
-	}
-	// Dangling Profilreferenzen (profil/active_profile zeigen auf
-	// einen gelöschten Namen) beim Start bereinigen.
-	reconcile_profiles_after_delete(state_);
 }
 
 void TextboxDock::refreshTheme()

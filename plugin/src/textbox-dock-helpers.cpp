@@ -142,21 +142,4 @@ std::vector<std::array<std::string, 3>> ai_points_to_lines(const std::vector<tex
 	return out;
 }
 
-// Nach dem Löschen eines Farbprofils referenzieren Karten evtl. einen
-// nicht mehr existierenden Namen und das Combo wäre dauerhaft leer (seeded
-// verhindert Nachsaat). Defaults nachsaaten, damit die Profilfunktion nicht
-// tot ist; Karten mit dangling-Profilreferenz auf "" setzen (baked Farben
-// bleiben sichtbar). Liefert true, wenn Defaults nachgesät wurden.
-bool reconcile_profiles_after_delete(TextboxState &state)
-{
-	const bool reseeded = textbox_ensure_profiles_available(state.color_profiles);
-	for (auto &c : state.cards) {
-		if (!c.profile.empty() && !textbox_profile_lookup(c.profile, state.color_profiles))
-			c.profile = "";
-	}
-	if (!state.active_profile.empty() && !textbox_profile_lookup(state.active_profile, state.color_profiles))
-		state.active_profile.clear();
-	return reseeded;
-}
-
 } // namespace tb::ui

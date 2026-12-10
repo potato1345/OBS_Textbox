@@ -49,7 +49,7 @@ QToolButton *make_section_toolbtn(const QString &text, QWidget *parent);
 // Referenz-Index (Markdown-Tabelle) für die Titel-Anreicherung beim Import.
 std::map<std::string, std::pair<std::string, std::string>> load_reference_table(const std::string &referenz_path);
 
-// Standardkarte boxN mit Standardprofil.
+// Standardkarte boxN mit den Standard-Kartenfarben.
 TextboxCard make_default_card(std::size_t i);
 
 // zeile1 der Karte i entspricht einem Standard-Eintrag.
@@ -57,9 +57,6 @@ bool is_standard_card(const TextboxCard &c, std::size_t i);
 
 // AI-/Import-Punkte als zeile1..3 fuer apply_points_to_cards.
 std::vector<std::array<std::string, 3>> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points);
-
-// Profil-Referenzen nach dem Löschen eines Farbprofils bereinigen (true = nachgesät).
-bool reconcile_profiles_after_delete(TextboxState &state);
 
 // Kartendaten live in vorhandene Browser-Quellen pushen (textbox-dock-scene.cpp).
 void push_card_live(const TextboxCard &card, const TextboxSettings &settings);

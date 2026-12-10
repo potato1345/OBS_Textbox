@@ -167,8 +167,6 @@ private:
 	void wire_header_signals();
 	// Zustand laden; beschaedigte Datei sichern und auf .bak / Standardkarten ausweichen.
 	void load_state_with_recovery();
-	// Standard-Farbprofile einmalig anlegen bzw. nachsaeen.
-	void seed_profiles();
 	// Undo-Button an den Undo-Zustand angleichen.
 	void sync_undo_button();
 	// Vorher-Stand fuer einstufiges Undo sichern und den Undo-Button aktivieren.
@@ -266,13 +264,7 @@ protected:
 	void build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_templates);
 	void build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, const TextboxSettings &def_settings,
 				   SettingsDialogUi &ui);
-	void build_settings_colors_tab(QDialog &dlg, QVBoxLayout *page_colors, SettingsDialogUi &ui);
 	void build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl);
-	// Farbprofil-Liste verdrahten; liefert den Refresh fuer Liste und YAML-Combo.
-	std::function<void()> wire_settings_color_profiles(QDialog &dlg, const SettingsDialogUi &ui,
-							   QLabel *status_lbl);
-	void wire_settings_yaml(QDialog &dlg, const SettingsDialogUi &ui, QLabel *status_lbl,
-				const std::function<void()> &refresh_profiles_ui);
 	// Footer (Standardwerte/Speichern) und Datei-Picker der Pfadfelder; liefert „Speichern“.
 	QPushButton *build_settings_footer(QDialog &dlg, QVBoxLayout *root, const SettingsDialogUi &ui,
 					   const TextboxSettings &def_settings);

@@ -1,6 +1,6 @@
 /*
  * textbox-settings-dialog.cpp — Einstellungen-Fenster des Docks: ein Builder je
- * Tab (Allgemein, Vorlagen, AI & Animationen, Farbprofile, Profile, Backup),
+ * Tab (Allgemein, Vorlagen, AI-Import, Profile, Backup),
  * dazu die Aktionen dieser Tabs (Vorlagen-Ordner, Backup/Restore).
  */
 
@@ -15,7 +15,6 @@
 #include "textbox-html.hpp"
 #include "textbox-import.hpp"
 #include "textbox-jobs.hpp"
-#include "textbox-profiles.hpp"
 #include "textbox-state.hpp"
 #include "widgets/tb-buttons.hpp"
 #include "widgets/tb-panels.hpp"
@@ -35,7 +34,6 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMetaObject>
 #include <QPointer>
 #include <QPushButton>
@@ -62,15 +60,8 @@ struct TextboxDock::SettingsDialogUi {
 	QPushButton *browse_key_btn = nullptr;
 	QLineEdit *edit_py_path = nullptr;
 	QPushButton *browse_py_btn = nullptr;
-	QLineEdit *edit_anim_dir = nullptr;
-	QPushButton *browse_anim_btn = nullptr;
 	QLineEdit *edit_referenz_path = nullptr;
 	QPushButton *browse_referenz_btn = nullptr;
-	QListWidget *profile_list = nullptr;
-	QPushButton *del_prof_btn = nullptr;
-	QComboBox *yaml_combo = nullptr;
-	QPushButton *export_yaml_btn = nullptr;
-	QPushButton *import_yaml_btn = nullptr;
 };
 
 void TextboxDock::on_open_settings_dialog()
@@ -118,12 +109,9 @@ void TextboxDock::on_open_settings_dialog()
 	};
 	auto *page_general = add_tab_page(QStringLiteral("Allgemein"), QStringLiteral("tbSettingsPageGeneral"));
 	auto *page_templates = add_tab_page(QStringLiteral("Vorlagen"), QStringLiteral("tbSettingsPageTemplates"));
-	auto *page_ai = add_tab_page(QStringLiteral("AI && Animationen"), QStringLiteral("tbSettingsPageAi"));
-	auto *page_colors = add_tab_page(QStringLiteral("Farbprofile"), QStringLiteral("tbSettingsPageColors"));
+	auto *page_ai = add_tab_page(QStringLiteral("AI-Import"), QStringLiteral("tbSettingsPageAi"));
 	auto *page_profiles = add_tab_page(QStringLiteral("Profile"), QStringLiteral("tbSettingsPageProfiles"));
 	auto *page_backup = add_tab_page(QStringLiteral("Backup"), QStringLiteral("tbSettingsPageBackup"));
-	// Accessible-Name ohne Mnemonic-Escape (Tab-Titel braucht "&&" für ein "&").
-	tabs->widget(2)->setAccessibleName(QStringLiteral("AI & Animationen"));
 
 	const TextboxSettings def_settings;
 
@@ -131,7 +119,6 @@ void TextboxDock::on_open_settings_dialog()
 	build_settings_general_tab(dlg, page_general, ui);
 	build_settings_templates_tab(dlg, page_templates);
 	build_settings_ai_tab(dlg, page_ai, def_settings, ui);
-	build_settings_colors_tab(dlg, page_colors, ui);
 
 	/* Dialogweite Statuszeile über dem Footer: Meldungen aller Tabs. */
 	auto *status_lbl = new QLabel(&dlg);
@@ -144,9 +131,6 @@ void TextboxDock::on_open_settings_dialog()
 	page_profiles->addStretch(1);
 
 	build_settings_backup_tab(dlg, page_backup, status_lbl);
-
-	const std::function<void()> refresh_profiles_ui = wire_settings_color_profiles(dlg, ui, status_lbl);
-	wire_settings_yaml(dlg, ui, status_lbl, refresh_profiles_ui);
 
 	QPushButton *save_btn = build_settings_footer(dlg, root, ui, def_settings);
 
@@ -250,8 +234,9 @@ void TextboxDock::build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_t
 void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, const TextboxSettings &def_settings,
 					SettingsDialogUi &ui)
 {
-	// Gruppe 2 (M5): AI-Import & Animationen Pfade
-	auto *m5_group = new QGroupBox(QStringLiteral("AI-Import && Animationen"), &dlg);
+	// Gruppe 2 (M5): AI-Import-Pfade. Animationen gehoeren je Karte in ihre CSS-Regel
+	// --anim-file (Datei-Auswahl an der Regel), daher kein Ordner mehr hier.
+	auto *m5_group = new QGroupBox(QStringLiteral("AI-Import"), &dlg);
 	auto *m5_layout = new QVBoxLayout(m5_group);
 	m5_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	m5_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
@@ -290,12 +275,6 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 					   state_.settings.markitdown_python, def_settings.markitdown_python,
 					   browse_py_btn, QStringLiteral("Markitdown-Python-Pfad"));
 
-	QPushButton *browse_anim_btn = nullptr;
-	auto *edit_anim_dir = make_path_row(m5_layout, QStringLiteral("ANIMATIONS-ORDNER"),
-					    state_.settings.animation_dir, def_settings.animation_dir, browse_anim_btn,
-					    QStringLiteral("Animations-Ordner"));
-	browse_anim_btn->setToolTip(QStringLiteral("Ordner wählen")); // getExistingDirectory, kein Datei-Dialog
-
 	QPushButton *browse_referenz_btn = nullptr;
 	auto *edit_referenz_path = make_path_row(m5_layout, QStringLiteral("REFERENZ-INDEX"),
 						 state_.settings.referenz_path, def_settings.referenz_path,
@@ -308,68 +287,8 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	ui.browse_key_btn = browse_key_btn;
 	ui.edit_py_path = edit_py_path;
 	ui.browse_py_btn = browse_py_btn;
-	ui.edit_anim_dir = edit_anim_dir;
-	ui.browse_anim_btn = browse_anim_btn;
 	ui.edit_referenz_path = edit_referenz_path;
 	ui.browse_referenz_btn = browse_referenz_btn;
-}
-
-void TextboxDock::build_settings_colors_tab(QDialog &dlg, QVBoxLayout *page_colors, SettingsDialogUi &ui)
-{
-	// Gruppe 3 (M6-B2/B3 / F1): Eigene Karten-Farbprofile + YAML-Export/Import
-	auto *profiles_group = new QGroupBox(QStringLiteral("Farbprofile"), &dlg);
-	auto *profiles_layout = new QVBoxLayout(profiles_group);
-	profiles_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
-	profiles_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
-
-	auto *lbl_custom_profiles = new QLabel(QStringLiteral("Eigene Farbprofile"), profiles_group);
-	lbl_custom_profiles->setObjectName(QStringLiteral("tbFieldLabel"));
-
-	auto *profile_list = new QListWidget(profiles_group);
-	profile_list->setObjectName(QStringLiteral("tbProfileList"));
-	profile_list->setMinimumHeight(fontMetrics().height() * 6);
-	profile_list->setMaximumHeight(fontMetrics().height() * 10);
-
-	auto *del_prof_btn = new IconSquareButton(tb_icon_sz(this), profiles_group);
-	del_prof_btn->setObjectName(QStringLiteral("tbBtnDeleteProfile"));
-	del_prof_btn->setIcon(palette_icon("trash.svg"));
-	del_prof_btn->setIconSize(QSize(22, 22));
-	del_prof_btn->setProperty("tbDanger", true);
-	del_prof_btn->setToolTip(QStringLiteral("Ausgewähltes Profil löschen"));
-	del_prof_btn->setAccessibleName(QStringLiteral("Ausgewähltes Profil löschen"));
-	del_prof_btn->setEnabled(false);
-
-	auto *lbl_yaml_profiles = new QLabel(QStringLiteral("YAML-Export/-Import"), profiles_group);
-	lbl_yaml_profiles->setObjectName(QStringLiteral("tbFieldLabel"));
-
-	auto *yaml_combo = new QComboBox(profiles_group);
-	yaml_combo->setObjectName(QStringLiteral("tbYamlProfileCombo"));
-	yaml_combo->setAccessibleName(QStringLiteral("YAML-Profil-Auswahl"));
-	// Keine feste Hoehe: Theme-Hoehe wie Felder/Buttons des Dialogs (siehe Import).
-
-	auto *yaml_btn_row = new QHBoxLayout();
-	yaml_btn_row->setSpacing(tb_dialog_metrics::kRowSpacing);
-	auto *export_yaml_btn = new QPushButton(QStringLiteral("YAML exportieren …"), profiles_group);
-	export_yaml_btn->setObjectName(QStringLiteral("tbBtnExportYaml"));
-	auto *import_yaml_btn = new QPushButton(QStringLiteral("YAML importieren …"), profiles_group);
-	import_yaml_btn->setObjectName(QStringLiteral("tbBtnImportYaml"));
-	yaml_btn_row->addWidget(export_yaml_btn, 1);
-	yaml_btn_row->addWidget(import_yaml_btn, 1);
-
-	profiles_layout->addWidget(lbl_custom_profiles);
-	profiles_layout->addWidget(profile_list);
-	profiles_layout->addWidget(del_prof_btn);
-	profiles_layout->addWidget(lbl_yaml_profiles);
-	profiles_layout->addWidget(yaml_combo);
-	profiles_layout->addLayout(yaml_btn_row);
-	page_colors->addWidget(profiles_group);
-	page_colors->addStretch(1);
-
-	ui.profile_list = profile_list;
-	ui.del_prof_btn = del_prof_btn;
-	ui.yaml_combo = yaml_combo;
-	ui.export_yaml_btn = export_yaml_btn;
-	ui.import_yaml_btn = import_yaml_btn;
 }
 
 void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl)
@@ -418,163 +337,6 @@ void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_back
 	});
 }
 
-std::function<void()> TextboxDock::wire_settings_color_profiles(QDialog &dlg, const SettingsDialogUi &ui,
-								QLabel *status_lbl)
-{
-	QListWidget *profile_list = ui.profile_list;
-	QPushButton *del_prof_btn = ui.del_prof_btn;
-	QComboBox *yaml_combo = ui.yaml_combo;
-	auto refresh_profiles_ui = [this, profile_list, del_prof_btn, yaml_combo]() {
-		profile_list->clear();
-		for (const auto &cp : state_.color_profiles) {
-			const QString tc_hex =
-				QString::fromUtf8((cp.text_color.empty() ? "#000000" : cp.text_color).c_str()).toUpper();
-			const QString bc_hex =
-				QString::fromUtf8((cp.box_color.empty() ? "#ffffff" : cp.box_color).c_str()).toUpper();
-			const QString item_txt = QStringLiteral("%1  —  TEXT %2 · BOX %3")
-							 .arg(QString::fromUtf8(cp.name.c_str()), tc_hex, bc_hex);
-			profile_list->addItem(item_txt);
-		}
-		del_prof_btn->setEnabled(profile_list->currentRow() >= 0);
-
-		const QString prev_yaml = yaml_combo->currentText();
-		yaml_combo->clear();
-		for (const auto &sp : textbox_profiles()) {
-			yaml_combo->addItem(QString::fromUtf8(sp.name.c_str()));
-		}
-		for (const auto &cp : state_.color_profiles) {
-			yaml_combo->addItem(QString::fromUtf8(cp.name.c_str()));
-		}
-		const int prev_idx = yaml_combo->findText(prev_yaml);
-		if (prev_idx >= 0)
-			yaml_combo->setCurrentIndex(prev_idx);
-	};
-
-	refresh_profiles_ui();
-
-	connect(profile_list, &QListWidget::currentRowChanged, &dlg,
-		[del_prof_btn](int row) { del_prof_btn->setEnabled(row >= 0); });
-
-	connect(del_prof_btn, &QPushButton::clicked, &dlg, [this, profile_list, status_lbl, refresh_profiles_ui]() {
-		const int row = profile_list->currentRow();
-		if (row < 0 || static_cast<std::size_t>(row) >= state_.color_profiles.size())
-			return;
-		const QString qname =
-			QString::fromUtf8(state_.color_profiles[static_cast<std::size_t>(row)].name.c_str());
-		state_.color_profiles.erase(state_.color_profiles.begin() + static_cast<std::ptrdiff_t>(row));
-		// Letztes Profil gelöscht -> Standardprofile nachsaaten,
-		// sonst bleiben Karten ohne wählbares Profil (Combo leer).
-		const bool reseeded = reconcile_profiles_after_delete(state_);
-		save_state();
-		rebuild_rows();
-		refresh_profiles_ui();
-		const QString msg =
-			reseeded ? QStringLiteral("Farbprofil \"%1\" gelöscht — Standardprofile nachgesät").arg(qname)
-				 : QStringLiteral("Farbprofil \"%1\" gelöscht").arg(qname);
-		status_lbl->setText(msg);
-		set_dock_status(msg, false);
-	});
-	return refresh_profiles_ui;
-}
-
-void TextboxDock::wire_settings_yaml(QDialog &dlg, const SettingsDialogUi &ui, QLabel *status_lbl,
-				     const std::function<void()> &refresh_profiles_ui)
-{
-	QComboBox *yaml_combo = ui.yaml_combo;
-	QPushButton *export_yaml_btn = ui.export_yaml_btn;
-	QPushButton *import_yaml_btn = ui.import_yaml_btn;
-	connect(export_yaml_btn, &QPushButton::clicked, &dlg, [this, &dlg, yaml_combo, status_lbl]() {
-		const std::string active_name = yaml_combo->currentText().toUtf8().toStdString();
-		const TextboxProfile *prof = textbox_profile_lookup(active_name, state_.color_profiles);
-		if (!prof)
-			return;
-		const QString qprof_name = QString::fromUtf8(prof->name.c_str());
-		QString sanitized = qprof_name;
-		sanitized.replace(QRegularExpression(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"));
-		const QString default_file = QStringLiteral("farbprofil_%1.yaml").arg(sanitized);
-		const QString out_file = QFileDialog::getSaveFileName(
-			&dlg, QStringLiteral("Farbprofil als YAML exportieren"), default_file,
-			QStringLiteral("YAML-Dateien (*.yaml *.yml)"), nullptr, dialog_options());
-		if (out_file.isEmpty())
-			return;
-
-		const std::string yaml_str = textbox_profile_to_yaml(*prof);
-		QFile f(out_file);
-		if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-			const QString err_msg = QStringLiteral("Export fehlgeschlagen: %1").arg(f.errorString());
-			status_lbl->setText(err_msg);
-			set_dock_status(err_msg, true);
-			return;
-		}
-		const qint64 written = f.write(yaml_str.data(), static_cast<qint64>(yaml_str.size()));
-		f.close();
-		if (written != static_cast<qint64>(yaml_str.size())) {
-			const QString err_msg = QStringLiteral("Export fehlgeschlagen: Schreibfehler.");
-			status_lbl->setText(err_msg);
-			set_dock_status(err_msg, true);
-			return;
-		}
-
-		const QString msg = QStringLiteral("Profil \"%1\" exportiert").arg(qprof_name);
-		status_lbl->setText(msg);
-		set_dock_status(msg, false);
-	});
-
-	connect(import_yaml_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, yaml_combo, status_lbl, refresh_profiles_ui]() {
-			const QString in_file = QFileDialog::getOpenFileName(
-				&dlg, QStringLiteral("Farbprofil aus YAML importieren"), QString(),
-				QStringLiteral("YAML-Dateien (*.yaml *.yml)"), nullptr, dialog_options());
-			if (in_file.isEmpty())
-				return;
-
-			QFile f(in_file);
-			if (!f.open(QIODevice::ReadOnly)) {
-				const QString err_msg =
-					QStringLiteral("Import fehlgeschlagen: %1").arg(f.errorString());
-				status_lbl->setText(err_msg);
-				set_dock_status(err_msg, true);
-				return;
-			}
-			const QByteArray raw = f.readAll();
-			f.close();
-
-			TextboxProfile imported;
-			std::string parse_err;
-			if (!textbox_yaml_to_profile(raw.toStdString(), imported, parse_err)) {
-				const QString qerr = QString::fromUtf8(parse_err.c_str());
-				status_lbl->setText(qerr);
-				set_dock_status(qerr, true);
-				return;
-			}
-
-			if (textbox_is_default_profile(imported.name)) {
-				imported.name += " (Import)";
-			}
-
-			auto it =
-				std::find_if(state_.color_profiles.begin(), state_.color_profiles.end(),
-					     [&imported](const TextboxProfile &p) { return p.name == imported.name; });
-			if (it != state_.color_profiles.end()) {
-				*it = imported;
-			} else {
-				state_.color_profiles.push_back(imported);
-			}
-
-			save_state();
-			rebuild_rows();
-			refresh_profiles_ui();
-			const QString qimp_name = QString::fromUtf8(imported.name.c_str());
-			const int imp_idx = yaml_combo->findText(qimp_name);
-			if (imp_idx >= 0)
-				yaml_combo->setCurrentIndex(imp_idx);
-
-			const QString msg = QStringLiteral("Profil \"%1\" importiert").arg(qimp_name);
-			status_lbl->setText(msg);
-			set_dock_status(msg, false);
-		});
-}
-
 QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root, const SettingsDialogUi &ui,
 						const TextboxSettings &def_settings)
 {
@@ -585,8 +347,6 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	QPushButton *browse_key_btn = ui.browse_key_btn;
 	QLineEdit *edit_py_path = ui.edit_py_path;
 	QPushButton *browse_py_btn = ui.browse_py_btn;
-	QLineEdit *edit_anim_dir = ui.edit_anim_dir;
-	QPushButton *browse_anim_btn = ui.browse_anim_btn;
 	QLineEdit *edit_referenz_path = ui.edit_referenz_path;
 	QPushButton *browse_referenz_btn = ui.browse_referenz_btn;
 
@@ -625,13 +385,6 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 			edit_py_path->setText(chosen);
 	});
 
-	connect(browse_anim_btn, &QPushButton::clicked, &dlg, [&dlg, edit_anim_dir]() {
-		const QString chosen = QFileDialog::getExistingDirectory(
-			&dlg, QStringLiteral("Animations-Ordner wählen"), edit_anim_dir->text(), dialog_options());
-		if (!chosen.isEmpty())
-			edit_anim_dir->setText(chosen);
-	});
-
 	connect(browse_referenz_btn, &QPushButton::clicked, &dlg, [&dlg, edit_referenz_path]() {
 		const QString chosen = QFileDialog::getOpenFileName(
 			&dlg, QStringLiteral("Referenz-Index-Datei wählen"), edit_referenz_path->text(),
@@ -641,31 +394,26 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	});
 
 	connect(reset_btn, &QPushButton::clicked, &dlg,
-		[edit_form, edit_token, edit_key_path, edit_py_path, edit_anim_dir, edit_referenz_path,
-		 def_settings]() {
+		[edit_form, edit_token, edit_key_path, edit_py_path, edit_referenz_path, def_settings]() {
 			edit_form->setText(QString());
 			edit_token->setText(QString::fromUtf8(textbox_import::default_token_path_str()));
 			edit_key_path->setText(QString::fromUtf8(def_settings.openrouter_key_path.c_str()));
 			edit_py_path->setText(QString::fromUtf8(def_settings.markitdown_python.c_str()));
-			edit_anim_dir->setText(QString::fromUtf8(def_settings.animation_dir.c_str()));
 			edit_referenz_path->setText(QString::fromUtf8(def_settings.referenz_path.c_str()));
 		});
 
 	connect(save_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, edit_form, edit_token, edit_key_path, edit_py_path, edit_anim_dir, edit_referenz_path,
-		 def_settings]() {
+		[this, &dlg, edit_form, edit_token, edit_key_path, edit_py_path, edit_referenz_path, def_settings]() {
 			const std::string fid = edit_form->text().trimmed().toUtf8().toStdString();
 			const std::string tpath = edit_token->text().trimmed().toUtf8().toStdString();
 			const std::string kpath = edit_key_path->text().trimmed().toUtf8().toStdString();
 			const std::string pypath = edit_py_path->text().trimmed().toUtf8().toStdString();
-			const std::string adir = edit_anim_dir->text().trimmed().toUtf8().toStdString();
 			const std::string lpath = edit_referenz_path->text().trimmed().toUtf8().toStdString();
 
 			state_.settings.google_form_id = fid;
 			state_.settings.token_path = tpath.empty() ? textbox_import::default_token_path_str() : tpath;
 			state_.settings.openrouter_key_path = kpath.empty() ? def_settings.openrouter_key_path : kpath;
 			state_.settings.markitdown_python = pypath.empty() ? def_settings.markitdown_python : pypath;
-			state_.settings.animation_dir = adir.empty() ? def_settings.animation_dir : adir;
 			state_.settings.referenz_path = lpath.empty() ? def_settings.referenz_path : lpath;
 
 			save_state();

@@ -1,10 +1,11 @@
 /*
- * textbox-profiles.hpp — Definition und Verwaltung von Farbprofilen (v3).
+ * textbox-profiles.hpp — Kartenzeilen, CSS-Regeln und Standard-Kartenfarben (v3).
  *
  * Zweck:
- *   - Definiert die TextboxProfile-Struktur (Farben, Ecken, Deckkräfte, Regenbogen).
- *   - Hält vordefinierte Karten-Farbpaletten bereit (Karte Dunkel, Karte Hell, etc.).
- *   - Unterstützt Legacy-Aliase (z. B. "OBS Dark" -> "Karte Dunkel") und wendet Profile auf Karten an.
+ *   - Definiert TextboxRow und TextboxStyleRule (Zeilen und CSS-Regeln einer Karte).
+ *   - Hält die Standard-Kartenfarben neuer Karten bereit (TextboxProfile "Karte Dunkel" u. a.).
+ *   - Löst Farbprofil-Namen alter Dateien auf (inkl. Aliase wie "OBS Dark"), damit das
+ *     Laden ihre Werte in die CSS-Regeln der Karten übernehmen kann.
  *
  * Hinweis: Header-only, libobs-frei; wird in Standalone-Tests verwendet.
  */
@@ -138,16 +139,6 @@ inline const TextboxProfile *textbox_profile_lookup(const std::string &name, con
 	if (const TextboxProfile *std_prof = profile_by_name(name))
 		return std_prof;
 	return nullptr;
-}
-
-inline bool textbox_is_default_profile(const std::string &name)
-{
-	const std::string canonical = profile_name_canonical(name);
-	for (const auto &p : textbox_profiles()) {
-		if (textbox_iequals(p.name, canonical))
-			return true;
-	}
-	return false;
 }
 
 /**
@@ -333,44 +324,4 @@ template<typename CardT> inline void profile_apply(const TextboxProfile &prof, C
 	}
 	// Karten-eigene Regeln schlagen Profil-Feldwerte (UI ist die Wahrheit).
 	apply_style_rules(card);
-}
-
-/**
- * Profilwechsel im Dock: Farb-/Deckkraft-Regeln des Profils ÜBERNEHMEN die
- * Karten-Regeln gleichen Namens (sonst bleibt der Wechsel unsichtbar, weil
- * Karten-Regeln gewinnen). Nicht-Farb-Regeln der Karte (Radius, Padding,
- * Fonts ...) bleiben erhalten.
- */
-template<typename CardT> inline void profile_switch(const TextboxProfile &prof, CardT &card)
-{
-	auto upsert = [&card](const TextboxStyleRule &rule) {
-		for (auto &cr : card.style) {
-			if (cr.name == rule.name) {
-				cr = rule;
-				return;
-			}
-		}
-		card.style.push_back(rule);
-	};
-	for (const auto &rule : profile_color_rules(prof))
-		upsert(rule);
-	for (const auto &rule : prof.style)
-		upsert(rule);
-	profile_apply(prof, card);
-}
-
-/**
- * Nach dem Löschen des letzten Farbprofils wären keine Profile mehr
- * wählbar (State-Seeding verhindert Nachsaat). Diese Funktion säat die
- * Standardprofile nach, wenn die Liste leer ist, und liefert true, wenn
- * nachgesät wurde. Damit bleibt die Profilfunktion nach vollständiger
- * Löschung nutzbar.
- */
-inline bool textbox_ensure_profiles_available(std::vector<TextboxProfile> &profiles)
-{
-	if (!profiles.empty())
-		return false;
-	for (const auto &bp : textbox_profiles())
-		profiles.push_back(bp);
-	return true;
 }

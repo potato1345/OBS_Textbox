@@ -132,8 +132,7 @@ int main(int argc, char *argv[])
 		      "1. Volle Karte (box #ffffff/255): Pixel (600,40) == box_color @ box_opacity");
 
 		// 2. Rundung: Pixel (2,2) alpha == 0 (außerhalb des 24-px-Radii)
-		check(qAlpha(img.pixel(2, 2)) == 0,
-		      "2. Rundung: Pixel (2,2) alpha == 0 (außerhalb des 24-px-Radii)");
+		check(qAlpha(img.pixel(2, 2)) == 0, "2. Rundung: Pixel (2,2) alpha == 0 (außerhalb des 24-px-Radii)");
 	}
 
 	// 3. box_opacity=0: Pixel (600,40) alpha == 0
@@ -148,8 +147,7 @@ int main(int argc, char *argv[])
 		c.text_opacity = 255;
 
 		const QImage img = render_card(c, 0.0);
-		check(qAlpha(img.pixel(600, 40)) == 0,
-		      "3. box_opacity=0: Pixel (600,40) alpha == 0");
+		check(qAlpha(img.pixel(600, 40)) == 0, "3. box_opacity=0: Pixel (600,40) alpha == 0");
 	}
 
 	// 4. Leere Karte (alle zeilen ""): Box bleibt sichtbar (Pixel (600,40) == box_color)
@@ -177,8 +175,7 @@ int main(int argc, char *argv[])
 
 		const QImage img = render_card(c, 0.0);
 		const int matches = count_exact_pixels(img, qRgba(0, 0, 0, 255));
-		check(matches >= 1,
-		      "5. Text vorhanden: zeile3 \"Abschluss\" -> >=1 Pixel mit Farbe == text_color",
+		check(matches >= 1, "5. Text vorhanden: zeile3 \"Abschluss\" -> >=1 Pixel mit Farbe == text_color",
 		      "matches=" + std::to_string(matches));
 	}
 
@@ -201,8 +198,7 @@ int main(int argc, char *argv[])
 					++text_matches;
 			}
 		}
-		check(text_matches == 0,
-		      "6. text_opacity=0: es existiert KEIN Pixel == text_color (Text unsichtbar)",
+		check(text_matches == 0, "6. text_opacity=0: es existiert KEIN Pixel == text_color (Text unsichtbar)",
 		      "text_matches=" + std::to_string(text_matches));
 	}
 
@@ -217,8 +213,7 @@ int main(int argc, char *argv[])
 
 		const QImage img = render_card(c, 0.0);
 		const int red_matches = count_exact_pixels(img, qRgba(255, 0, 0, 255));
-		check(red_matches >= 1,
-		      "7. text_color rot (#ff0000) -> >=1 roter Text-Pixel",
+		check(red_matches >= 1, "7. text_color rot (#ff0000) -> >=1 roter Text-Pixel",
 		      "red_matches=" + std::to_string(red_matches));
 	}
 
@@ -235,8 +230,7 @@ int main(int argc, char *argv[])
 		c.box_opacity = 255;
 
 		const std::string html = textbox_html::card_html(c);
-		check(html.find("GL 290") != std::string::npos &&
-			      html.find("1-4") != std::string::npos &&
+		check(html.find("GL 290") != std::string::npos && html.find("1-4") != std::string::npos &&
 			      html.find("Großer Glaube") != std::string::npos,
 		      "8a. card_html(): enthält alle drei Texte (GL 290 / 1-4 / Großer Glaube)");
 		check(html.find("rgba(0,0,0,1)") != std::string::npos &&
@@ -316,8 +310,8 @@ int main(int argc, char *argv[])
 			// String (IMP-U-Doku), der darf nicht als Plugin-Injektion zählen.
 			const std::size_t pos_rb0 = rendered.find("--tb-rainbow: 0;");
 			check(pos_rb0 != std::string::npos && pos_rb0 < pos_head &&
-			      rendered.find("--triangle-background: none", pos_rb0) == std::string::npos &&
-			      rendered.find("--tb-rainbow: 1", pos_rb0) == std::string::npos,
+				      rendered.find("--triangle-background: none", pos_rb0) == std::string::npos &&
+				      rendered.find("--tb-rainbow: 1", pos_rb0) == std::string::npos,
 			      "8i. render_card_html(rainbow=false): --tb-rainbow: 0 vor </head>, keine Triangle-/Rainbow-Injektion danach");
 
 			// 8j. render_card_html mit REPO-HTML und rainbow=true: --tb-rainbow: 1 + --triangle-background: none injiziert,
@@ -334,25 +328,27 @@ int main(int argc, char *argv[])
 				(pos_head_rb != std::string::npos) ? rendered_rb.substr(0, pos_head_rb) : "";
 
 			check(pos_head_rb != std::string::npos &&
-			      head_part_rb.find("--tb-rainbow: 1;") != std::string::npos &&
-			      head_part_rb.find("--triangle-background: none;") != std::string::npos &&
-			      rendered_rb.find("setVar(\"--tb-rainbow\"") != std::string::npos &&
-			      pos_inject_rb < pos_head_rb && pos_listener_rb < pos_body_rb &&
-			      pos_anim_rb != std::string::npos,
+				      head_part_rb.find("--tb-rainbow: 1;") != std::string::npos &&
+				      head_part_rb.find("--triangle-background: none;") != std::string::npos &&
+				      rendered_rb.find("setVar(\"--tb-rainbow\"") != std::string::npos &&
+				      pos_inject_rb < pos_head_rb && pos_listener_rb < pos_body_rb &&
+				      pos_anim_rb != std::string::npos,
 			      "8j. render_card_html(rainbow=true): --tb-rainbow: 1 + --triangle-background: none vor </head>, Listener setzt --tb-rainbow via setVar");
 
 			// 8m. Template-Token {{rainbow}}: substituiert wird im Token-Pfad (substitute_tokens),
 			//     nicht im Classic-Injektionspfad (render_card_html). standard.html erwartet
 			//     class="rainbow"/"0" (CSS body.rainbow .corner).
-			const std::string tpl_rb = "<html><head></head><body class=\"{{rainbow}}\"><div class=\"corner\"></div></body></html>";
+			const std::string tpl_rb =
+				"<html><head></head><body class=\"{{rainbow}}\"><div class=\"corner\"></div></body></html>";
 			const std::string tpl_on = textbox_html::substitute_tokens(c_rb, tpl_rb);
 			const std::string tpl_off = textbox_html::substitute_tokens(c_css, tpl_rb);
 			check(tpl_on.find("class=\"rainbow\"") != std::string::npos &&
-			      tpl_off.find("class=\"0\"") != std::string::npos &&
-			      tpl_on.find("class=\"1\"") == std::string::npos,
+				      tpl_off.find("class=\"0\"") != std::string::npos &&
+				      tpl_on.find("class=\"1\"") == std::string::npos,
 			      "8m. {{rainbow}}-Token: rainbow=true -> class=\"rainbow\", false -> class=\"0\" (body.rainbow-CSS greift)");
 		} else {
-			std::cout << "[SKIP] 8h. plugin/data/index.html nicht vorhanden, überspringe Repo-Inhalt-Test\n";
+			std::cout
+				<< "[SKIP] 8h. plugin/data/index.html nicht vorhanden, überspringe Repo-Inhalt-Test\n";
 		}
 
 		// 8k. build_inject_css: custom Corner-Colors/Opacity + leere Color-Felder -> Default #fce647
@@ -387,16 +383,16 @@ int main(int argc, char *argv[])
 		c_fb_rb.rainbow_corners = true;
 		const std::string fb_rb_html = textbox_html::card_html(c_fb_rb);
 		const std::size_t fb_head_pos = fb_rb_html.rfind("</head>");
-		const std::string fb_head_part =
-			(fb_head_pos != std::string::npos) ? fb_rb_html.substr(0, fb_head_pos) : "";
+		const std::string fb_head_part = (fb_head_pos != std::string::npos) ? fb_rb_html.substr(0, fb_head_pos)
+										    : "";
 		check(html.find("--tb-rainbow: 0;") != std::string::npos &&
-		      fb_head_part.find("--tb-rainbow: 1;") != std::string::npos &&
-		      fb_head_part.find("tb-rainbow-rotate") != std::string::npos &&
-		      fb_head_part.find("#box::before") != std::string::npos &&
-		      fb_head_part.find("#box::after") != std::string::npos &&
-		      fb_rb_html.find("setVar(\"--tb-rainbow\"") != std::string::npos &&
-		      fb_rb_html.find("d.box_bg != null") != std::string::npos &&
-		      fb_rb_html.find("d.box_color") == std::string::npos,
+			      fb_head_part.find("--tb-rainbow: 1;") != std::string::npos &&
+			      fb_head_part.find("tb-rainbow-rotate") != std::string::npos &&
+			      fb_head_part.find("#box::before") != std::string::npos &&
+			      fb_head_part.find("#box::after") != std::string::npos &&
+			      fb_rb_html.find("setVar(\"--tb-rainbow\"") != std::string::npos &&
+			      fb_rb_html.find("d.box_bg != null") != std::string::npos &&
+			      fb_rb_html.find("d.box_color") == std::string::npos,
 		      "8l. card_html (Fallback): rainbow=true (#box::before/::after + tb-rainbow-rotate + --tb-rainbow: 1), rainbow=false (--tb-rainbow: 0), box_bg-Schema ohne box_color");
 	}
 
@@ -413,8 +409,7 @@ int main(int argc, char *argv[])
 		c.box_opacity = 0;
 
 		const std::string html = textbox_html::card_html(c);
-		check(html.find("&amp;&lt;x&gt;") != std::string::npos &&
-			      html.find("&<x>") == std::string::npos &&
+		check(html.find("&amp;&lt;x&gt;") != std::string::npos && html.find("&<x>") == std::string::npos &&
 			      html.find("<x>") == std::string::npos,
 		      "9a. card_html() Escape-Test: \"&<x>\" wird zu \"&amp;&lt;x&gt;\" (kein rohes <)");
 		check(html.find("&quot;quote&quot; &amp; &#39;apos&#39;") != std::string::npos,
@@ -438,8 +433,8 @@ int main(int argc, char *argv[])
 
 		const std::string css_esc = textbox_html::build_inject_css(c_esc);
 		const std::size_t z1_start = css_esc.find("--zeile-1: \"");
-		const std::size_t z1_end =
-			(z1_start != std::string::npos) ? css_esc.find("\";\n", z1_start + 12) : std::string::npos;
+		const std::size_t z1_end = (z1_start != std::string::npos) ? css_esc.find("\";\n", z1_start + 12)
+									   : std::string::npos;
 		const std::string z1_inner = (z1_start != std::string::npos && z1_end != std::string::npos)
 						     ? css_esc.substr(z1_start + 12, z1_end - (z1_start + 12))
 						     : "";
@@ -475,8 +470,7 @@ int main(int argc, char *argv[])
 	// 10. (M5 #9) normalize_anim_src
 	{
 		TextboxSettings st;
-		const std::filesystem::path fix_dir =
-			std::filesystem::temp_directory_path() / "textbox_anim_fix";
+		const std::filesystem::path fix_dir = std::filesystem::temp_directory_path() / "textbox_anim_fix";
 		std::error_code ec;
 		std::filesystem::remove_all(fix_dir, ec);
 		std::filesystem::create_directories(fix_dir, ec);
@@ -484,30 +478,21 @@ int main(int argc, char *argv[])
 			std::ofstream f(fix_dir / "1_advent.gif", std::ios::binary | std::ios::trunc);
 			f << "GIF89a";
 		}
-		st.animation_dir = fix_dir.u8string();
 
-		const std::string res_a =
-			textbox_html::normalize_anim_src("C:\\Users\\J\\animation\\1_advent.gif", st);
-		const std::string res_b =
-			textbox_html::normalize_anim_src("https://example.com/a.webm", st);
-		const std::string res_c =
-			textbox_html::normalize_anim_src("1_advent.gif", st);
-		const std::string res_d =
-			textbox_html::normalize_anim_src("does_not_exist_999.gif", st);
-		const std::string res_e =
-			textbox_html::normalize_anim_src("C:\\a b\\x.gif", st);
+		const std::string res_a = textbox_html::normalize_anim_src("C:\\Users\\J\\animation\\1_advent.gif", st);
+		const std::string res_b = textbox_html::normalize_anim_src("https://example.com/a.webm", st);
+		const std::string res_c = textbox_html::normalize_anim_src((fix_dir / "1_advent.gif").u8string(), st);
+		const std::string res_d = textbox_html::normalize_anim_src("does_not_exist_999.gif", st);
+		const std::string res_e = textbox_html::normalize_anim_src("C:\\a b\\x.gif", st);
 
-		const bool ok =
-			(res_a.empty()) &&
-			(res_b == "https://example.com/a.webm") &&
-			// M5.1: existierendes Bild → base64-Data-URI (CEF-File-Access-Fix),
-			// base64("GIF89a") = "R0lGODlh"
-			(res_c == "data:image/gif;base64,R0lGODlh") &&
-			(res_d.empty()) &&
-			(res_e.empty());
+		const bool ok = (res_a.empty()) && (res_b == "https://example.com/a.webm") &&
+				// M5.1: existierendes Bild → base64-Data-URI (CEF-File-Access-Fix),
+				// base64("GIF89a") = "R0lGODlh"
+				(res_c == "data:image/gif;base64,R0lGODlh") && (res_d.empty()) && (res_e.empty());
 
 		std::filesystem::remove_all(fix_dir, ec);
-		check(ok, "10. (M5 #9) normalize_anim_src: fehlende Absolutpfade -> \"\", URL, existierendes Bild->Data-URI",
+		check(ok,
+		      "10. (M5 #9) normalize_anim_src: fehlende Absolutpfade -> \"\", URL, existierendes Bild->Data-URI",
 		      res_a + " | " + res_c + " | " + res_e);
 	}
 
@@ -547,21 +532,19 @@ int main(int argc, char *argv[])
 			return out;
 		};
 		// 1x1-transparenter GIF (43 Bytes)
-		const std::string gif_bytes =
-			"\x47\x49\x46\x38\x39\x61" // GIF89a
-			"\x01\x00\x01\x00"            // 1x1
-			"\x80"                         // GCT 2 Farben
-			"\x00\x00"
-			"\x00\x00\x00\xFF\xFF\xFF"
-			"\x21\xF9\x04\x01\x00\x00\x00\x00"
-			"\x2C\x00\x00\x00\x00\x01\x00\x01\x00\x00"
-			"\x02"
-			"\x02\x4C\x01\x00"
-			"\x3B";
+		const std::string gif_bytes = "\x47\x49\x46\x38\x39\x61" // GIF89a
+					      "\x01\x00\x01\x00"         // 1x1
+					      "\x80"                     // GCT 2 Farben
+					      "\x00\x00"
+					      "\x00\x00\x00\xFF\xFF\xFF"
+					      "\x21\xF9\x04\x01\x00\x00\x00\x00"
+					      "\x2C\x00\x00\x00\x00\x01\x00\x01\x00\x00"
+					      "\x02"
+					      "\x02\x4C\x01\x00"
+					      "\x3B";
 
 		TextboxSettings st;
-		const std::filesystem::path m51 =
-			std::filesystem::temp_directory_path() / "textbox_m51_fix";
+		const std::filesystem::path m51 = std::filesystem::temp_directory_path() / "textbox_m51_fix";
 		std::error_code ec;
 		std::filesystem::remove_all(m51, ec);
 		std::filesystem::create_directories(m51 / "src", ec);
@@ -574,86 +557,70 @@ int main(int argc, char *argv[])
 		wr(gif_path, gif_bytes);
 
 		// 12a: existierendes GIF (absoluter Pfad) → Data-URI + Byte-Identität
-		const std::string uri_gif =
-			textbox_html::normalize_anim_src(gif_path.u8string(), st);
-		const bool ok_12a =
-			uri_gif.rfind("data:image/gif;base64,", 0) == 0 &&
-			b64_decode(uri_gif.substr(22)) == gif_bytes;
+		const std::string uri_gif = textbox_html::normalize_anim_src(gif_path.u8string(), st);
+		const bool ok_12a = uri_gif.rfind("data:image/gif;base64,", 0) == 0 &&
+				    b64_decode(uri_gif.substr(22)) == gif_bytes;
 
 		// 12b: MIME pro Endung
 		wr(m51 / "src" / "a.png", "PNGDATA");
 		wr(m51 / "src" / "a.jpg", "JPGDATA");
 		wr(m51 / "src" / "a.webp", "WEBPDATA");
-		const std::string uri_png =
-			textbox_html::normalize_anim_src((m51 / "src" / "a.png").u8string(), st);
-		const std::string uri_jpg =
-			textbox_html::normalize_anim_src((m51 / "src" / "a.jpg").u8string(), st);
-		const std::string uri_webp =
-			textbox_html::normalize_anim_src((m51 / "src" / "a.webp").u8string(), st);
-		const bool ok_12b =
-			uri_png.rfind("data:image/png;base64,", 0) == 0 &&
-			uri_jpg.rfind("data:image/jpeg;base64,", 0) == 0 &&
-			uri_webp.rfind("data:image/webp;base64,", 0) == 0;
+		const std::string uri_png = textbox_html::normalize_anim_src((m51 / "src" / "a.png").u8string(), st);
+		const std::string uri_jpg = textbox_html::normalize_anim_src((m51 / "src" / "a.jpg").u8string(), st);
+		const std::string uri_webp = textbox_html::normalize_anim_src((m51 / "src" / "a.webp").u8string(), st);
+		const bool ok_12b = uri_png.rfind("data:image/png;base64,", 0) == 0 &&
+				    uri_jpg.rfind("data:image/jpeg;base64,", 0) == 0 &&
+				    uri_webp.rfind("data:image/webp;base64,", 0) == 0;
 
 		// 12c: fehlendes Bild -> "" (Regel wird übersprungen, kein data:, kein Crash)
-		const std::string uri_missing = textbox_html::normalize_anim_src(
-			(m51 / "src" / "nicht_da.gif").u8string(), st);
-		const bool ok_12c =
-			uri_missing.empty() && uri_missing.find("data:") == std::string::npos;
+		const std::string uri_missing =
+			textbox_html::normalize_anim_src((m51 / "src" / "nicht_da.gif").u8string(), st);
+		const bool ok_12c = uri_missing.empty() && uri_missing.find("data:") == std::string::npos;
 
 		// 12d: Video außerhalb von copy_dir → Kopie NEBEN die Card-HTML + file-URL
 		const std::filesystem::path vid_path = m51 / "src" / "anim_xmas.webm";
 		wr(vid_path, "FAKEWEBM-CONTENT");
 		const std::string cards = (m51 / "cards").u8string();
-		const std::string uri_vid =
-			textbox_html::normalize_anim_src(vid_path.u8string(), st, cards);
+		const std::string uri_vid = textbox_html::normalize_anim_src(vid_path.u8string(), st, cards);
 		const std::filesystem::path vid_copy = m51 / "cards" / "anim_xmas.webm";
-		const bool ok_12d =
-			uri_vid.rfind("file:///", 0) == 0 &&
-			uri_vid.find("cards/anim_xmas.webm") != std::string::npos &&
-			std::filesystem::exists(vid_copy, ec) &&
-			[&]() {
-				std::string a, b;
-				std::ifstream fa(vid_path, std::ios::binary);
-				std::ifstream fb(vid_copy, std::ios::binary);
-				std::ostringstream oa, ob;
-				oa << fa.rdbuf();
-				ob << fb.rdbuf();
-				return oa.str() == ob.str();
-			}();
+		const bool ok_12d = uri_vid.rfind("file:///", 0) == 0 &&
+				    uri_vid.find("cards/anim_xmas.webm") != std::string::npos &&
+				    std::filesystem::exists(vid_copy, ec) && [&]() {
+					    std::string a, b;
+					    std::ifstream fa(vid_path, std::ios::binary);
+					    std::ifstream fb(vid_copy, std::ios::binary);
+					    std::ostringstream oa, ob;
+					    oa << fa.rdbuf();
+					    ob << fb.rdbuf();
+					    return oa.str() == ob.str();
+				    }();
 
 		// 12e: Video BEREITS in copy_dir → direkte file-URL, keine Doppelkopie
 		const std::string uri_vid2 = textbox_html::normalize_anim_src(vid_copy.u8string(), st, cards);
-		const bool ok_12e =
-			uri_vid2.rfind("file:///", 0) == 0 &&
-			uri_vid2.find("cards/anim_xmas.webm") != std::string::npos;
+		const bool ok_12e = uri_vid2.rfind("file:///", 0) == 0 &&
+				    uri_vid2.find("cards/anim_xmas.webm") != std::string::npos;
 
 		// 12f: Non-ASCII-Dateiname ohne copy_dir (M5-1): Umlaut wird prozent-encodiert.
 		// NUR über u8path() mit expliziten UTF-8-Bytes (narrow-Konkatenation würde
 		// unter MSVC die Locale/CP1252 nehmen — genau das, was wir hier testen).
-		const std::string umlaut_name = "Gr\xc3\xbc\xc3\x9f" "e.webm"; // "Grüße.webm"
-		const std::filesystem::path umlaut =
-			m51 / "src" / std::filesystem::u8path(umlaut_name.c_str());
+		const std::string umlaut_name = "Gr\xc3\xbc\xc3\x9f"
+						"e.webm"; // "Grüße.webm"
+		const std::filesystem::path umlaut = m51 / "src" / std::filesystem::u8path(umlaut_name.c_str());
 		wr(umlaut, "V");
 		const std::string uri_um = textbox_html::normalize_anim_src(umlaut.u8string(), st);
-		const bool ok_12f =
-			uri_um.rfind("file:///", 0) == 0 &&
-			uri_um.find("%C3%BC") != std::string::npos &&
-			uri_um.find("\xC3") == std::string::npos;
+		const bool ok_12f = uri_um.rfind("file:///", 0) == 0 && uri_um.find("%C3%BC") != std::string::npos &&
+				    uri_um.find("\xC3") == std::string::npos;
 
 		// 12g: Pass-through und leer
-		const std::string uri_pt1 =
-			textbox_html::normalize_anim_src("http://x.test/a.gif", st);
-		const std::string uri_pt2 =
-			textbox_html::normalize_anim_src("file:///C:/x/a.gif", st);
+		const std::string uri_pt1 = textbox_html::normalize_anim_src("http://x.test/a.gif", st);
+		const std::string uri_pt2 = textbox_html::normalize_anim_src("file:///C:/x/a.gif", st);
 		const std::string uri_empty = textbox_html::normalize_anim_src("", st);
-		const bool ok_12g =
-			uri_pt1 == "http://x.test/a.gif" &&
-			uri_pt2 == "file:///C:/x/a.gif" &&
-			uri_empty.empty();
+		const bool ok_12g = uri_pt1 == "http://x.test/a.gif" && uri_pt2 == "file:///C:/x/a.gif" &&
+				    uri_empty.empty();
 
 		std::filesystem::remove_all(m51, ec);
-		check(ok_12a, "12a. (M5.1) existierendes GIF → data:image/gif;base64 + Byte-Identität", uri_gif.substr(0, 40));
+		check(ok_12a, "12a. (M5.1) existierendes GIF → data:image/gif;base64 + Byte-Identität",
+		      uri_gif.substr(0, 40));
 		check(ok_12b, "12b. (M5.1) MIME pro Endung (png/jpg/webp)");
 		check(ok_12c, "12c. (M5.1) fehlendes Bild -> \"\" (Regel übersprungen)", uri_missing);
 		check(ok_12d, "12d. (M5.1) Video → Kopie nach cards/ + file-URL, Inhalte identisch", uri_vid);
@@ -678,46 +645,42 @@ int main(int argc, char *argv[])
 		c_anim.box_scale = 6;
 
 		const std::string css_anim = textbox_html::build_inject_css(c_anim, st);
-		const bool ok_13 =
-			css_anim.find("--anim-file: \"\";") != std::string::npos &&
-			css_anim.find("--show-anim: 1;") != std::string::npos &&
-			css_anim.find("--anim-scale: 4;") != std::string::npos &&
-			css_anim.find("--anim-x: -1200px;") != std::string::npos &&
-			css_anim.find("--anim-y: 50px;") != std::string::npos &&
-			css_anim.find("--box-x: 10px;") != std::string::npos &&
-			css_anim.find("--box-y: -20px;") != std::string::npos &&
-			css_anim.find("--box-scale: 6;") != std::string::npos;
+		const bool ok_13 = css_anim.find("--anim-file: \"\";") != std::string::npos &&
+				   css_anim.find("--show-anim: 1;") != std::string::npos &&
+				   css_anim.find("--anim-scale: 4;") != std::string::npos &&
+				   css_anim.find("--anim-x: -1200px;") != std::string::npos &&
+				   css_anim.find("--anim-y: 50px;") != std::string::npos &&
+				   css_anim.find("--box-x: 10px;") != std::string::npos &&
+				   css_anim.find("--box-y: -20px;") != std::string::npos &&
+				   css_anim.find("--box-scale: 6;") != std::string::npos;
 
 		TextboxCard c_anim_q = c_anim;
 		c_anim_q.anim_file = "https://example.com/a\"b.gif";
 		const std::string css_anim_q = textbox_html::build_inject_css(c_anim_q, st);
-		const bool ok_13_esc =
-			css_anim_q.find("--anim-file: \"https://example.com/a\\\"b.gif\";") !=
-			std::string::npos;
+		const bool ok_13_esc = css_anim_q.find("--anim-file: \"https://example.com/a\\\"b.gif\";") !=
+				       std::string::npos;
 
 		TextboxCard c_def;
 		c_def.id = "box2";
 		c_def.zeile1 = "Review";
 		const std::string css_def = textbox_html::build_inject_css(c_def, st);
-		const bool ok_14 =
-			css_def.find("--anim-file: \"\";") != std::string::npos &&
-			css_def.find("--show-anim: 0;") != std::string::npos &&
-			css_def.find("--anim-scale: 3;") != std::string::npos &&
-			css_def.find("--anim-x: 0px;") != std::string::npos &&
-			css_def.find("--anim-y: 0px;") != std::string::npos;
+		const bool ok_14 = css_def.find("--anim-file: \"\";") != std::string::npos &&
+				   css_def.find("--show-anim: 0;") != std::string::npos &&
+				   css_def.find("--anim-scale: 3;") != std::string::npos &&
+				   css_def.find("--anim-x: 0px;") != std::string::npos &&
+				   css_def.find("--anim-y: 0px;") != std::string::npos;
 
 		check(ok_13 && ok_13_esc,
 		      "11a. (M5 #13) build_inject_css mit Anim-State: --anim-file/show/scale/x/y exakt + '\"' escaped");
-		check(ok_14,
-		      "11b. (M5 #14) build_inject_css ohne Anim (Defaults): --anim-file: \"\"; --show-anim: 0;");
+		check(ok_14, "11b. (M5 #14) build_inject_css ohne Anim (Defaults): --anim-file: \"\"; --show-anim: 0;");
 
 		// 11c. Box-Vars in build_inject_css: c_anim hat benutzerdefinierte box_x/y/scale, c_def hat Defaults
 		check(css_anim.find("--box-x: 10px;") != std::string::npos &&
-		      css_anim.find("--box-y: -20px;") != std::string::npos &&
-		      css_anim.find("--box-scale: 6;") != std::string::npos &&
-		      css_def.find("--box-x: 0px;") != std::string::npos &&
-		      css_def.find("--box-y: 0px;") != std::string::npos &&
-		      css_def.find("--box-scale: 1;") != std::string::npos,
+			      css_anim.find("--box-y: -20px;") != std::string::npos &&
+			      css_anim.find("--box-scale: 6;") != std::string::npos &&
+			      css_def.find("--box-x: 0px;") != std::string::npos &&
+			      css_def.find("--box-y: 0px;") != std::string::npos &&
+			      css_def.find("--box-scale: 1;") != std::string::npos,
 		      "11c. build_inject_css: Box-Vars — c_anim hat 10px/-20px/6, c_def Defaults 0px/0px/1");
 	}
 

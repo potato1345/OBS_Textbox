@@ -309,14 +309,20 @@ int main()
 		write_file_bytes(tmp_dir / "outside.gif", "GIF89a");
 
 		TextboxSettings st;
-		st.animation_dir = (tmp_dir / "anim").u8string();
 
-		// 5a: Relativer Pfad innerhalb animation_dir -> Data-URI
+		// 5a: Eigene Datei (absoluter Pfad aus der Datei-Auswahl der Karte) -> Data-URI
+		const std::string abs_uri =
+			textbox_html::normalize_anim_src((tmp_dir / "anim" / "candle.gif").u8string(), st);
+		check(abs_uri == "data:image/gif;base64,R0lGODlh",
+		      "5a. normalize_anim_src: absoluter Bildpfad -> base64 Data-URI", abs_uri);
+		// 5a2: Relative Namen nur noch im mitgelieferten Ordner (kein globaler Animations-Ordner)
 		const std::string rel_uri = textbox_html::normalize_anim_src("candle.gif", st);
-		check(rel_uri == "data:image/gif;base64,R0lGODlh",
-		      "5a. normalize_anim_src: relativer Bildpfad in animation_dir -> base64 Data-URI", rel_uri);
+		const std::string shipped_uri = textbox_html::normalize_anim_src("pulse.webp", st);
+		check(rel_uri.empty() && shipped_uri.rfind("data:image/webp;base64,", 0) == 0,
+		      "5a2. normalize_anim_src: relativer Name nur aus dem mitgelieferten Animations-Ordner",
+		      rel_uri + " | " + shipped_uri.substr(0, 30));
 
-		// 5b: Path-Traversal außerhalb animation_dir -> "" (abgelehnt)
+		// 5b: Path-Traversal aus dem mitgelieferten Ordner -> "" (abgelehnt)
 		const std::string trav_uri = textbox_html::normalize_anim_src("../outside.gif", st);
 		check(trav_uri.empty(), "5b. normalize_anim_src: Path-Traversal '../outside.gif' wird abgelehnt",
 		      trav_uri);
@@ -412,7 +418,6 @@ int main()
 		write_file_bytes(tmp_dir / "anim" / "anim_test.gif", tiny_gif);
 
 		TextboxSettings st;
-		st.animation_dir = (tmp_dir / "anim").u8string();
 
 		TextboxCard c;
 		c.id = "style_anim";
@@ -479,7 +484,7 @@ int main()
 			      css_miss.substr(css_miss.find("--anim-file:"), 80));
 		}
 
-		// Pfad-Traversal außerhalb animation_dir -> normalize_anim_src gibt "" zurück
+		// Pfad-Traversal aus dem Animations-Ordner -> normalize_anim_src gibt "" zurück
 		TextboxCard c3;
 		c3.id = "style_trav";
 		c3.zeile1 = "Test3";

@@ -29,6 +29,7 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -1021,8 +1022,9 @@ void CardRowBuilder::make_css_value_widget_factory()
 			QObject::connect(edit, &QLineEdit::textChanged, edit,
 					 [on_change](const QString &) { on_change(); });
 			QObject::connect(pick, &QPushButton::clicked, row, [dock, edit, on_change]() {
-				const QString start_dir =
-					QString::fromUtf8(dock->state_.settings.animation_dir.c_str());
+				// Start im Ordner der aktuellen Datei der Karte (kein globaler Animations-Ordner mehr).
+				const QFileInfo cur_fi(edit->text().trimmed());
+				const QString start_dir = cur_fi.isAbsolute() ? cur_fi.absolutePath() : QString();
 				const QString chosen = QFileDialog::getOpenFileName(
 					dock, QStringLiteral("Animationsdatei wählen"), start_dir,
 					QStringLiteral(

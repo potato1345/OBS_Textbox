@@ -6,7 +6,6 @@
  *   - Definiert TextboxSettings (Google Forms ID, Token-Pfad, OpenRouter-Key, Dateipfade).
  *   - Definiert TextboxQuickProfile (gespeichertes Set von Karten).
  *   - Implementiert die TextboxState-Klasse zur Serialisierung/Deserialisierung in JSON.
- *   - Konvertierung von Farbprofilen in YAML und zurück.
  *
  * Hinweis: Qt- und libobs-frei; wird auch in Standalone-Tests (test-textbox-state) verwendet.
  */
@@ -32,11 +31,11 @@ inline constexpr int kTextboxCardHeight = 400;
  * Zustand einer einzelnen Textbox-Karte bzw. Textbox.
  */
 struct TextboxCard {
-	std::string id;     // z. B. "box1"
-	std::string zeile1; // Zeile 1
-	std::string zeile2; // Zeile 2
-	std::string zeile3; // Zeile 3
-	std::string profile = "Karte Dunkel";
+	std::string id;                       // z. B. "box1"
+	std::string zeile1;                   // Zeile 1
+	std::string zeile2;                   // Zeile 2
+	std::string zeile3;                   // Zeile 3
+	std::string profile = "Karte Dunkel"; // Alt-Feld: Farben stehen in den Feldern/CSS-Regeln der Karte
 	std::string text_color = "#000000";
 	int text_opacity = 255;
 	std::string box_color = "#ffffff";
@@ -110,9 +109,6 @@ std::string default_google_token_path();
 // Ermittelt den Standardpfad der optionalen Referenztabelle (obs_module_file-Auflösung falls
 // vorhanden, sonst leer).
 std::string default_referenz_path();
-// Runtime-Auflösung statt hartkodiertem Benutzerpfad (Animationsordner
-// unter dem Plugin-Konfigverzeichnis).
-std::string default_animation_dir();
 void textbox_set_module_referenz_path(const std::string &path);
 
 struct TextboxSettings {
@@ -123,7 +119,6 @@ struct TextboxSettings {
 	// Werte aus textbox-state.json bleiben unverändert übernommen.
 	std::string openrouter_key_path = "";
 	std::string markitdown_python = "";
-	std::string animation_dir = default_animation_dir();
 	std::string referenz_path = default_referenz_path();
 	std::string textbox_path = "";        // leer = obs_module_file("index.html") -> Dev-Fallback kRepoTextboxPath
 	std::string ai_system_prompt = "";    // leer = TextboxAi::kDefaultSystemPrompt verwenden
@@ -133,9 +128,9 @@ struct TextboxSettings {
 	{
 		return google_form_id == other.google_form_id && token_path == other.token_path &&
 		       openrouter_key_path == other.openrouter_key_path &&
-		       markitdown_python == other.markitdown_python && animation_dir == other.animation_dir &&
-		       referenz_path == other.referenz_path && textbox_path == other.textbox_path &&
-		       ai_system_prompt == other.ai_system_prompt && kopf_fields == other.kopf_fields;
+		       markitdown_python == other.markitdown_python && referenz_path == other.referenz_path &&
+		       textbox_path == other.textbox_path && ai_system_prompt == other.ai_system_prompt &&
+		       kopf_fields == other.kopf_fields;
 	}
 };
 
@@ -153,28 +148,21 @@ struct TextboxUndoData {
 	std::string active_profile;
 	TextboxSettings settings;
 	std::vector<TextboxQuickProfile> quick_profiles;
-	std::vector<TextboxProfile> color_profiles;
-	bool profiles_seeded = false;
 
 	bool operator==(const TextboxUndoData &other) const
 	{
 		return cards == other.cards && active_profile == other.active_profile && settings == other.settings &&
-		       quick_profiles == other.quick_profiles && color_profiles == other.color_profiles &&
-		       profiles_seeded == other.profiles_seeded;
+		       quick_profiles == other.quick_profiles;
 	}
 };
 
 class TextboxState {
 public:
 	std::vector<TextboxCard> cards;
-	int next_id = 1; // Id-Zähler; Ids "box1","box2",... werden NIEMALS wiederverwendet
-	std::string active_profile = "Karte Dunkel";
+	int next_id = 1;            // Id-Zähler; Ids "box1","box2",... werden NIEMALS wiederverwendet
+	std::string active_profile; // Name des zuletzt angewandten Schnell-Profils
 	TextboxSettings settings;
 	std::vector<TextboxQuickProfile> quick_profiles;
-	std::vector<TextboxProfile> color_profiles;
-	// false = Standardprofile noch nicht in color_profiles materialisiert
-	// (Seed erfolgt einmalig im Dock; danach bleiben Löschungen/Umbenennungen erhalten).
-	bool profiles_seeded = false;
 	// Einstufiges Undo für destruktive Aktionen im Dock (Karten löschen/leeren/
 	// umbenennen/duplizieren, Import, Schnell-Profil, Restore). undo_pre_ ist der
 	// Stand VOR der Aktion, undo_post_ der Stand direkt danach (beim ersten
@@ -197,11 +185,6 @@ public:
 	// Bei jedem Speichern: das erste nach undo_capture() hält den Nachher-Stand
 	// fest, jedes spätere prüft auf Verfall. true = Undo ist eben verfallen.
 	bool undo_note_save();
-
-	// Standardprofile einmalig in color_profiles materialisieren bzw. bei leerer
-	// Liste nachsäen. Rückgabe sagt dem Dock, ob gespeichert/gemeldet werden muss.
-	enum class ProfileSeed { None, Seeded, Reseeded };
-	ProfileSeed seed_default_profiles();
 
 	void reset();
 	std::string load(const std::string &path); // "" = ok; sonst Fehlerbeschreibung
@@ -229,8 +212,7 @@ public:
 	bool operator==(const TextboxState &other) const
 	{
 		return cards == other.cards && next_id == other.next_id && active_profile == other.active_profile &&
-		       settings == other.settings && profiles_seeded == other.profiles_seeded &&
-		       quick_profiles == other.quick_profiles && color_profiles == other.color_profiles;
+		       settings == other.settings && quick_profiles == other.quick_profiles;
 	}
 
 private:
@@ -239,9 +221,6 @@ private:
 	bool undo_available_ = false;
 	bool undo_post_recorded_ = false;
 };
-
-std::string textbox_profile_to_yaml(const TextboxProfile &p);
-bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::string &err);
 
 // Import-/AI-Ergebnis auf die Karten anwenden — eine Regel fuer beide Wege:
 // fehlende Karten anlegen (IDs aus next_id), Karte i bekommt lines[i] (rows

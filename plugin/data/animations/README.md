@@ -6,7 +6,8 @@ Diese Dateien werden mit dem Plugin ins OBS-Plugin-Data-Verzeichnis
 - `sparkle.webp` — sanfte, transparent twinklende Lichtpunkte (loopend).
 - `pulse.webp` — atmende Cyan-Ringe, transparent (loopend).
 
-Verwendung: im Dock bei einer Karte das Feld "Animation" mit dem Dateinamen
-(`sparkle.webp` oder `pulse.webp`) oder einem absoluten Pfad setzen. Relative
-Namen werden zuerst im eigenen Animations-Ordner (Settings) und dann in diesem
-mitgelieferten Ordner gesucht. Formate: webp/gif/png/jpg/webm/mp4/mov.
+Verwendung: bei einer Karte die CSS-Regel `--anim-file` auf den Dateinamen
+(`sparkle.webp` oder `pulse.webp`) oder über die Datei-Auswahl der Regel auf eine
+eigene Datei (absoluter Pfad oder URL) setzen; `--show-anim` = 1 blendet sie ein.
+Relative Namen werden nur in diesem mitgelieferten Ordner gesucht.
+Formate: webp/gif/png/jpg/webm/mp4/mov.

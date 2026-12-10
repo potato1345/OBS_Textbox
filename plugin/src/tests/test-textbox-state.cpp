@@ -1,10 +1,10 @@
 /*
- * test-textbox-state.cpp — Unit-Tests für TextboxState und YAML-Profil-Konvertierung (v3).
+ * test-textbox-state.cpp — Unit-Tests für TextboxState (v3).
  *
  * Zweck:
  *   - Verifiziert Laden, Speichern, Backup-Wiederherstellung und JSON-Serialisierung von Zuständen.
  *   - Prüft Kartenoperationen (Hinzufügen, Entfernen, ID-Eindeutigkeit).
- *   - Prüft YAML-Export und -Import von Farbprofilen auf Korrektheit und Fehlertoleranz.
+ *   - Prüft das Laden alter Dateien (Farbprofile, Animations-Ordner) samt Migration.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -162,8 +162,7 @@ int main()
 		// F1-Migration: Legacy-String "OBS Dark" im alten JSON -> kanonischer neuer Name
 		check(s.cards.size() == 1 && s.cards[0].profile == "Karte Dunkel",
 		      "4b. F1 Legacy-Migration: Karten-Profil -> kanonischer Name", s.cards[0].profile);
-		check(s.active_profile == "Karte Dunkel",
-		      "4c. F1 Legacy-Migration: active_profile Default -> Karte Dunkel");
+		check(s.active_profile.empty(), "4c. active_profile ohne Key: kein Schnell-Profil aktiv");
 	}
 
 	// 5. 3 Karten anlegen (Box-Id-Regel): box1, box2, box3; box1 löschen; neu anlegen -> box4
@@ -227,18 +226,6 @@ int main()
 		bool ok = (missing == nullptr) && (hc != nullptr) && (hc->text_color == "#ffffff") &&
 			  (hc->box_color == "#222222");
 		check(ok, "8. profile_by_name(\"nicht da\") -> nullptr");
-	}
-
-	// 8b. textbox_ensure_profiles_available() — leere Profilliste
-	//     wird mit den 6 Standardprofilen nachgesät; nicht-leere bleibt unverändert.
-	{
-		std::vector<TextboxProfile> empty;
-		bool reseeded = textbox_ensure_profiles_available(empty);
-		bool ok = reseeded && empty.size() == 6 && empty[0].name == "Karte Dunkel";
-		std::vector<TextboxProfile> custom = {{"Nur Eins", "#112233", "#445566"}};
-		ok = ok && !textbox_ensure_profiles_available(custom) && custom.size() == 1 &&
-		     custom[0].name == "Nur Eins";
-		check(ok, "8b. Profil-Nachsaat: leer -> 6 Defaults, gefüllt -> unverändert");
 	}
 
 	// 9. TextboxState::find() für vorhandene und nicht vorhandene IDs
@@ -443,9 +430,8 @@ int main()
 		const std::string err = s.load(fs_path.u8string());
 		const TextboxSettings default_settings;
 		bool ok = err.empty() && s.next_id == 3 && s.cards.size() == 1 && s.cards[0].id == "box1" &&
-			  s.cards[0].zeile1 == "175" && s.cards[0].zeile3 == "Abschluss!" &&
-			  s.active_profile == "Karte Dunkel" && s.settings == default_settings &&
-			  s.quick_profiles.empty();
+			  s.cards[0].zeile1 == "175" && s.cards[0].zeile3 == "Abschluss!" && s.active_profile.empty() &&
+			  s.settings == default_settings && s.quick_profiles.empty();
 
 		// Zusätzlich: kaputtes Backup bei restore_backup verändert bestehenden State NICHT
 		const std::string restore_err = s.restore_backup((temp_dir / "broken.json").u8string());
@@ -461,7 +447,6 @@ int main()
 		TextboxState s1;
 		s1.settings.openrouter_key_path = "C:\\custom\\api.env";
 		s1.settings.markitdown_python = "C:\\custom\\python.exe";
-		s1.settings.animation_dir = "C:\\custom\\anim";
 		s1.settings.referenz_path = "C:\\custom\\referenz.md";
 		s1.settings.ai_system_prompt = "Custom Prompt 123";
 
@@ -528,93 +513,15 @@ int main()
 		TextboxState s;
 		const std::string err = s.load(fs_path.u8string());
 		const TextboxSettings def_settings;
-		const bool ok = err.empty() && s.cards.size() == 1 && s.active_profile == "Karte Dunkel" &&
+		const bool ok = err.empty() && s.cards.size() == 1 && s.active_profile == "OBS Dark" &&
 				s.cards[0].profile == "Karte Dunkel" && s.cards[0].anim_file.empty() &&
 				s.cards[0].show_anim == false && s.cards[0].anim_scale == 3 && s.cards[0].anim_x == 0 &&
 				s.cards[0].anim_y == 0 && s.settings.google_form_id == "form_abc" &&
 				s.settings.openrouter_key_path == def_settings.openrouter_key_path &&
 				s.settings.markitdown_python == def_settings.markitdown_python &&
-				s.settings.animation_dir == def_settings.animation_dir &&
 				s.settings.referenz_path == def_settings.referenz_path &&
 				s.settings.ai_system_prompt.empty();
 		check(ok, "17. M5 Backward-Compat: fehlende Anim-Felder und Settings-Keys erhalten Defaults", err);
-	}
-
-	// 18. (M6-B3 #1) YAML-Roundtrip: Profil {Mein Profil, #aabbcc, #ddeeff} -> to_yaml -> yaml_to_profile -> identisch
-	{
-		const TextboxProfile orig{"Mein Profil", "#aabbcc", "#ddeeff"};
-		const std::string yaml = textbox_profile_to_yaml(orig);
-		TextboxProfile parsed;
-		std::string err;
-		const bool ok = textbox_yaml_to_profile(yaml, parsed, err) && err.empty() && (parsed == orig);
-		check(ok, "18. M6-B3 YAML-Roundtrip: textbox_profile_to_yaml -> textbox_yaml_to_profile identisch",
-		      err);
-	}
-
-	// 19. (M6-B3 #2) v2-18-Key-YAML-Import: alle 18 COLOR_KEYS + Kommentare -> extrahiert exakt textColor + cardOuterBg
-	{
-		const std::string v2_yaml = R"(# ============================================================
-# OBS Textbox Farbprofil (v2 18-Key Export)
-# ============================================================
-name: "Karte Mitternacht"
-colors:
-  bgPrimary: "#0d1117"
-  bgPrimaryOpacity: 255
-  bgSecondary: "#161b22"
-  bgSecondaryOpacity: 255
-  panelBg: "#1c2333"
-  panelBgOpacity: 255
-  border: "#30363d"
-  borderOpacity: 255
-  cardOuterBg: "#252d3a"
-  cardOuterBgOpacity: 255
-  panelBgAlt: "#2a3342"
-  panelBgAltOpacity: 255
-  btnHoverBg: "#2d3748"
-  btnHoverBgOpacity: 255
-  textColor: "#c9d1d9"
-  textColorOpacity: 255
-  accentBlue: "#58a6ff"
-  accentBlueOpacity: 255
-)";
-		TextboxProfile parsed;
-		std::string err;
-		const bool ok = textbox_yaml_to_profile(v2_yaml, parsed, err) && err.empty() &&
-				parsed.name == "Karte Mitternacht" && parsed.text_color == "#c9d1d9" &&
-				parsed.box_color == "#252d3a";
-		check(ok,
-		      "19. M6-B3 v2-18-Key-YAML-Import: extrahiert exakt textColor + cardOuterBg, ignoriert übrige 16 Keys",
-		      err);
-	}
-
-	// 20. (M6-B3 #3) YAML-Fehlerpfade: leerer Name, keine Color-Keys, ungültiges Hex-Format
-	{
-		TextboxProfile p1, p2, p3;
-		std::string err1, err2, err3;
-		const bool res1 = textbox_yaml_to_profile(
-			"name: \"\"\ncolors:\n  textColor: \"#112233\"\n  cardOuterBg: \"#445566\"\n", p1, err1);
-		const bool res2 =
-			textbox_yaml_to_profile("name: \"Ohne Farben\"\ncolors:\n  bgPrimary: \"#112233\"\n", p2, err2);
-		const bool res3 = textbox_yaml_to_profile(
-			"name: \"Defekt\"\ncolors:\n  textColor: \"zzz\"\n  cardOuterBg: \"#445566\"\n", p3, err3);
-
-		const bool ok = !res1 && err1 == "Profilname fehlt." && !res2 && err2.rfind("Keine Farben", 0) == 0 &&
-				!res3 && err3.rfind("Ungültige Farbformat", 0) == 0;
-		check(ok, "20. M6-B3 YAML-Fehlerpfade: leerer Name, keine Farben, ungültiges Farbformat",
-		      err1 + " | " + err2 + " | " + err3);
-	}
-
-	// 21. (M6-B3 #4) YAML-Defaults/Quoting: 3-Digit-Hex, '-Quotes, fehlendes box_color -> #ffffff-Default
-	{
-		const std::string yaml_single = "name: 'Single Quoted'\ncolors:\n  textColor: '#AbC'\n";
-		TextboxProfile parsed;
-		std::string err;
-		const bool ok = textbox_yaml_to_profile(yaml_single, parsed, err) && err.empty() &&
-				parsed.name == "Single Quoted" && parsed.text_color == "#AbC" &&
-				parsed.box_color == "#ffffff";
-		check(ok,
-		      "21. M6-B3 YAML-Defaults/Quoting: 3-Digit-Hex, '-Quotes und #ffffff-Default bei fehlendem cardOuterBg",
-		      err);
 	}
 
 	// 22. Lookup: Custom vor Standard (materialisierte Profile
@@ -646,42 +553,6 @@ colors:
 		check(alias3 != nullptr && alias3->name == "Karte Wald",
 		      "22d. F1 Alias lookup(\"Forest Green\") -> Karte Wald");
 
-		// 22e/22f: Profilwechsel übernimmt Farb-Regeln, behält Nicht-Farb-Regeln;
-		// typisierte Profil-Stilregeln + profiles_seeded überleben den JSON-Roundtrip.
-		TextboxCard sc;
-		sc.style = {{"--tb-radius", "14px", "px"}, {"--tb-color-box", "#3D1806", "hex"}};
-		const TextboxProfile sp{"Testprofil", "#eff0f1", "#3C404D"};
-		profile_switch(sp, sc);
-		bool box_ok = false;
-		bool radius_ok = false;
-		for (const auto &r : sc.style) {
-			if (r.name == "--tb-color-box" && r.value == "#3C404D" && r.type == "hex")
-				box_ok = true;
-			if (r.name == "--tb-radius" && r.value == "14px")
-				radius_ok = true;
-		}
-		check(box_ok && radius_ok && sc.box_color == "#3C404D",
-		      "22e. IMP-H5 profile_switch: Farb-Regeln werden übernommen, Radius-Regel bleibt");
-
-		TextboxState ss;
-		ss.color_profiles.push_back({"S",
-					     "#111111",
-					     "#222222",
-					     "#fce647",
-					     "#fce647",
-					     255,
-					     255,
-					     255,
-					     255,
-					     false,
-					     {{"--tb-radius", "10px", "px"}}});
-		ss.profiles_seeded = true;
-		TextboxState ss2;
-		const std::string derr = ss2.deserialize_json(ss.serialize_json());
-		check(derr.empty() && ss2.color_profiles.size() == 1 && ss2.color_profiles[0].style.size() == 1 &&
-			      ss2.color_profiles[0].style[0].type == "px" && ss2.profiles_seeded,
-		      "22f. IMP-H5 Profil-Stil (typisiert) + profiles_seeded JSON-Roundtrip");
-
 		// 22g: Animations-CSS-Regeln mappen auf Kartenfelder.
 		TextboxCard ac;
 		ac.style = {{"--anim-show", "1", "bool"},
@@ -704,58 +575,6 @@ colors:
 		apply_style_rules(bc);
 		check(bc.anim_scale == 2.5 && bc.box_scale == 0.75 && bc.box_x == 10 && bc.box_y == -20,
 		      "22h. Bruch-Scale-Regeln (--anim-scale 2.5, --box-scale 0.75) + box-x/y");
-	}
-
-	// 23. (M6-B2 #6) State-Seriale: 2 Custom-Profile -> save -> load -> identisch; JSON ohne Key -> leer; reset() -> leer
-	{
-		const std::string path = (temp_dir / "roundtrip_m6_profiles.json").u8string();
-		TextboxState s1;
-		s1.color_profiles.push_back({"Profil A", "#112233", "#445566"});
-		s1.color_profiles.push_back({"Profil B", "#aabbcc", "#ddeeff"});
-
-		const std::string save_err = s1.save(path);
-		TextboxState s2;
-		const std::string load_err = s2.load(path);
-
-		const bool roundtrip_ok = save_err.empty() && load_err.empty() && (s1 == s2) &&
-					  s2.color_profiles.size() == 2 &&
-					  s2.color_profiles[0] == TextboxProfile{"Profil A", "#112233", "#445566"} &&
-					  s2.color_profiles[1] == TextboxProfile{"Profil B", "#aabbcc", "#ddeeff"};
-
-		// JSON ohne "color_profiles"-Key -> leer (Backward-Compat)
-		TextboxState s3;
-		s3.color_profiles.push_back({"Alt", "#000000", "#ffffff"});
-		const std::string back_err = s3.load((temp_dir / "legacy_m4_no_anim.json").u8string());
-		const bool back_ok = back_err.empty() && s3.color_profiles.empty();
-
-		// reset() -> leer
-		s2.reset();
-		const bool reset_ok = s2.color_profiles.empty() && s2.cards.empty() && s2.next_id == 1;
-
-		check(roundtrip_ok && back_ok && reset_ok,
-		      "23. M6-B2 State-Seriale: save->load mit 2 Custom-Profilen, JSON ohne Key -> leer, reset() -> leer",
-		      save_err + " " + load_err + " " + back_err);
-	}
-
-	// 24. (F1) YAML-Roundtrip mit erweiterten Feldern + 2-Feld-Profil ohne Extra-Keys -> Defaults
-	{
-		const TextboxProfile ext{"Goldprofil", "#fce647", "#2a1f0d", "#ff0000", "#00ff00",
-					 128,          64,        220,       200,       true};
-		const std::string yaml_ext = textbox_profile_to_yaml(ext);
-		TextboxProfile parsed_ext;
-		std::string err_ext;
-		const bool ext_ok = textbox_yaml_to_profile(yaml_ext, parsed_ext, err_ext) && err_ext.empty() &&
-				    (parsed_ext == ext);
-
-		const TextboxProfile duo{"Zweifelder", "#aabbcc", "#ddeeff"};
-		const std::string yaml_duo = textbox_profile_to_yaml(duo);
-		TextboxProfile parsed_duo;
-		std::string err_duo;
-		const bool duo_ok = textbox_yaml_to_profile(yaml_duo, parsed_duo, err_duo) && err_duo.empty() &&
-				    (parsed_duo == duo) && parsed_duo.corner_a == "#fce647" &&
-				    parsed_duo.rainbow == false;
-		check(ext_ok && duo_ok, "24. F1 YAML-Roundtrip: erweiterte Felder + 2-Feld-Profil -> Defaults",
-		      err_ext + " | " + err_duo);
 	}
 
 	// 25. (F1) profile_apply schreibt alle Kartenfelder; 2-Feld-Profil -> Defaults; operator== vergleicht Ecken
@@ -785,21 +604,7 @@ colors:
 		      "25. F1 profile_apply: alle Felder, Legacy-Reset auf Defaults, operator== incl. Ecken");
 	}
 
-	// 26. (F1) State-JSON-Seriale der erweiterten color_profiles
-	{
-		const std::string path = (temp_dir / "roundtrip_f1_profiles.json").u8string();
-		TextboxState s1;
-		s1.color_profiles.push_back({"Ext", "#112233", "#445566", "#ff0000", "#00ff00", 10, 20, 30, 40, true});
-		const std::string save_err = s1.save(path);
-		TextboxState s2;
-		const std::string load_err = s2.load(path);
-		const bool ok = save_err.empty() && load_err.empty() && (s1 == s2) && s2.color_profiles.size() == 1 &&
-				s2.color_profiles[0].corner_a == "#ff0000" && s2.color_profiles[0].rainbow == true;
-		check(ok, "26. F1 State-JSON: erweiterte color_profiles save->load identisch",
-		      save_err + " " + load_err);
-	}
-
-	// 27. (F1) Alias-Migration im Dock-State: aktives Profil "Karte Dunkel" nach Load eines Alt-States
+	// 27. Alt-State mit Farbprofil-Name als active_profile
 	{
 		const std::filesystem::path fs_path = temp_dir / "legacy_f1_active.json";
 		{
@@ -813,8 +618,8 @@ colors:
 		}
 		TextboxState s;
 		const std::string err = s.load(fs_path.u8string());
-		check(err.empty() && s.active_profile == "Karte Sonne",
-		      "27. F1 Migration active_profile \"Sunset Warm\" -> Karte Sonne", err);
+		check(err.empty() && s.active_profile == "Sunset Warm",
+		      "27. active_profile ist ein Schnell-Profil-Name: Alt-Wert lädt unverändert", err);
 	}
 
 	// 28. (F2a) template_id Round-trip + Alt-State-Migration (fehlendes template_id -> "")
@@ -1252,29 +1057,6 @@ colors:
 		check(v.suspect && v.skip_prune, "54i. assess_load: kein JSON -> suspect");
 	}
 
-	// 55. seed_default_profiles: einmalig säen, gelöschte bleiben weg, leere Liste nachsäen
-	{
-		TextboxState s;
-		TextboxProfile own = textbox_profiles().front();
-		own.text_color = "#123456";
-		s.color_profiles.push_back(own); // gleichnamiges, geändertes Profil bleibt erhalten
-		const auto r1 = s.seed_default_profiles();
-		const bool first_ok = r1 == TextboxState::ProfileSeed::Seeded && s.profiles_seeded &&
-				      s.color_profiles.size() == textbox_profiles().size() &&
-				      s.color_profiles.front().text_color == "#123456";
-		check(first_ok, "55a. seed: fehlende Standardprofile ergänzt, vorhandene unverändert");
-		s.color_profiles.pop_back();
-		const std::size_t after_delete = s.color_profiles.size();
-		const auto r2 = s.seed_default_profiles();
-		check(r2 == TextboxState::ProfileSeed::None && s.color_profiles.size() == after_delete,
-		      "55b. seed: einzeln gelöschtes Profil kommt nicht zurück");
-		s.color_profiles.clear();
-		const auto r3 = s.seed_default_profiles();
-		check(r3 == TextboxState::ProfileSeed::Reseeded &&
-			      s.color_profiles.size() == textbox_profiles().size() && s.profiles_seeded,
-		      "55c. seed: leere Liste -> Standardprofile nachgesät");
-	}
-
 	// 56. Undo-Lebenszyklus wie im Dock: capture -> erstes Speichern hält den
 	// Nachher-Stand fest -> weiteres Speichern ohne Änderung -> Bearbeitung lässt verfallen
 	{
@@ -1358,6 +1140,111 @@ colors:
 		TextboxCard short_rows;
 		short_rows.rows = {{"--a", "1"}};
 		check(card_search_title(short_rows).empty(), "58d. card_search_title: weniger als 3 Zeilen -> leer");
+	}
+
+	// 59. Alt-Datei mit Farbprofilen, profiles_seeded und Animations-Ordner: lädt ohne
+	// Fehler, Karten unverändert, die entfernten Keys werden nicht mehr geschrieben.
+	{
+		const std::string legacy = R"({
+  "version": 1, "next_id": 9, "active_profile": "", "profiles_seeded": true,
+  "color_profiles": [{"name": "ujhuh", "text_color": "#123456", "box_color": "#abcdef", "style": [{"name": "--tb-radius", "value": "4px"}]}],
+  "settings": {"google_form_id": "f1", "animation_dir": "", "markitdown_python": "py.exe"},
+  "quick_profiles": [{"name": "Q", "cards": [{"id": "box1", "zeile1": "q", "profile": "ujhuh", "text_color": "#eff0f1", "box_color": "#3C404D"}]}],
+  "cards": [
+    {"id": "box1", "zeile1": "A", "profile": "Karte Dunkel", "text_color": "#EFF0F1", "box_color": "#3C404D",
+     "style": [{"name": "--tb-color-text", "value": "#EFF0F1", "type": "hex"}]},
+    {"id": "box2", "zeile1": "B", "profile": "ujhuh", "text_color": "#ffffff", "box_color": "#222222", "style": []}
+  ]
+})";
+		TextboxState s;
+		const std::string err = s.deserialize_json(legacy);
+		const bool load_ok = err.empty() && s.cards.size() == 2 && s.quick_profiles.size() == 1 &&
+				     s.settings.google_form_id == "f1" && s.settings.markitdown_python == "py.exe" &&
+				     s.cards[0].style.size() == 1 && s.cards[1].style.empty() &&
+				     s.cards[1].text_color == "#ffffff" && s.cards[1].box_color == "#222222" &&
+				     s.quick_profiles[0].cards[0].style.empty();
+		check(load_ok,
+		      "59a. Alt-JSON mit color_profiles/profiles_seeded/animation_dir lädt, Karten unverändert", err);
+		const nlohmann::json out = nlohmann::json::parse(s.serialize_json());
+		check(!out.contains("color_profiles") && !out.contains("profiles_seeded") &&
+			      !out["settings"].contains("animation_dir"),
+		      "59b. Entfernte Keys werden nicht mehr geschrieben");
+		TextboxState s2;
+		check(s2.deserialize_json(s.serialize_json()).empty() && s2 == s,
+		      "59c. Gespeicherter neuer Stand lädt identisch (Roundtrip stabil)");
+	}
+
+	// 60. Karten ohne eigene Farbfelder (sehr alte Dateien) bekommen die Werte ihres
+	// Farbprofils als CSS-Regeln; eigenes Profil vor Standardprofil, Aliase gelten.
+	{
+		const std::string legacy = R"({
+  "color_profiles": [{"name": "Gold", "text_color": "#fce647", "box_color": "#2a1f0d", "box_opacity": 200,
+                      "style": [{"name": "--tb-radius", "value": "12px"}]}],
+  "cards": [
+    {"id": "box1", "zeile1": "A", "profile": "Gold"},
+    {"id": "box2", "zeile1": "B", "profile": "OBS Light"},
+    {"id": "box3", "zeile1": "C", "profile": "Gold", "style": [{"name": "--tb-color-box", "value": "#010203"}]},
+    {"id": "box4", "zeile1": "D", "profile": "Unbekannt"}
+  ]
+})";
+		TextboxState s;
+		const std::string err = s.deserialize_json(legacy);
+		auto rule = [](const TextboxCard &c, const std::string &name) -> std::string {
+			for (const auto &r : c.style)
+				if (r.name == name)
+					return r.value;
+			return "<fehlt>";
+		};
+		const bool ok =
+			err.empty() && s.cards.size() == 4 && rule(s.cards[0], "--tb-color-text") == "#fce647" &&
+			rule(s.cards[0], "--tb-color-box") == "#2a1f0d" &&
+			rule(s.cards[0], "--tb-box-opacity") == "200" && rule(s.cards[0], "--tb-radius") == "12px" &&
+			s.cards[0].box_color == "#2a1f0d" && s.cards[0].box_opacity == 200 &&
+			rule(s.cards[1], "--tb-color-box") == "#d5d5d5" && s.cards[1].text_color == "#1a1a1a";
+		check(ok, "60a. Farbprofil-Werte werden zu CSS-Regeln der Karte (eigenes Profil, Alias)", err);
+		check(s.cards[2].style.size() == 1 && rule(s.cards[2], "--tb-color-box") == "#010203",
+		      "60b. Karte mit eigener Farbregel bleibt unverändert");
+		check(s.cards[3].style.empty() && s.cards[3].box_color == "#ffffff",
+		      "60c. Unbekanntes Profil: keine Regeln, Lade-Defaults wie bisher");
+	}
+
+	// 61. Relative Animationsdateien des alten Animations-Ordners werden absolut;
+	// fremde/fehlende/ausbrechende Pfade bleiben unverändert.
+	{
+		const std::filesystem::path anim = temp_dir / "legacy_anim";
+		std::error_code ec;
+		std::filesystem::create_directories(anim, ec);
+		{
+			std::ofstream f(anim / "x.gif", std::ios::binary | std::ios::trunc);
+			f << "GIF89a";
+		}
+		const std::string dir_json = nlohmann::json(anim.u8string()).dump();
+		const std::string legacy = R"({
+  "settings": {"animation_dir": )" + dir_json +
+					   R"(},
+  "quick_profiles": [{"name": "Q", "cards": [{"id": "box9", "anim_file": "x.gif"}]}],
+  "cards": [
+    {"id": "box1", "anim_file": "x.gif", "style": [{"name": "--anim-file", "value": "x.gif", "type": "file"},
+                                                    {"name": "--logo", "value": "x.gif", "type": "file"}]},
+    {"id": "box2", "anim_file": "pulse.webp"},
+    {"id": "box3", "anim_file": "../x.gif"},
+    {"id": "box4", "anim_file": "https://example.org/a.gif"}
+  ]
+})";
+		TextboxState s;
+		const std::string err = s.deserialize_json(legacy);
+		const std::string want = std::filesystem::absolute(anim / "x.gif").generic_u8string();
+		const bool ok = err.empty() && s.cards.size() == 4 && s.cards[0].anim_file == want &&
+				s.cards[0].style.size() == 2 && s.cards[0].style[0].value == want &&
+				s.cards[0].style[1].value == want && s.cards[1].anim_file == "pulse.webp" &&
+				s.cards[2].anim_file == "../x.gif" &&
+				s.cards[3].anim_file == "https://example.org/a.gif" && s.quick_profiles.size() == 1 &&
+				s.quick_profiles[0].cards[0].anim_file == want;
+		check(ok, "61. Alt-Animations-Ordner: relative Dateien werden absolut, Rest unverändert",
+		      err + " | " + want + " | " +
+			      (s.cards.size() < 4 ? std::string()
+						  : s.cards[0].style[1].value + " | " + s.cards[2].anim_file + " | " +
+							    s.quick_profiles[0].cards[0].anim_file));
 	}
 
 	if (g_failures > 0) {
