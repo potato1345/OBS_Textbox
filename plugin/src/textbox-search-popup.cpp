@@ -562,6 +562,12 @@ void SearchCombo::showPopup()
 	const int popup_w = bar_rect.width();
 	// Höhe: sizeHint des Views, max 300px
 	SearchReorderView *view = search_popup_->view();
+	// Qt fuehrt verzoegerte Layouts nur fuer sichtbare Views aus. Das versteckte
+	// View hat zuletzt QComboBox::changeEvent (FontChange) mitten im Theme-
+	// Re-Polish vermessen, als die Zeilen-QSS noch nicht griff (19 statt 26 px).
+	// Vor dem Oeffnen mit dem fertigen Style neu vermessen.
+	if (view)
+		view->doItemsLayout();
 	int popup_h = 200;
 	if (view && view->sizeHint().isValid())
 		popup_h = qMin(view->sizeHint().height(), 300);

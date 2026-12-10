@@ -40,6 +40,17 @@ void IconSquareButton::resizeEvent(QResizeEvent *)
 		setFixedSize(bw(), sz_);
 }
 
+void IconSquareButton::changeEvent(QEvent *e)
+{
+	QPushButton::changeEvent(e);
+	// Ein Re-Polish (setStyleSheet an einem Vorfahren, z. B. beim Regel-Drag)
+	// setzt die QSS-min/max-height neu; bei Chips ist max < min, und QLayout
+	// setzte den Button dann 3 px tiefer in den Slot.
+	if (e->type() == QEvent::StyleChange &&
+	    (minimumSize() != QSize(bw(), sz_) || maximumSize() != QSize(bw(), sz_)))
+		setFixedSize(bw(), sz_);
+}
+
 void IconSquareButton::paintEvent(QPaintEvent *)
 {
 	QPainter p(this);

@@ -82,6 +82,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSizePolicy>
@@ -781,7 +782,20 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 			// Drag-Index des Users darf den Query nicht überschreiben.
 			const QString saved_search = card_search_->lineEdit() ? card_search_->lineEdit()->text()
 									      : QString();
+			auto *view = static_cast<SearchReorderView *>(card_search_->view());
+			// setRowHidden-Flags haften an Zeilenpositionen, die Karten wandern
+			// gerade. Die Sichtbarkeit zieht je Karte mit, statt den Filter aus dem
+			// Feld neu zu berechnen: nach einer Auswahl steht dort der Kartenname,
+			// nicht der Suchtext, und der Drag wuerde die Liste darauf filtern.
+			QSet<QString> hidden_ids;
+			for (int i = 0; view && i < card_search_->count(); ++i)
+				if (view->isRowHidden(i))
+					hidden_ids.insert(card_search_->itemData(i).toString());
 			const QSignalBlocker blocker(card_search_);
+			// Eine Auswahl (Enter mit exaktem Treffer, Klick) laesst currentIndex
+			// stehen; QComboBox spiegelt dann jedes setItemText dieser Zeile ins
+			// Suchfeld — es stuende der Name der nachgerueckten Nachbarkarte darin.
+			card_search_->setCurrentIndex(-1);
 			for (int i = 0; i < static_cast<int>(state_.cards.size()); ++i) {
 				if (i < card_search_->count()) {
 					const QString id_q = QString::fromUtf8(state_.cards[i].id.c_str());
@@ -791,16 +805,12 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 					// UserRole muss mitziehen, sonst greift der Drag beim
 					// zweiten Move die alte ID der Zeile (Kaskaden-Reorder).
 					card_search_->setItemData(i, id_q, Qt::UserRole);
+					if (view)
+						view->setRowHidden(i, hidden_ids.contains(id_q));
 				}
 			}
-			// currentIndex zurücksetzen und Suchtext wiederherstellen
-			if (card_search_->lineEdit() && !saved_search.isEmpty()) {
-				card_search_->setCurrentIndex(-1);
+			if (card_search_->lineEdit() && card_search_->lineEdit()->text() != saved_search)
 				card_search_->lineEdit()->setText(saved_search);
-			}
-			// setRowHidden-Flags haften an Zeilenpositionen, Texte/IDs sind
-			// gerade gewandert -> Filter auf die neuen Inhalte neu anwenden.
-			apply_search_filter();
 		}
 	};
 	// reorder_cb der SearchReorderView setzen
@@ -820,7 +830,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 				card_search_->setCurrentIndex(-1);
 				card_search_->lineEdit()->setText(saved_search);
 			}
-			apply_search_filter();
+			// Kein Neu-Filtern aus dem Feldtext: reorder_cards hat die Sichtbarkeit
+			// je Karte mitgenommen, der Feldtext kann ein ausgewaehlter Kartenname sein.
 		};
 		// select_cb: Klick auf eine Zeile (nicht Handle) → Auswahl
 		// Die gleiche Logik wie der activated-Lambda unten, nur direkt.
@@ -1017,6 +1028,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	});
 	if (card_search_->lineEdit()) {
 		connect(card_search_->lineEdit(), &QLineEdit::returnPressed, this, [this]() {
+			// Enter waehlt und schliesst wie Esc: beim Tippen bleibt der Fokus im
+			// Feld, SearchPopup::keyPressEvent sieht die Taste also nie.
+			hide_search_popup("enter");
 			const QString query = card_search_->currentText().trimmed();
 			if (query.isEmpty())
 				return;

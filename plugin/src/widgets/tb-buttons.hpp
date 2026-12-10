@@ -31,6 +31,7 @@ struct IconSquareButton : public QPushButton {
 protected:
 	void showEvent(QShowEvent *e) override;
 	void resizeEvent(QResizeEvent *) override;
+	void changeEvent(QEvent *e) override;
 	void paintEvent(QPaintEvent *) override;
 	int sz_;
 	int w_ = -1;
