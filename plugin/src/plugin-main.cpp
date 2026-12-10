@@ -15,13 +15,7 @@
 #include "textbox-scene.hpp"
 #include "textbox-jobs.hpp"
 
-#include <atomic>
-#include <chrono>
 #include <cstdlib>
-#include <thread>
-
-// Zähler für aktuell laufende Hintergrund-Threads im Plugin.
-std::atomic<int> g_active_jobs = 0;
 
 #ifdef ENABLE_FRONTEND_API
 #include <obs-frontend-api.h>
@@ -163,20 +157,8 @@ void obs_module_unload(void)
 	g_textbox_dock = nullptr; /* QPointer — OBS-owned, no manual delete */
 #endif
 #endif
-	// Auf aktive Hintergrund-Jobs warten, bevor die DLL entladen wird: sie
-	// referenzieren Plugin-Code. Der Dock-Destruktor hat ihre Abbruch-Flags
-	// bereits gesetzt (WinHTTP-Requests werden geschlossen, markitdown beendet,
-	// LLM-Retries abgebrochen) — sie enden daher normalerweise in < 1 s. Die
-	// Obergrenze (30 s) greift nur, falls ein Job unerwartet hängt.
-	if (g_active_jobs.load() > 0) {
-		blog(LOG_INFO, "[textbox] Warte auf %d Hintergrund-Job(s)", g_active_jobs.load());
-		const auto start = std::chrono::steady_clock::now();
-		while (g_active_jobs.load() > 0 && std::chrono::steady_clock::now() - start < std::chrono::seconds(30))
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-		if (g_active_jobs.load() > 0)
-			blog(LOG_WARNING, "[textbox] %d Hintergrund-Job(s) laufen noch beim Entladen",
-			     g_active_jobs.load());
-	}
+	// Auf aktive Hintergrund-Jobs warten, bevor die DLL entladen wird.
+	tb_jobs::wait_for_active_jobs();
 #ifdef ENABLE_QT
 	/*
 	libobs (32.2.2, in .deps/include/obs-source.h und obs.h verifiziert)

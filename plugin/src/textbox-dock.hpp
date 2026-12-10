@@ -332,7 +332,7 @@ protected:
 
 	// Debounce-Timer (150 ms) fuer save_state(); Kind des Scroll-Inhalts, daher QPointer.
 	QPointer<QTimer> save_timer_;
-	QPointer<QPushButton> undo_btn_; // Enabled-Zustand folgt state_.undo_available_
+	QPointer<QPushButton> undo_btn_; // Enabled-Zustand folgt state_.undo_available()
 	// Karten-IDs, deren HTML beim naechsten save_state() neu geschrieben wird.
 	std::vector<std::string> dirty_cards_;
 	// Platzierungen geloeschter/entfernter Karten-Quellen (Karten-ID -> Szene/Transform/...).

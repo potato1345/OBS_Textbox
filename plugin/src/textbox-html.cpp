@@ -18,6 +18,7 @@
 #include "textbox-textfmt.hpp"
 
 #include <obs-module.h>
+#include <obs.hpp>
 #ifndef TEXTBOX_TEST_NO_OBS
 #include <plugin-support.h>
 #endif
@@ -1155,7 +1156,7 @@ bool reload_browser_source(obs_source_t *source)
 
 	// obs-browser hat keinen reload-Proc; CSS-Nonce erzwingt obs_source_update,
 	// das den Browser neu erstellt.
-	obs_data_t *sd = obs_source_get_settings(source);
+	OBSDataAutoRelease sd = obs_source_get_settings(source);
 	if (!sd)
 		return false;
 	static std::atomic<int> nonce{0};
@@ -1168,33 +1169,24 @@ bool reload_browser_source(obs_source_t *source)
 		css = css_with_reload_nonce(old_css, ++nonce);
 	obs_data_set_string(sd, "css", css.c_str());
 	obs_source_update(source, sd);
-	obs_data_release(sd);
 	return true;
 #endif
 }
 
-std::string card_html(const TextboxCard &card)
+namespace {
+
+// <head>: :root-Variablen der Karte (Startwerte vor dem ersten Live-Push) plus
+// das feste Layout-CSS.
+std::string card_html_head(const TextboxCard &card)
 {
-	const int box_alpha = std::clamp(card.box_opacity, 0, 255);
-	const std::string box_rgba = format_rgba(card.box_color, 0xFFFFFFu, box_alpha);
-	const std::string text_rgba = format_rgba(card.text_color, 0x000000u, card.text_opacity);
 	const std::string tri_a_rgba = format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a,
 						   0xFCE647u, card.corner_opacity_a);
 	const std::string tri_b_rgba = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
 						   0xFCE647u, card.corner_opacity_b);
-
-	const bool visible = has_any_text(card);
-	std::string box_style = "background:" + box_rgba + ";";
-	if (!visible)
-		box_style += "opacity:0; pointer-events:none;";
-
-	const std::string lines_style = "color:" + text_rgba + ";" + (visible ? "" : "opacity:0; pointer-events:none;");
-
 	const std::string norm_anim = card.anim_file.empty() ? std::string() : normalize_anim_src(card.anim_file);
 	const int show_anim = card.show_anim ? 1 : 0;
 
 	std::string html;
-	html.reserve(4096);
 	html += "<!DOCTYPE html>\n"
 		"<html lang=\"de\">\n"
 		"<head>\n"
@@ -1332,6 +1324,24 @@ std::string card_html(const TextboxCard &card)
 		"</style>\n"
 		"</head>\n"
 		"<body>\n";
+	return html;
+}
+
+// <body> bis vor das Skript: Box, Animations-Container und die Textzeilen.
+std::string card_html_body(const TextboxCard &card)
+{
+	const int box_alpha = std::clamp(card.box_opacity, 0, 255);
+	const std::string box_rgba = format_rgba(card.box_color, 0xFFFFFFu, box_alpha);
+	const std::string text_rgba = format_rgba(card.text_color, 0x000000u, card.text_opacity);
+
+	const bool visible = has_any_text(card);
+	std::string box_style = "background:" + box_rgba + ";";
+	if (!visible)
+		box_style += "opacity:0; pointer-events:none;";
+
+	const std::string lines_style = "color:" + text_rgba + ";" + (visible ? "" : "opacity:0; pointer-events:none;");
+
+	std::string html;
 	if (box_alpha <= 0) {
 		html += "<!-- id=\"box\" style=\"background:" + box_rgba + ";display:none;\" -->\n";
 	}
@@ -1357,116 +1367,131 @@ std::string card_html(const TextboxCard &card)
 	}
 
 	html += "\t</div>\n"
-		"</div>\n"
-		"<script>\n"
-		"var currentAnimFile = \"\";\n"
-		"function setVar(name, value) {\n"
-		"	document.documentElement.style.setProperty(name, value);\n"
-		"\tvar box = document.getElementById(\"box\");\n"
-		"\tif (box) box.style.setProperty(name, value);\n"
-		"}\n"
-		"function setLine(id, val) {\n"
-		"\tvar el = document.getElementById(id);\n"
-		"\tif (!el) return;\n"
-		"\tvar text = val == null ? \"\" : String(val);\n"
-		"\tel.textContent = text;\n"
-		"\tel.style.display = text.length > 0 ? \"block\" : \"none\";\n"
-		"}\n"
-		"function updateAnim() {\n"
-		"\tvar cs = getComputedStyle(document.documentElement);\n"
-		"\tvar showRaw = (cs.getPropertyValue(\"--show-anim\") || \"\").trim();\n"
-		"\tvar fileRaw = (cs.getPropertyValue(\"--anim-file\") || \"\").trim();\n"
-		"\tvar animFile = fileRaw.replace(/^[\"']|[\"']$/g, \"\");\n"
-		"\tvar animWrapper = document.getElementById(\"anim-wrapper\");\n"
-		"\tif (!animWrapper) return;\n"
-		"\tif (showRaw === \"1\" && animFile) {\n"
-		"\t\tanimWrapper.style.display = \"block\";\n"
-		"\t\tif (animFile !== currentAnimFile) {\n"
-		"\t\t\tcurrentAnimFile = animFile;\n"
-		"\t\t\tanimWrapper.innerHTML = \"\";\n"
-		"\t\t\tvar low = animFile.toLowerCase();\n"
-		"\t\t\tif (low.endsWith(\".webm\") || low.endsWith(\".mp4\")) {\n"
-		"\t\t\t\tvar vid = document.createElement(\"video\");\n"
-		"\t\t\t\tvid.src = animFile; vid.autoplay = true; vid.loop = true; vid.muted = true;\n"
-		"\t\t\t\tanimWrapper.appendChild(vid);\n"
-		"\t\t\t} else {\n"
-		"\t\t\t\tvar img = document.createElement(\"img\");\n"
-		"\t\t\t\timg.src = animFile;\n"
-		"\t\t\t\tanimWrapper.appendChild(img);\n"
-		"\t\t\t}\n"
-		"\t\t}\n"
-		"\t} else {\n"
-		"\t\tanimWrapper.style.display = \"none\";\n"
-		"\t\tif (currentAnimFile !== \"\") { currentAnimFile = \"\"; animWrapper.innerHTML = \"\"; }\n"
-		"\t}\n"
-		"}\n"
-		"function syncRows(count) {\n"
-		"	var linesEl = document.getElementById(\"lines\");\n"
-		"	if (!linesEl) return;\n"
-		"	var rows = linesEl.querySelectorAll(\".tb-row\");\n"
-		"	while (rows.length < count) {\n"
-		"		var el = document.createElement(\"div\");\n"
-		"		el.id = \"l\" + (rows.length + 1);\n"
-		"		el.className = \"tb-row\";\n"
-		"		linesEl.appendChild(el);\n"
-		"		rows = linesEl.querySelectorAll(\".tb-row\");\n"
-		"	}\n"
-		"	while (rows.length > count) {\n"
-		"		linesEl.removeChild(rows[rows.length - 1]);\n"
-		"		rows = linesEl.querySelectorAll(\".tb-row\");\n"
-		"	}\n"
-		"	for (var k = 0; k < rows.length; k++)\n"
-		"		rows[k].className = \"tb-row\" + (k + 1 === rows.length ? \" tb-last\" : \"\");\n"
-		"}\n"
-		"function applyCard(d) {\n"
-		"	if (!d) return;\n"
-		"	if (d.zeilen != null) {\n"
-		"		var count = Math.min(d.zeilen.length, 8);\n"
-		"		syncRows(count);\n"
-		"		for (var i = 0; i < count; i++) setLine(\"l\" + (i + 1), d.zeilen[i]);\n"
-		"	} else {\n"
-		"		setLine(\"l1\", d.zeile1); setLine(\"l2\", d.zeile2); setLine(\"l3\", d.zeile3);\n"
-		"	}\n"
-		"	if (d.style != null) {\n"
-		"		for (var j = 0; j < d.style.length; j++) {\n"
-		"			var r = d.style[j];\n"
-		"			if (r && r.name && r.value != null) setVar(r.name, String(r.value));\n"
-		"		}\n"
-		"	}\n"
-		"\tvar box = document.getElementById(\"box\");\n"
-		"\tvar lines = document.getElementById(\"lines\");\n"
-		"\tif (box) {\n"
-		"\t\tif (d.box_bg != null) box.style.background = d.box_bg;\n"
-		"\t\tif (d.box_opacity != null) {\n"
-		"\t\t\tvar vis = Number(d.box_opacity) > 0;\n"
-		"\t\t\tbox.style.opacity = vis ? \"1\" : \"0\";\n"
-		"\t\t\tbox.style.pointerEvents = vis ? \"auto\" : \"none\";\n"
-		"\t\t\tif (lines) { lines.style.opacity = vis ? \"1\" : \"0\"; lines.style.pointerEvents = vis ? \"auto\" : \"none\"; }\n"
-		"\t\t}\n"
-		"\t}\n"
-		"\tif (d.text_color != null && lines) lines.style.color = d.text_color;\n"
-		"\tif (d.triangle_color_a != null) setVar(\"--triangle-color-a\", d.triangle_color_a);\n"
-		"\tif (d.triangle_color_b != null) setVar(\"--triangle-color-b\", d.triangle_color_b);\n"
-		"	if (d.rainbow != null) {\n"
-		"		setVar(\"--tb-rainbow\", String(d.rainbow));\n"
-		"		setVar(\"--triangle-background\", Number(d.rainbow) ? \"none\" : \"\");\n"
-		"	}\n"
-		"\tif (d.anim_file != null) setVar(\"--anim-file\", JSON.stringify(d.anim_file));\n"
-		"\tif (d.show_anim != null) setVar(\"--show-anim\", String(d.show_anim));\n"
-		"\tif (d.anim_scale != null) setVar(\"--anim-scale\", String(d.anim_scale));\n"
-		"\tif (d.anim_x != null) setVar(\"--anim-x\", String(d.anim_x) + \"px\");\n"
-		"\tif (d.anim_y != null) setVar(\"--anim-y\", String(d.anim_y) + \"px\");\n"
-		"\tif (d.box_x != null) setVar(\"--box-x\", String(d.box_x) + \"px\");\n"
-		"\tif (d.box_y != null) setVar(\"--box-y\", String(d.box_y) + \"px\");\n"
-		"\tif (d.box_scale != null) setVar(\"--box-scale\", String(d.box_scale));\n"
-		"\tupdateAnim();\n"
-		"}\n"
-		"updateAnim();\n"
-		"window.addEventListener(\"textbox_card_update\", ev => applyCard(ev.detail));\n"
-		"</script>\n"
-		"</body>\n"
-		"</html>\n";
+		"</div>\n";
+	return html;
+}
 
+// Live-Update-Skript: übernimmt die textbox_card_update-Events aus push_update
+// ohne Reload der Browser-Quelle.
+constexpr const char *kCardScript =
+	"<script>\n"
+	"var currentAnimFile = \"\";\n"
+	"function setVar(name, value) {\n"
+	"	document.documentElement.style.setProperty(name, value);\n"
+	"\tvar box = document.getElementById(\"box\");\n"
+	"\tif (box) box.style.setProperty(name, value);\n"
+	"}\n"
+	"function setLine(id, val) {\n"
+	"\tvar el = document.getElementById(id);\n"
+	"\tif (!el) return;\n"
+	"\tvar text = val == null ? \"\" : String(val);\n"
+	"\tel.textContent = text;\n"
+	"\tel.style.display = text.length > 0 ? \"block\" : \"none\";\n"
+	"}\n"
+	"function updateAnim() {\n"
+	"\tvar cs = getComputedStyle(document.documentElement);\n"
+	"\tvar showRaw = (cs.getPropertyValue(\"--show-anim\") || \"\").trim();\n"
+	"\tvar fileRaw = (cs.getPropertyValue(\"--anim-file\") || \"\").trim();\n"
+	"\tvar animFile = fileRaw.replace(/^[\"']|[\"']$/g, \"\");\n"
+	"\tvar animWrapper = document.getElementById(\"anim-wrapper\");\n"
+	"\tif (!animWrapper) return;\n"
+	"\tif (showRaw === \"1\" && animFile) {\n"
+	"\t\tanimWrapper.style.display = \"block\";\n"
+	"\t\tif (animFile !== currentAnimFile) {\n"
+	"\t\t\tcurrentAnimFile = animFile;\n"
+	"\t\t\tanimWrapper.innerHTML = \"\";\n"
+	"\t\t\tvar low = animFile.toLowerCase();\n"
+	"\t\t\tif (low.endsWith(\".webm\") || low.endsWith(\".mp4\")) {\n"
+	"\t\t\t\tvar vid = document.createElement(\"video\");\n"
+	"\t\t\t\tvid.src = animFile; vid.autoplay = true; vid.loop = true; vid.muted = true;\n"
+	"\t\t\t\tanimWrapper.appendChild(vid);\n"
+	"\t\t\t} else {\n"
+	"\t\t\t\tvar img = document.createElement(\"img\");\n"
+	"\t\t\t\timg.src = animFile;\n"
+	"\t\t\t\tanimWrapper.appendChild(img);\n"
+	"\t\t\t}\n"
+	"\t\t}\n"
+	"\t} else {\n"
+	"\t\tanimWrapper.style.display = \"none\";\n"
+	"\t\tif (currentAnimFile !== \"\") { currentAnimFile = \"\"; animWrapper.innerHTML = \"\"; }\n"
+	"\t}\n"
+	"}\n"
+	"function syncRows(count) {\n"
+	"	var linesEl = document.getElementById(\"lines\");\n"
+	"	if (!linesEl) return;\n"
+	"	var rows = linesEl.querySelectorAll(\".tb-row\");\n"
+	"	while (rows.length < count) {\n"
+	"		var el = document.createElement(\"div\");\n"
+	"		el.id = \"l\" + (rows.length + 1);\n"
+	"		el.className = \"tb-row\";\n"
+	"		linesEl.appendChild(el);\n"
+	"		rows = linesEl.querySelectorAll(\".tb-row\");\n"
+	"	}\n"
+	"	while (rows.length > count) {\n"
+	"		linesEl.removeChild(rows[rows.length - 1]);\n"
+	"		rows = linesEl.querySelectorAll(\".tb-row\");\n"
+	"	}\n"
+	"	for (var k = 0; k < rows.length; k++)\n"
+	"		rows[k].className = \"tb-row\" + (k + 1 === rows.length ? \" tb-last\" : \"\");\n"
+	"}\n"
+	"function applyCard(d) {\n"
+	"	if (!d) return;\n"
+	"	if (d.zeilen != null) {\n"
+	"		var count = Math.min(d.zeilen.length, 8);\n"
+	"		syncRows(count);\n"
+	"		for (var i = 0; i < count; i++) setLine(\"l\" + (i + 1), d.zeilen[i]);\n"
+	"	} else {\n"
+	"		setLine(\"l1\", d.zeile1); setLine(\"l2\", d.zeile2); setLine(\"l3\", d.zeile3);\n"
+	"	}\n"
+	"	if (d.style != null) {\n"
+	"		for (var j = 0; j < d.style.length; j++) {\n"
+	"			var r = d.style[j];\n"
+	"			if (r && r.name && r.value != null) setVar(r.name, String(r.value));\n"
+	"		}\n"
+	"	}\n"
+	"\tvar box = document.getElementById(\"box\");\n"
+	"\tvar lines = document.getElementById(\"lines\");\n"
+	"\tif (box) {\n"
+	"\t\tif (d.box_bg != null) box.style.background = d.box_bg;\n"
+	"\t\tif (d.box_opacity != null) {\n"
+	"\t\t\tvar vis = Number(d.box_opacity) > 0;\n"
+	"\t\t\tbox.style.opacity = vis ? \"1\" : \"0\";\n"
+	"\t\t\tbox.style.pointerEvents = vis ? \"auto\" : \"none\";\n"
+	"\t\t\tif (lines) { lines.style.opacity = vis ? \"1\" : \"0\"; lines.style.pointerEvents = vis ? \"auto\" : \"none\"; }\n"
+	"\t\t}\n"
+	"\t}\n"
+	"\tif (d.text_color != null && lines) lines.style.color = d.text_color;\n"
+	"\tif (d.triangle_color_a != null) setVar(\"--triangle-color-a\", d.triangle_color_a);\n"
+	"\tif (d.triangle_color_b != null) setVar(\"--triangle-color-b\", d.triangle_color_b);\n"
+	"	if (d.rainbow != null) {\n"
+	"		setVar(\"--tb-rainbow\", String(d.rainbow));\n"
+	"		setVar(\"--triangle-background\", Number(d.rainbow) ? \"none\" : \"\");\n"
+	"	}\n"
+	"\tif (d.anim_file != null) setVar(\"--anim-file\", JSON.stringify(d.anim_file));\n"
+	"\tif (d.show_anim != null) setVar(\"--show-anim\", String(d.show_anim));\n"
+	"\tif (d.anim_scale != null) setVar(\"--anim-scale\", String(d.anim_scale));\n"
+	"\tif (d.anim_x != null) setVar(\"--anim-x\", String(d.anim_x) + \"px\");\n"
+	"\tif (d.anim_y != null) setVar(\"--anim-y\", String(d.anim_y) + \"px\");\n"
+	"\tif (d.box_x != null) setVar(\"--box-x\", String(d.box_x) + \"px\");\n"
+	"\tif (d.box_y != null) setVar(\"--box-y\", String(d.box_y) + \"px\");\n"
+	"\tif (d.box_scale != null) setVar(\"--box-scale\", String(d.box_scale));\n"
+	"\tupdateAnim();\n"
+	"}\n"
+	"updateAnim();\n"
+	"window.addEventListener(\"textbox_card_update\", ev => applyCard(ev.detail));\n"
+	"</script>\n"
+	"</body>\n"
+	"</html>\n";
+
+} // namespace
+
+std::string card_html(const TextboxCard &card)
+{
+	std::string html;
+	html.reserve(4096);
+	html += card_html_head(card);
+	html += card_html_body(card);
+	html += kCardScript;
 	return html;
 }
 

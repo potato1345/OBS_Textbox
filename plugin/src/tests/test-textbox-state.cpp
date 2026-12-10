@@ -1067,7 +1067,7 @@ colors:
 		const int nid = s.next_id;
 		const bool applied = s.undo_apply();
 		check(valid && applied && s.cards.size() == 2 && s.cards[0].id == "box1" && s.next_id == nid &&
-			      !s.undo_available_,
+			      !s.undo_available(),
 		      "43. Undo stellt geloeschte Karte her, next_id bleibt");
 	}
 
@@ -1083,7 +1083,7 @@ colors:
 		const bool stale = !s.undo_valid();
 		const bool inval = s.undo_invalidate_if_stale();
 		const bool apply_refused = !s.undo_apply();
-		check(stale && inval && apply_refused && !s.undo_available_ && s.cards.size() == 1 &&
+		check(stale && inval && apply_refused && !s.undo_available() && s.cards.size() == 1 &&
 			      s.cards[0].zeile1 == "B geaendert",
 		      "44. Undo verfaellt nach spaeterer Bearbeitung (B bleibt, A nicht zurueck)");
 	}
@@ -1099,10 +1099,9 @@ colors:
 		TextboxState restored;
 		restored.add_card().zeile1 = "X";
 		restored.settings.google_form_id = "neu";
-		const TextboxUndoData pre = s.undo_pre_;
+		const TextboxUndoData pre = s.undo_pre();
 		s = restored; // Restore ersetzt alles
-		s.undo_capture();
-		s.undo_pre_ = pre;
+		s.undo_capture_from(pre);
 		s.undo_record_post();
 		const bool applied = s.undo_apply();
 		check(applied && s.settings.google_form_id == "alt" && s.active_profile == "P1" &&
@@ -1283,11 +1282,11 @@ colors:
 		s.undo_capture();
 		s.cards[0].zeile1 = ""; // Aktion (z. B. Leeren)
 		const bool first = s.undo_note_save();
-		const bool recorded = s.undo_post_recorded_ && s.undo_valid();
+		const bool recorded = s.undo_post_recorded() && s.undo_valid();
 		const bool second = s.undo_note_save(); // unverändert gespeichert
 		s.cards[0].zeile1 = "B";                // unabhängige Bearbeitung
 		const bool stale = s.undo_note_save();
-		check(!first && recorded && !second && stale && !s.undo_available_,
+		check(!first && recorded && !second && stale && !s.undo_available(),
 		      "56a. Undo-Lebenszyklus: capture -> post -> no-op -> Bearbeitung verfällt");
 		check(!s.undo_note_save(), "56b. Undo: Speichern ohne Undo meldet nichts");
 	}
@@ -1299,7 +1298,7 @@ colors:
 		s.undo_note_save();
 		s.undo_note_save();
 		const bool applied = s.undo_apply();
-		check(applied && s.cards.size() == 1 && s.cards[0].zeile1 == "A" && !s.undo_available_ &&
+		check(applied && s.cards.size() == 1 && s.cards[0].zeile1 == "A" && !s.undo_available() &&
 			      s.next_id == 2,
 		      "56c. Undo-Lebenszyklus: nach Speichern anwendbar, next_id läuft nicht zurück");
 	}

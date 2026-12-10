@@ -92,6 +92,7 @@ target_sources(
   PRIVATE
     src/plugin-main.cpp
     src/textbox-jobs.hpp
+    src/textbox-jobs.cpp
     src/textbox-profiles.hpp
     src/textbox-state.hpp
     src/textbox-state.cpp
@@ -108,7 +109,7 @@ target_sources(
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
 
-# IMP-D (#5): Overlay-Template in das OBS-Plugin-Data-Verzeichnis mitinstallieren
+# Overlay-Template in das OBS-Plugin-Data-Verzeichnis mitinstallieren
 # (analog target_install_resources -> ${CMAKE_PROJECT_NAME}/data für obs_module_file()).
 install(
   FILES
@@ -118,8 +119,8 @@ install(
   OPTIONAL
 )
 
-# IMP-F (F2b): Vorlagen ins Data-Verzeichnis ("Vorlagen-Ordner") — nur die
-# Standard-Vorlage wird geshiped (15.11: Beispiel-Vorlagen entfernt).
+# Vorlagen ins Data-Verzeichnis ("Vorlagen-Ordner"); ausgeliefert wird nur die
+# Standard-Vorlage.
 install(
   DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/templates/"
   DESTINATION "${CMAKE_PROJECT_NAME}/data/templates"
@@ -128,7 +129,7 @@ install(
   FILES_MATCHING PATTERN "*.html"
 )
 
-# 15.11: Extra Ordner für die mit dem Plugin geshiped Animationen.
+# Eigener Ordner für die mit dem Plugin ausgelieferten Animationen.
 install(
   DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/animations/"
   DESTINATION "${CMAKE_PROJECT_NAME}/data/animations"

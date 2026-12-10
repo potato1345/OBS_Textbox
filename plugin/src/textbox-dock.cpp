@@ -618,7 +618,7 @@ TextboxDock::ToolbarButtons TextboxDock::build_toolbar_band(QVBoxLayout *root_la
 	new FixedHeightGuard(tool_undo, tb_bar_h(this));
 	tool_undo->setMinimumWidth(tb_metrics::kUndoW); // Figma Group 1 (SVG): 90 breit
 	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
-	tool_undo->setEnabled(state_.undo_available_);
+	tool_undo->setEnabled(state_.undo_available());
 	undo_btn_ = tool_undo;
 
 	auto *tool_import = make_tool_btn(QStringLiteral("tbToolImport"), "download.svg",
@@ -660,7 +660,7 @@ void TextboxDock::wire_undo(QPushButton *tool_undo)
 {
 	// Gemeinsamer Handler für den Undo-Button und das Tastenkürzel Strg+Z
 	auto perform_undo = [this, tool_undo]() {
-		if (!state_.undo_available_)
+		if (!state_.undo_available())
 			return;
 		// Seit der Aktion unabhängig weiterbearbeitet (Debounce evtl. noch offen):
 		// Undo verfällt, statt diese Bearbeitung mit zurückzudrehen.
@@ -1703,7 +1703,7 @@ void TextboxDock::apply_import_result(const textbox_import::TextboxImportResult 
 void TextboxDock::sync_undo_button()
 {
 	if (undo_btn_)
-		undo_btn_->setEnabled(state_.undo_available_);
+		undo_btn_->setEnabled(state_.undo_available());
 }
 
 // Sichert den aktuellen Stand (Karten, Einstellungen, Profile) für einstufiges

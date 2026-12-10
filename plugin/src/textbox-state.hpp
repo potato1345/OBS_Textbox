@@ -21,6 +21,12 @@
 #include <string>
 #include <vector>
 
+/** Standardbreite einer nativ gerenderten Textbox-Karte in Pixeln. */
+inline constexpr int kTextboxCardWidth = 800;
+
+/** Standardhöhe einer nativ gerenderten Textbox-Karte in Pixeln. */
+inline constexpr int kTextboxCardHeight = 400;
+
 /**
  * Zustand einer einzelnen Textbox-Karte bzw. Textbox.
  */
@@ -169,16 +175,17 @@ public:
 	// Speichern nach undo_capture() festgehalten). Weicht der aktuelle Stand
 	// später von undo_post_ ab (unabhängige Bearbeitung), verfällt das Undo —
 	// sonst würde es diese Bearbeitung stillschweigend mit zurückdrehen.
-	TextboxUndoData undo_pre_;
-	TextboxUndoData undo_post_;
-	bool undo_available_ = false;
-	bool undo_post_recorded_ = false;
-
 	TextboxUndoData undo_data() const; // aktueller undo-relevanter Stand
 	void undo_capture();               // Vorher-Stand sichern, Undo aktivieren
-	void undo_record_post();           // Nachher-Stand festhalten (einmal je Aktion)
-	bool undo_valid() const;           // Undo verfügbar und seit der Aktion unverändert
-	bool undo_invalidate_if_stale();   // true = Undo war verfügbar und ist jetzt verfallen
+	// Wie undo_capture, aber mit einem schon vorher gesicherten Vorher-Stand
+	// (Restore ersetzt den Zustand, bevor das Undo aktiviert werden kann).
+	void undo_capture_from(TextboxUndoData pre);
+	bool undo_available() const { return undo_available_; }
+	bool undo_post_recorded() const { return undo_post_recorded_; }
+	const TextboxUndoData &undo_pre() const { return undo_pre_; }
+	void undo_record_post();         // Nachher-Stand festhalten (einmal je Aktion)
+	bool undo_valid() const;         // Undo verfügbar und seit der Aktion unverändert
+	bool undo_invalidate_if_stale(); // true = Undo war verfügbar und ist jetzt verfallen
 	void undo_clear();
 	bool undo_apply(); // stellt undo_pre_ her; next_id wird nie zurückgesetzt
 	// Bei jedem Speichern: das erste nach undo_capture() hält den Nachher-Stand
@@ -219,6 +226,12 @@ public:
 		       settings == other.settings && profiles_seeded == other.profiles_seeded &&
 		       quick_profiles == other.quick_profiles && color_profiles == other.color_profiles;
 	}
+
+private:
+	TextboxUndoData undo_pre_;
+	TextboxUndoData undo_post_;
+	bool undo_available_ = false;
+	bool undo_post_recorded_ = false;
 };
 
 std::string textbox_profile_to_yaml(const TextboxProfile &p);

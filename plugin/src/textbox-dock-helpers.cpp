@@ -15,7 +15,7 @@
 #include "textbox-palette.hpp"
 #include "textbox-profiles.hpp"
 
-#include <obs.h>
+#include <obs.hpp>
 
 #include <QToolButton>
 
@@ -42,13 +42,11 @@ int tb_load_ui_int(const std::string &state_path, const char *key, int def_val)
 	const std::string path = tb_ui_state_path(state_path);
 	if (path.empty())
 		return def_val;
-	obs_data_t *data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
+	OBSDataAutoRelease data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
 	if (!data)
 		return def_val;
 	obs_data_set_default_int(data, key, def_val);
-	const int val = static_cast<int>(obs_data_get_int(data, key));
-	obs_data_release(data);
-	return val;
+	return static_cast<int>(obs_data_get_int(data, key));
 }
 
 void tb_save_ui_int(const std::string &state_path, const char *key, int val)
@@ -56,12 +54,11 @@ void tb_save_ui_int(const std::string &state_path, const char *key, int val)
 	const std::string path = tb_ui_state_path(state_path);
 	if (path.empty())
 		return;
-	obs_data_t *data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
+	OBSDataAutoRelease data = obs_data_create_from_json_file_safe(path.c_str(), "bak");
 	if (!data)
 		data = obs_data_create();
 	obs_data_set_int(data, key, val);
 	obs_data_save_json_safe(data, path.c_str(), "tmp", "bak");
-	obs_data_release(data);
 }
 
 /* Rahmenfarbe fuer Karten-Gruppen: aus der OBS-Palette (Window -> WindowText). */

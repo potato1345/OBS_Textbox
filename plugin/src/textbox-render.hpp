@@ -2,7 +2,7 @@
  * textbox-render.hpp — QPainter-basiertes Rendering von Textbox-Karten in QImages (v3).
  *
  * Zweck:
- *   - Definiert die Abmessungen der Karten (kTextboxCardWidth = 800, kTextboxCardHeight = 400).
+ *   - Kartenabmessungen (kTextboxCardWidth/-Height) kommen aus textbox-state.hpp.
  *   - Deklariert render_card zum Zeichnen von Karten mit Texten, Farbverläufen und Ecken.
  *
  * Hinweis: libobs-frei; wird auch in Standalone-Tests (test-render) verwendet.
@@ -14,12 +14,6 @@
 
 #include <QImage>
 #include <QtGlobal>
-
-/** Standardbreite einer nativ gerenderten Textbox-Karte in Pixeln. */
-inline constexpr int kTextboxCardWidth = 800;
-
-/** Standardhöhe einer nativ gerenderten Textbox-Karte in Pixeln. */
-inline constexpr int kTextboxCardHeight = 400;
 
 /**
  * Rendert eine TextboxCard als ARGB32-QImage mit transparentem Hintergrund.

@@ -11,7 +11,7 @@
 
 #include "textbox-state.hpp"
 
-#include <obs.h>
+#include <obs.hpp>
 #include <string>
 #include <vector>
 
@@ -21,7 +21,7 @@ namespace textbox_scene {
 std::string source_name(const std::string &card_id);
 
 /** Erzeugt obs_data_t mit den Einstellungen für eine Browser-Quelle. */
-obs_data_t *make_settings(const TextboxCard &card, const std::string &local_file);
+OBSDataAutoRelease make_settings(const std::string &local_file);
 
 /** Gesicherte Platzierung eines Karten-Items (für Undo eines Löschens). */
 struct SourcePlacement {
@@ -44,6 +44,9 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 /** Pushed Karten-Updates per javascript_event in alle Browser-Quellen aller
  * Szenen (Live-Text/Farbe ohne Reload). */
 void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings);
+
+/** Wie push_all_scenes, aber ohne events_listen-Heal (Live-Push beim Tippen). */
+void push_live(const TextboxCard &card, const TextboxSettings &settings);
 
 /** Schreibt die Karten-HTML neu und reloadt alle Browser-Quellen dieser Karte
  * in allen Szenen (Template-Wechsel = Document-Neuerstellung). */

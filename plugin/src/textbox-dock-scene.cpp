@@ -16,48 +16,16 @@
 #endif
 
 #include <algorithm>
-#include <cstring>
 
 namespace tb::ui {
 
-// Durchsucht alle Szenen nach einer Browser-Source zur Karten-ID und schiebt
-// die aktuellen Kartendaten per push_update (CSS-Vars + Event) live in den Browser.
-// Bewusst nicht textbox_scene::push_all_scenes: das heilt zusaetzlich events_listen
-// per obs_source_update (Browser-Quelle laedt neu) — hier laeuft jeder Tastendruck.
+// Schiebt die aktuellen Kartendaten per push_update (CSS-Vars + Event) live in den
+// Browser. Bewusst nicht textbox_scene::push_all_scenes: das heilt zusaetzlich
+// events_listen per obs_source_update (Browser-Quelle laedt neu) — hier laeuft
+// jeder Tastendruck.
 void push_card_live(const TextboxCard &card, const TextboxSettings &settings)
 {
-	const std::string name = textbox_scene::source_name(card.id);
-	const std::string legacy_name = "Textbox " + card.id;
-	std::vector<obs_scene_t *> scenes;
-	auto cb = [](void *param, obs_source_t *source) -> bool {
-		if (source && obs_source_is_scene(source)) {
-			auto *list = static_cast<std::vector<obs_scene_t *> *>(param);
-			if (obs_scene_t *sc = obs_scene_from_source(source))
-				list->push_back(sc);
-		}
-		return true;
-	};
-	obs_enum_sources(cb, &scenes);
-	if (scenes.empty())
-		obs_enum_scenes(cb, &scenes);
-
-	const std::string dir = textbox_html::cards_dir();
-	for (obs_scene_t *scene : scenes) {
-		obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str());
-		if (!item)
-			item = obs_scene_find_source(scene, legacy_name.c_str());
-		if (!item)
-			continue;
-		obs_source_t *src = obs_sceneitem_get_source(item);
-		if (!src)
-			continue;
-		const char *id = obs_source_get_unversioned_id(src);
-		if (!id)
-			id = obs_source_get_id(src);
-		if (!id || std::strcmp(id, "browser_source") != 0)
-			continue;
-		textbox_html::push_update(src, card, false, settings, dir);
-	}
+	textbox_scene::push_live(card, settings);
 }
 
 } // namespace tb::ui

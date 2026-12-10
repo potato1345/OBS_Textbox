@@ -883,8 +883,8 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 				// Schnell- und Farbprofile) — Restore ersetzt sie alle.
 				TextboxUndoData prev = self_ptr->state_.undo_data();
 				self_ptr->state_ = std::move(restored);
-				self_ptr->capture_undo_snapshot();
-				self_ptr->state_.undo_pre_ = std::move(prev);
+				self_ptr->state_.undo_capture_from(std::move(prev));
+				self_ptr->sync_undo_button();
 				self_ptr->save_state();
 				self_ptr->sync_all_cards_live(prev_ids);
 				if (*cancel)

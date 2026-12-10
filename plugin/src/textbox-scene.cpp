@@ -4,13 +4,12 @@
  * Zweck:
  *   - Verwaltet OBS-Browserquellen für Textbox-Karten in aktuellen oder allen Szenen.
  *   - Erzeugt die Quellen mit CEF-freundlichen Standardparametern (Breite, Höhe, FPS).
- *   - Behandelt automatische Migration alter Quellentypen und Präfixe (Textbox -> Textbox).
+ *   - Behandelt automatische Migration alter Quellentypen.
  *   - Aktualisiert Karten-Inhalte (HTML/CSS) oder blendet diese bei Leeren/Löschen aus.
  */
 
 #include "textbox-scene.hpp"
 #include "textbox-html.hpp"
-#include "textbox-render.hpp"
 #include "textbox-log.hpp"
 
 #include <plugin-support.h>
@@ -41,62 +40,67 @@ bool is_browser_source(const obs_source_t *src)
 	return id && std::strcmp(id, kBrowserSourceId) == 0;
 }
 
-// Callback für obs_enum_sources / obs_enum_scenes: sammelt alle Szenen-Sources.
+// Callback für obs_enum_sources / obs_enum_scenes: sammelt alle Szenen mit eigener
+// Referenz — die Enumeration hält ihre Referenz nur während des Callbacks.
 bool collect_scene_cb(void *param, obs_source_t *source)
 {
 	if (source && obs_source_is_scene(source)) {
-		auto *scenes = static_cast<std::vector<obs_scene_t *> *>(param);
-		if (obs_scene_t *scene = obs_scene_from_source(source))
-			scenes->push_back(scene);
+		auto *scenes = static_cast<std::vector<OBSSceneAutoRelease> *>(param);
+		if (obs_scene_t *scene = obs_scene_get_ref(obs_scene_from_source(source)))
+			scenes->emplace_back(scene);
 	}
 	return true;
 }
 
 // Sammelt alle Szenen über obs_enum_sources (und zusätzlich obs_enum_scenes, falls Szenen separat verwaltet werden).
-std::vector<obs_scene_t *> collect_all_scenes()
+std::vector<OBSSceneAutoRelease> collect_all_scenes()
 {
-	std::vector<obs_scene_t *> scenes;
+	std::vector<OBSSceneAutoRelease> scenes;
 	obs_enum_sources(collect_scene_cb, &scenes);
 	if (scenes.empty())
 		obs_enum_scenes(collect_scene_cb, &scenes);
 	return scenes;
 }
 
-// historischer Quellen-Name einer Karte (Fallback für Namens-Matching aus v1).
-std::string legacy_source_name(const std::string &card_id)
+// Ruft fn für die Browser-Source der Karte in jeder Szene auf, in der sie liegt.
+// obs_scene_find_source/obs_sceneitem_get_source liefern geborgte Pointer.
+template<typename Fn> void for_each_card_source(const std::string &name, Fn &&fn)
 {
-	return "Textbox " + card_id;
+	for (const OBSSceneAutoRelease &scene : collect_all_scenes()) {
+		obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str());
+		if (!item)
+			continue;
+		obs_source_t *src = obs_sceneitem_get_source(item);
+		if (!is_browser_source(src))
+			continue;
+		fn(src);
+	}
 }
 
-obs_sceneitem_t *find_card_sceneitem(obs_scene_t *scene, const std::string &card_id, bool migrate_name = true)
+// Ältere Quellen ohne "Listen for events" selbst-heilen, sonst bleibt der
+// Live-Push (javascript_event) ein No-Op. obs_source_update lädt die Quelle neu.
+void ensure_events_listen(obs_source_t *src, const std::string &name)
 {
-	const std::string name = source_name(card_id);
-	obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str());
-	if (item)
-		return item;
-	const std::string legacy = legacy_source_name(card_id);
-	item = obs_scene_find_source(scene, legacy.c_str());
-	if (item && migrate_name) {
-		obs_source_t *src = obs_sceneitem_get_source(item);
-		if (src && is_browser_source(src)) {
-			obs_source_set_name(src, name.c_str());
-			blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s'", legacy.c_str(), name.c_str());
-		}
+	OBSDataAutoRelease sd = obs_source_get_settings(src);
+	if (sd && !obs_data_get_bool(sd, "events_listen")) {
+		obs_data_set_bool(sd, "events_listen", true);
+		obs_source_update(src, sd);
+		blog(LOG_INFO, "[textbox] events_listen für '%s' aktiviert", name.c_str());
 	}
-	return item;
 }
 
 } // namespace
 
+// Frühere Versionen kannten ein eigenes v1-Namenspräfix; es ist identisch mit
+// dem heutigen Namen, ein zweiter Lookup findet daher nichts Neues.
 std::string source_name(const std::string &card_id)
 {
 	return "Textbox " + card_id;
 }
 
-obs_data_t *make_settings(const TextboxCard &card, const std::string &local_file)
+OBSDataAutoRelease make_settings(const std::string &local_file)
 {
-	(void)card;
-	obs_data_t *settings = obs_data_create();
+	OBSDataAutoRelease settings = obs_data_create();
 
 	obs_data_set_bool(settings, "is_local_file", true);
 	obs_data_set_string(settings, "local_file", local_file.c_str());
@@ -119,20 +123,18 @@ obs_data_t *make_settings(const TextboxCard &card, const std::string &local_file
 void send_to_current_scene(const TextboxCard &card, const TextboxSettings &settings, bool make_visible)
 {
 #ifdef ENABLE_FRONTEND_API
-	obs_source_t *scene_src = obs_frontend_get_current_scene();
+	OBSSourceAutoRelease scene_src = obs_frontend_get_current_scene();
 	if (!scene_src) {
 		blog(LOG_WARNING, "[textbox] Keine aktuelle Szene verfügbar");
 		return;
 	}
 
 	obs_scene_t *scene = obs_scene_from_source(scene_src);
-	if (!scene) {
-		obs_source_release(scene_src);
+	if (!scene)
 		return;
-	}
 
 	const std::string name = source_name(card.id);
-	obs_sceneitem_t *item = find_card_sceneitem(scene, card.id, true);
+	obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str());
 	if (item) {
 		// Nur bei explizitem "Zu Szene" einblenden — vom User ausgeblendete Items
 		// bleiben bei automatischen Pfaden ausgeblendet.
@@ -140,16 +142,7 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 			obs_sceneitem_set_visible(item, true);
 		obs_source_t *src = obs_sceneitem_get_source(item);
 		if (is_browser_source(src)) {
-			// Ältere Quellen ohne "Listen for events" selbst-heilen,
-			// sonst bleibt der Live-Push (javascript_event) ein No-Op.
-			obs_data_t *sd = obs_source_get_settings(src);
-			if (sd && !obs_data_get_bool(sd, "events_listen")) {
-				obs_data_set_bool(sd, "events_listen", true);
-				obs_source_update(src, sd);
-				blog(LOG_INFO, "[textbox] events_listen für '%s' aktiviert", name.c_str());
-			}
-			if (sd)
-				obs_data_release(sd);
+			ensure_events_listen(src, name);
 			std::string html_path;
 			if (textbox_html::write_card(card, html_path, settings)) {
 				tb_log("HTML geschrieben: " + html_path);
@@ -170,9 +163,8 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 			tb_log("HTML geschrieben: " + html_path);
 		}
 
-		obs_data_t *bs_settings = make_settings(card, html_path);
-		obs_source_t *src = obs_source_create(kBrowserSourceId, name.c_str(), bs_settings, nullptr);
-		obs_data_release(bs_settings);
+		OBSDataAutoRelease bs_settings = make_settings(html_path);
+		OBSSourceAutoRelease src = obs_source_create(kBrowserSourceId, name.c_str(), bs_settings, nullptr);
 
 		if (src) {
 			item = obs_scene_add(scene, src);
@@ -192,18 +184,16 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 				}
 				obs_sceneitem_set_pos(item, &pos);
 			}
-			obs_source_release(src);
 			blog(LOG_INFO, "[textbox] Browser-Quelle angelegt: %s (%s)", name.c_str(), html_path.c_str());
 		}
 	}
 
-	const char *scene_name = obs_source_get_name(obs_scene_get_source(scene));
+	const char *scene_name = obs_source_get_name(scene_src);
 	blog(LOG_INFO, "[textbox] Sende Karte '%s' an Szene '%s'", name.c_str(), scene_name ? scene_name : "");
-
-	obs_source_release(scene_src);
 #else
 	(void)card;
 	(void)settings;
+	(void)make_visible;
 #endif
 }
 
@@ -225,20 +215,9 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 		tb_log("HTML geschrieben: " + html_path);
 	}
 
-	const std::string name = source_name(card.id);
-	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
-
-	for (obs_scene_t *scene : scenes) {
-		obs_sceneitem_t *item = find_card_sceneitem(scene, card.id, true);
-		if (!item)
-			continue;
-
-		obs_source_t *src = obs_sceneitem_get_source(item);
-		if (!is_browser_source(src))
-			continue;
-
-		textbox_html::push_update(src, card, clear, settings, textbox_html::cards_dir());
-	}
+	const std::string dir = textbox_html::cards_dir();
+	for_each_card_source(source_name(card.id),
+			     [&](obs_source_t *src) { textbox_html::push_update(src, card, clear, settings, dir); });
 }
 
 // pushed Kartendaten (CSS-Vars + Event) in alle Szenen mit der Source.
@@ -246,26 +225,21 @@ void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings)
 {
 	// Text-/Farbänderungen live ohne Reload in allen Szenen pushen.
 	const std::string name = source_name(card.id);
-	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
 	const std::string dir = textbox_html::cards_dir();
-	for (obs_scene_t *scene : scenes) {
-		obs_sceneitem_t *item = find_card_sceneitem(scene, card.id, true);
-		if (!item)
-			continue;
-		obs_source_t *src = obs_sceneitem_get_source(item);
-		if (!is_browser_source(src))
-			continue;
-		obs_data_t *sd = obs_source_get_settings(src);
-		if (sd && !obs_data_get_bool(sd, "events_listen")) {
-			obs_data_set_bool(sd, "events_listen", true);
-			obs_source_update(src, sd);
-			blog(LOG_INFO, "[textbox] events_listen für '%s' aktiviert", name.c_str());
-		}
-		if (sd)
-			obs_data_release(sd);
+	for_each_card_source(name, [&](obs_source_t *src) {
+		ensure_events_listen(src, name);
 		textbox_html::push_update(src, card, false, settings, dir);
 		tb_log("Live-Push für '" + name + "'");
-	}
+	});
+}
+
+// Wie push_all_scenes, aber ohne events_listen-Heal: läuft bei jedem Tastendruck,
+// und der Heal würde die Browser-Quelle per obs_source_update neu laden.
+void push_live(const TextboxCard &card, const TextboxSettings &settings)
+{
+	const std::string dir = textbox_html::cards_dir();
+	for_each_card_source(source_name(card.id),
+			     [&](obs_source_t *src) { textbox_html::push_update(src, card, false, settings, dir); });
 }
 
 // triggert Reload der Browser-Sources in allen Szenen (neu injiziertes HTML).
@@ -277,28 +251,12 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 	}
 
 	const std::string name = source_name(card.id);
-	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
-
 	int reloaded = 0;
-	for (obs_scene_t *scene : scenes) {
-		obs_sceneitem_t *item = find_card_sceneitem(scene, card.id, true);
-		if (!item)
-			continue;
-		obs_source_t *src = obs_sceneitem_get_source(item);
-		if (!is_browser_source(src))
-			continue;
-		// Ältere Quellen ohne "Listen for events" selbst-heilen.
-		obs_data_t *sd = obs_source_get_settings(src);
-		if (sd && !obs_data_get_bool(sd, "events_listen")) {
-			obs_data_set_bool(sd, "events_listen", true);
-			obs_source_update(src, sd);
-			blog(LOG_INFO, "[textbox] events_listen für '%s' aktiviert", name.c_str());
-		}
-		if (sd)
-			obs_data_release(sd);
+	for_each_card_source(name, [&](obs_source_t *src) {
+		ensure_events_listen(src, name);
 		if (textbox_html::reload_browser_source(src))
 			++reloaded;
-	}
+	});
 	// Karten ohne Szenen-Quelle (nie "Zu Szene") bekommen nur die HTML-Datei —
 	// kein "0 Browser-Quelle(n)"-Eintrag im OBS-Log (sieht wie ein
 	// Startup-Fehler aus: Reload vor dem Laden der Szenensammlung).
@@ -346,25 +304,20 @@ std::vector<SourcePlacement> remove_everywhere(const std::string &card_id)
 {
 	std::vector<SourcePlacement> placements;
 	const std::string name = source_name(card_id);
-	const std::string legacy = legacy_source_name(card_id);
 	blog(LOG_INFO, "[textbox] Entferne Quelle '%s' aus allen Szenen", name.c_str());
-	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
 
-	for (obs_scene_t *scene : scenes) {
+	for (const OBSSceneAutoRelease &scene : collect_all_scenes()) {
 		// WICHTIG (libobs 32.2.2, in .deps verifiziert): obs_scene_find_source und
 		// obs_sceneitem_get_source geben BORROWTE Pointer zurueck (kein addref).
 		// obs_sceneitem_remove entlaedt das Item (ref 1->0) und das Item gibt
 		// beim Destroys seine Source-Ref frei. Eine weitere obs_source_release
 		// hier waere ein Double-Release (Crash). Daher: kein Release.
-		if (obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str())) {
+		// Schleife: auch mehrfach eingefügte Kopien derselben Quelle entfernen;
+		// entfernte Items sind aus der Szenenliste ausgehängt, sie endet also.
+		while (obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str())) {
 			if (is_browser_source(obs_sceneitem_get_source(item)))
 				placements.push_back(capture_placement(scene, item));
 			obs_sceneitem_remove(item);
-		}
-		if (obs_sceneitem_t *legacy_item = obs_scene_find_source(scene, legacy.c_str())) {
-			if (is_browser_source(obs_sceneitem_get_source(legacy_item)))
-				placements.push_back(capture_placement(scene, legacy_item));
-			obs_sceneitem_remove(legacy_item);
 		}
 	}
 	return placements;
@@ -382,41 +335,34 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 		tb_log("HTML geschrieben: " + html_path);
 
 	// Vorhandene (verwaiste) Quelle gleichen Namens wiederverwenden statt Duplikat.
-	obs_source_t *src = obs_get_source_by_name(name.c_str());
-	if (src && !is_browser_source(src)) {
-		obs_source_release(src);
+	OBSSourceAutoRelease src = obs_get_source_by_name(name.c_str());
+	if (src && !is_browser_source(src))
 		return 0;
-	}
-	if (!src) {
-		obs_data_t *bs_settings = make_settings(card, html_path);
-		src = obs_source_create(kBrowserSourceId, name.c_str(), bs_settings, nullptr);
-		obs_data_release(bs_settings);
-	}
+	if (!src)
+		src = obs_source_create(kBrowserSourceId, name.c_str(), make_settings(html_path), nullptr);
 	if (!src)
 		return 0;
 
 	int restored = 0;
 	for (const SourcePlacement &p : placements) {
-		obs_scene_t *scene = obs_get_scene_by_name(p.scene_name.c_str());
+		OBSSceneAutoRelease scene = obs_get_scene_by_name(p.scene_name.c_str());
 		if (!scene)
 			continue;
-		if (!obs_scene_find_source(scene, name.c_str())) {
-			if (obs_sceneitem_t *item = obs_scene_add(scene, src)) {
-				obs_sceneitem_set_info2(item, &p.info);
-				obs_sceneitem_set_crop(item, &p.crop);
-				obs_sceneitem_set_visible(item, p.visible);
-				if (p.order >= 0)
-					obs_sceneitem_set_order_position(item, p.order);
-				++restored;
-				blog(LOG_INFO, "[textbox] Quelle '%s' in Szene '%s' wiederhergestellt", name.c_str(),
-				     p.scene_name.c_str());
-			}
+		if (obs_scene_find_source(scene, name.c_str()))
+			continue;
+		if (obs_sceneitem_t *item = obs_scene_add(scene, src)) {
+			obs_sceneitem_set_info2(item, &p.info);
+			obs_sceneitem_set_crop(item, &p.crop);
+			obs_sceneitem_set_visible(item, p.visible);
+			if (p.order >= 0)
+				obs_sceneitem_set_order_position(item, p.order);
+			++restored;
+			blog(LOG_INFO, "[textbox] Quelle '%s' in Szene '%s' wiederhergestellt", name.c_str(),
+			     p.scene_name.c_str());
 		}
-		obs_scene_release(scene);
 	}
 	if (restored > 0)
 		textbox_html::push_update(src, card, false, settings, textbox_html::cards_dir());
-	obs_source_release(src);
 	return restored;
 }
 
@@ -425,16 +371,10 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 {
 	const std::string old_name = source_name(old_id);
 	const std::string new_name = source_name(card.id);
-	obs_source_t *src = obs_get_source_by_name(old_name.c_str());
-	if (!src)
+	OBSSourceAutoRelease src = obs_get_source_by_name(old_name.c_str());
+	if (!src || !is_browser_source(src))
 		return false;
-	if (!is_browser_source(src)) {
-		obs_source_release(src);
-		return false;
-	}
-	if (obs_source_t *clash = obs_get_source_by_name(new_name.c_str())) {
-		obs_source_release(clash);
-		obs_source_release(src);
+	if (OBSSourceAutoRelease clash = obs_get_source_by_name(new_name.c_str())) {
 		blog(LOG_WARNING, "[textbox] Umbenennen '%s' -> '%s' nicht möglich: Name belegt", old_name.c_str(),
 		     new_name.c_str());
 		return false;
@@ -445,12 +385,10 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 	if (textbox_html::write_card(card, html_path, settings))
 		tb_log("HTML geschrieben: " + html_path);
 	if (!html_path.empty()) {
-		obs_data_t *upd = obs_data_create();
+		OBSDataAutoRelease upd = obs_data_create();
 		obs_data_set_string(upd, "local_file", html_path.c_str());
 		obs_source_update(src, upd); // lädt die neue Datei (Browser-Reload)
-		obs_data_release(upd);
 	}
-	obs_source_release(src);
 	blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s' (Szenen-Items bleiben)", old_name.c_str(),
 	     new_name.c_str());
 	return true;
@@ -460,14 +398,9 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 bool source_exists(const std::string &card_id)
 {
 	const std::string name = source_name(card_id);
-	const std::string legacy = legacy_source_name(card_id);
-	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
-	for (obs_scene_t *scene : scenes) {
+	for (const OBSSceneAutoRelease &scene : collect_all_scenes()) {
 		obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str());
 		if (item && is_browser_source(obs_sceneitem_get_source(item)))
-			return true;
-		obs_sceneitem_t *legacy_item = obs_scene_find_source(scene, legacy.c_str());
-		if (legacy_item && is_browser_source(obs_sceneitem_get_source(legacy_item)))
 			return true;
 	}
 	return false;

@@ -268,6 +268,125 @@ nlohmann::json state_to_json(const TextboxState &s)
 	};
 }
 
+// Einstellungen aus "settings"; fehlende oder falsch typisierte Keys behalten den Default.
+TextboxSettings settings_from_json(const nlohmann::json &st)
+{
+	TextboxSettings loaded_settings;
+	if (st.contains("google_form_id") && st["google_form_id"].is_string())
+		loaded_settings.google_form_id = st["google_form_id"].get<std::string>();
+	if (st.contains("token_path") && st["token_path"].is_string()) {
+		const std::string tp = st["token_path"].get<std::string>();
+		if (!tp.empty())
+			loaded_settings.token_path = tp;
+	}
+	if (st.contains("openrouter_key_path") && st["openrouter_key_path"].is_string())
+		loaded_settings.openrouter_key_path = st["openrouter_key_path"].get<std::string>();
+	if (st.contains("markitdown_python") && st["markitdown_python"].is_string())
+		loaded_settings.markitdown_python = st["markitdown_python"].get<std::string>();
+	if (st.contains("animation_dir") && st["animation_dir"].is_string())
+		loaded_settings.animation_dir = st["animation_dir"].get<std::string>();
+	if (st.contains("referenz_path") && st["referenz_path"].is_string()) {
+		const std::string lp = st["referenz_path"].get<std::string>();
+		if (!lp.empty())
+			loaded_settings.referenz_path = lp;
+	}
+	if (st.contains("textbox_path") && st["textbox_path"].is_string())
+		loaded_settings.textbox_path = st["textbox_path"].get<std::string>();
+	if (st.contains("ai_system_prompt") && st["ai_system_prompt"].is_string())
+		loaded_settings.ai_system_prompt = st["ai_system_prompt"].get<std::string>();
+	if (st.contains("kopf_fields") && st["kopf_fields"].is_array()) {
+		for (const auto &kf : st["kopf_fields"]) {
+			if (kf.is_string())
+				loaded_settings.kopf_fields.push_back(kf.get<std::string>());
+		}
+	}
+	return loaded_settings;
+}
+
+TextboxQuickProfile quick_profile_from_json(const nlohmann::json &qp_item)
+{
+	TextboxQuickProfile qp;
+	if (qp_item.contains("name") && qp_item["name"].is_string())
+		qp.name = qp_item["name"].get<std::string>();
+	if (qp_item.contains("cards") && qp_item["cards"].is_array()) {
+		for (const auto &c_item : qp_item["cards"]) {
+			if (c_item.is_object())
+				qp.cards.push_back(card_from_json(c_item));
+		}
+	}
+	return qp;
+}
+
+// Ein Farbprofil aus "color_profiles"; Stilregeln ohne "type" bekommen ihn
+// aus dem Wert abgeleitet (ältere Dateien kannten das Feld nicht).
+TextboxProfile color_profile_from_json(const nlohmann::json &cp_item)
+{
+	TextboxProfile cp;
+	if (cp_item.contains("name") && cp_item["name"].is_string())
+		cp.name = cp_item["name"].get<std::string>();
+	if (cp_item.contains("text_color") && cp_item["text_color"].is_string())
+		cp.text_color = cp_item["text_color"].get<std::string>();
+	if (cp_item.contains("box_color") && cp_item["box_color"].is_string())
+		cp.box_color = cp_item["box_color"].get<std::string>();
+	if (cp_item.contains("corner_a") && cp_item["corner_a"].is_string())
+		cp.corner_a = cp_item["corner_a"].get<std::string>();
+	if (cp_item.contains("corner_b") && cp_item["corner_b"].is_string())
+		cp.corner_b = cp_item["corner_b"].get<std::string>();
+	if (cp_item.contains("corner_op_a") && cp_item["corner_op_a"].is_number_integer())
+		cp.corner_op_a = cp_item["corner_op_a"].get<int>();
+	if (cp_item.contains("corner_op_b") && cp_item["corner_op_b"].is_number_integer())
+		cp.corner_op_b = cp_item["corner_op_b"].get<int>();
+	if (cp_item.contains("text_opacity") && cp_item["text_opacity"].is_number_integer())
+		cp.text_opacity = cp_item["text_opacity"].get<int>();
+	if (cp_item.contains("box_opacity") && cp_item["box_opacity"].is_number_integer())
+		cp.box_opacity = cp_item["box_opacity"].get<int>();
+	if (cp_item.contains("rainbow") && cp_item["rainbow"].is_boolean())
+		cp.rainbow = cp_item["rainbow"].get<bool>();
+	if (cp_item.contains("style") && cp_item["style"].is_array()) {
+		for (const auto &s_item : cp_item["style"]) {
+			if (!s_item.is_object())
+				continue;
+			TextboxStyleRule rule;
+			if (s_item.contains("name") && s_item["name"].is_string())
+				rule.name = s_item["name"].get<std::string>();
+			if (s_item.contains("value") && s_item["value"].is_string())
+				rule.value = s_item["value"].get<std::string>();
+			if (s_item.contains("type") && s_item["type"].is_string())
+				rule.type = s_item["type"].get<std::string>();
+			else
+				rule.type = infer_style_type(rule.value);
+			if (!rule.name.empty())
+				cp.style.push_back(rule);
+		}
+	}
+	return cp;
+}
+
+// Karten aus "cards"; Fehlermeldung oder "" bei OK.
+std::string cards_from_json(const nlohmann::json &root, std::vector<TextboxCard> &loaded_cards)
+{
+	if (root.contains("cards")) {
+		if (!root["cards"].is_array())
+			return "Invalid 'cards' field in state JSON";
+
+		for (const auto &item : root["cards"]) {
+			if (!item.is_object())
+				return "Invalid card entry in state JSON";
+
+			loaded_cards.push_back(card_from_json(item));
+		}
+		// Doppelte IDs machen remove/rename/HTML-Pfade inkonsistent
+		// (zwei Karten teilen sich dieselbe <id>.html). Ablehn statt Stillstand.
+		for (std::size_t i = 0; i < loaded_cards.size(); ++i) {
+			for (std::size_t j = i + 1; j < loaded_cards.size(); ++j) {
+				if (loaded_cards[i].id == loaded_cards[j].id)
+					return "Duplicate card IDs in state JSON";
+			}
+		}
+	}
+	return "";
+}
+
 // deserialisiert den State aus JSON; Fehlermeldung oder "" bei OK.
 std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 {
@@ -289,123 +408,28 @@ std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 	}
 
 	TextboxSettings loaded_settings;
-	if (root.contains("settings") && root["settings"].is_object()) {
-		const auto &st = root["settings"];
-		if (st.contains("google_form_id") && st["google_form_id"].is_string())
-			loaded_settings.google_form_id = st["google_form_id"].get<std::string>();
-		if (st.contains("token_path") && st["token_path"].is_string()) {
-			const std::string tp = st["token_path"].get<std::string>();
-			if (!tp.empty())
-				loaded_settings.token_path = tp;
-		}
-		if (st.contains("openrouter_key_path") && st["openrouter_key_path"].is_string())
-			loaded_settings.openrouter_key_path = st["openrouter_key_path"].get<std::string>();
-		if (st.contains("markitdown_python") && st["markitdown_python"].is_string())
-			loaded_settings.markitdown_python = st["markitdown_python"].get<std::string>();
-		if (st.contains("animation_dir") && st["animation_dir"].is_string())
-			loaded_settings.animation_dir = st["animation_dir"].get<std::string>();
-		if (st.contains("referenz_path") && st["referenz_path"].is_string()) {
-			const std::string lp = st["referenz_path"].get<std::string>();
-			if (!lp.empty())
-				loaded_settings.referenz_path = lp;
-		}
-		if (st.contains("textbox_path") && st["textbox_path"].is_string())
-			loaded_settings.textbox_path = st["textbox_path"].get<std::string>();
-		if (st.contains("ai_system_prompt") && st["ai_system_prompt"].is_string())
-			loaded_settings.ai_system_prompt = st["ai_system_prompt"].get<std::string>();
-		if (st.contains("kopf_fields") && st["kopf_fields"].is_array()) {
-			for (const auto &kf : st["kopf_fields"]) {
-				if (kf.is_string())
-					loaded_settings.kopf_fields.push_back(kf.get<std::string>());
-			}
-		}
-	}
+	if (root.contains("settings") && root["settings"].is_object())
+		loaded_settings = settings_from_json(root["settings"]);
 
 	std::vector<TextboxQuickProfile> loaded_quick_profiles;
 	if (root.contains("quick_profiles") && root["quick_profiles"].is_array()) {
 		for (const auto &qp_item : root["quick_profiles"]) {
-			if (!qp_item.is_object())
-				continue;
-			TextboxQuickProfile qp;
-			if (qp_item.contains("name") && qp_item["name"].is_string())
-				qp.name = qp_item["name"].get<std::string>();
-			if (qp_item.contains("cards") && qp_item["cards"].is_array()) {
-				for (const auto &c_item : qp_item["cards"]) {
-					if (c_item.is_object())
-						qp.cards.push_back(card_from_json(c_item));
-				}
-			}
-			loaded_quick_profiles.push_back(std::move(qp));
+			if (qp_item.is_object())
+				loaded_quick_profiles.push_back(quick_profile_from_json(qp_item));
 		}
 	}
 
 	std::vector<TextboxProfile> loaded_color_profiles;
 	if (root.contains("color_profiles") && root["color_profiles"].is_array()) {
 		for (const auto &cp_item : root["color_profiles"]) {
-			if (!cp_item.is_object())
-				continue;
-			TextboxProfile cp;
-			if (cp_item.contains("name") && cp_item["name"].is_string())
-				cp.name = cp_item["name"].get<std::string>();
-			if (cp_item.contains("text_color") && cp_item["text_color"].is_string())
-				cp.text_color = cp_item["text_color"].get<std::string>();
-			if (cp_item.contains("box_color") && cp_item["box_color"].is_string())
-				cp.box_color = cp_item["box_color"].get<std::string>();
-			if (cp_item.contains("corner_a") && cp_item["corner_a"].is_string())
-				cp.corner_a = cp_item["corner_a"].get<std::string>();
-			if (cp_item.contains("corner_b") && cp_item["corner_b"].is_string())
-				cp.corner_b = cp_item["corner_b"].get<std::string>();
-			if (cp_item.contains("corner_op_a") && cp_item["corner_op_a"].is_number_integer())
-				cp.corner_op_a = cp_item["corner_op_a"].get<int>();
-			if (cp_item.contains("corner_op_b") && cp_item["corner_op_b"].is_number_integer())
-				cp.corner_op_b = cp_item["corner_op_b"].get<int>();
-			if (cp_item.contains("text_opacity") && cp_item["text_opacity"].is_number_integer())
-				cp.text_opacity = cp_item["text_opacity"].get<int>();
-			if (cp_item.contains("box_opacity") && cp_item["box_opacity"].is_number_integer())
-				cp.box_opacity = cp_item["box_opacity"].get<int>();
-			if (cp_item.contains("rainbow") && cp_item["rainbow"].is_boolean())
-				cp.rainbow = cp_item["rainbow"].get<bool>();
-			if (cp_item.contains("style") && cp_item["style"].is_array()) {
-				for (const auto &s_item : cp_item["style"]) {
-					if (!s_item.is_object())
-						continue;
-					TextboxStyleRule rule;
-					if (s_item.contains("name") && s_item["name"].is_string())
-						rule.name = s_item["name"].get<std::string>();
-					if (s_item.contains("value") && s_item["value"].is_string())
-						rule.value = s_item["value"].get<std::string>();
-					if (s_item.contains("type") && s_item["type"].is_string())
-						rule.type = s_item["type"].get<std::string>();
-					else
-						rule.type = infer_style_type(rule.value);
-					if (!rule.name.empty())
-						cp.style.push_back(rule);
-				}
-			}
-			loaded_color_profiles.push_back(std::move(cp));
+			if (cp_item.is_object())
+				loaded_color_profiles.push_back(color_profile_from_json(cp_item));
 		}
 	}
 
 	std::vector<TextboxCard> loaded_cards;
-	if (root.contains("cards")) {
-		if (!root["cards"].is_array())
-			return "Invalid 'cards' field in state JSON";
-
-		for (const auto &item : root["cards"]) {
-			if (!item.is_object())
-				return "Invalid card entry in state JSON";
-
-			loaded_cards.push_back(card_from_json(item));
-		}
-		// Doppelte IDs machen remove/rename/HTML-Pfade inkonsistent
-		// (zwei Karten teilen sich dieselbe <id>.html). Ablehn statt Stillstand.
-		for (std::size_t i = 0; i < loaded_cards.size(); ++i) {
-			for (std::size_t j = i + 1; j < loaded_cards.size(); ++j) {
-				if (loaded_cards[i].id == loaded_cards[j].id)
-					return "Duplicate card IDs in state JSON";
-			}
-		}
-	}
+	if (const std::string err = cards_from_json(root, loaded_cards); !err.empty())
+		return err;
 
 	update_next_id_from_cards(loaded_cards, loaded_next_id);
 
@@ -562,6 +586,12 @@ void TextboxState::undo_capture()
 	undo_post_ = TextboxUndoData{};
 	undo_available_ = true;
 	undo_post_recorded_ = false;
+}
+
+void TextboxState::undo_capture_from(TextboxUndoData pre)
+{
+	undo_capture();
+	undo_pre_ = std::move(pre);
 }
 
 void TextboxState::undo_record_post()
@@ -948,13 +978,13 @@ std::string textbox_profile_to_yaml(const TextboxProfile &p)
 	return yaml;
 }
 
-// YAML-Text -> Farbprofil; err bei Parse-Fehler.
-bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::string &err)
-{
-	std::istringstream iss(text);
-	std::string raw_line;
-	std::string parsed_name;
-	bool in_colors = false;
+namespace {
+
+// Zwischenstand beim Parsen eines Farbprofils. has_* merkt sich, ob ein Key
+// vorkam: nur vorhandene Keys überschreiben die TextboxProfile-Defaults.
+struct YamlProfileParse {
+	std::string name;
+	std::vector<TextboxStyleRule> style;
 	bool has_text_color = false;
 	bool has_box_color = false;
 	bool has_corner_a = false;
@@ -964,33 +994,85 @@ bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::
 	bool has_text_op = false;
 	bool has_box_op = false;
 	bool has_rainbow = false;
-	bool in_styles = false;
-	std::vector<TextboxStyleRule> parsed_style;
 	std::string raw_text_color;
 	std::string raw_box_color;
 	std::string raw_corner_a;
 	std::string raw_corner_b;
-	int parsed_corner_op_a = 255;
-	int parsed_corner_op_b = 255;
-	int parsed_text_op = 255;
-	int parsed_box_op = 255;
-	bool parsed_rainbow = false;
+	int corner_op_a = 255;
+	int corner_op_b = 255;
+	int text_op = 255;
+	int box_op = 255;
+	bool rainbow = false;
+};
 
-	auto parse_opacity_val = [](const std::string &v, int &out_val) {
-		if (v.empty())
+bool parse_opacity_val(const std::string &v, int &out_val)
+{
+	if (v.empty())
+		return false;
+	try {
+		std::size_t idx = 0;
+		const int n = std::stoi(v, &idx);
+		if (idx != v.size())
 			return false;
-		try {
-			std::size_t idx = 0;
-			const int n = std::stoi(v, &idx);
-			if (idx != v.size())
-				return false;
-			out_val = std::clamp(n, 0, 255);
-			return true;
-		} catch (...) {
-			return false;
+		out_val = std::clamp(n, 0, 255);
+		return true;
+	} catch (...) {
+		return false;
+	}
+}
+
+// Eine "key: value"-Zeile aus dem colors:-Block übernehmen; unbekannte Keys
+// und ungültige Deckkraft-/rainbow-Werte werden ignoriert.
+void yaml_apply_color_line(YamlProfileParse &p, const std::string &line)
+{
+	const auto colon_idx = line.find(':');
+	if (colon_idx == std::string::npos)
+		return;
+	const std::string key = trim_ws(line.substr(0, colon_idx));
+	const std::string val = strip_quotes(trim_ws(line.substr(colon_idx + 1)));
+	if (key == "textColor") {
+		p.has_text_color = true;
+		p.raw_text_color = val;
+	} else if (key == "cardOuterBg") {
+		p.has_box_color = true;
+		p.raw_box_color = val;
+	} else if (key == "cornerA") {
+		p.has_corner_a = true;
+		p.raw_corner_a = val;
+	} else if (key == "cornerB") {
+		p.has_corner_b = true;
+		p.raw_corner_b = val;
+	} else if (key == "cornerOpA") {
+		if (parse_opacity_val(val, p.corner_op_a))
+			p.has_corner_op_a = true;
+	} else if (key == "cornerOpB") {
+		if (parse_opacity_val(val, p.corner_op_b))
+			p.has_corner_op_b = true;
+	} else if (key == "textOp") {
+		if (parse_opacity_val(val, p.text_op))
+			p.has_text_op = true;
+	} else if (key == "boxOp") {
+		if (parse_opacity_val(val, p.box_op))
+			p.has_box_op = true;
+	} else if (key == "rainbow") {
+		if (textbox_iequals(val, "true") || val == "1") {
+			p.has_rainbow = true;
+			p.rainbow = true;
+		} else if (textbox_iequals(val, "false") || val == "0") {
+			p.has_rainbow = true;
+			p.rainbow = false;
 		}
-	};
+	}
+}
 
+// Zeilenweises Parsen: name, styles:-Block (name=wert) und colors:-Block.
+YamlProfileParse yaml_parse_profile_lines(const std::string &text)
+{
+	YamlProfileParse p;
+	std::istringstream iss(text);
+	std::string raw_line;
+	bool in_colors = false;
+	bool in_styles = false;
 	while (std::getline(iss, raw_line)) {
 		const std::string line = trim_ws(raw_line);
 		if (line.empty() || line[0] == '#')
@@ -998,12 +1080,12 @@ bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::
 
 		if (line.rfind("name:", 0) == 0) {
 			const std::string val = trim_ws(line.substr(5));
-			parsed_name = trim_ws(unquote(val));
+			p.name = trim_ws(unquote(val));
 			continue;
 		}
 		if (line.rfind("- name:", 0) == 0) {
 			const std::string val = trim_ws(line.substr(7));
-			parsed_name = trim_ws(unquote(val));
+			p.name = trim_ws(unquote(val));
 			continue;
 		}
 
@@ -1022,7 +1104,7 @@ bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::
 				rule.value = trim_ws(line.substr(eq_idx + 1));
 				rule.type = infer_style_type(rule.value);
 				if (!rule.name.empty())
-					parsed_style.push_back(rule);
+					p.style.push_back(rule);
 				continue;
 			}
 		}
@@ -1032,97 +1114,60 @@ bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::
 			continue;
 		}
 
-		if (in_colors) {
-			const auto colon_idx = line.find(':');
-			if (colon_idx != std::string::npos) {
-				const std::string key = trim_ws(line.substr(0, colon_idx));
-				const std::string val = strip_quotes(trim_ws(line.substr(colon_idx + 1)));
-				if (key == "textColor") {
-					has_text_color = true;
-					raw_text_color = val;
-				} else if (key == "cardOuterBg") {
-					has_box_color = true;
-					raw_box_color = val;
-				} else if (key == "cornerA") {
-					has_corner_a = true;
-					raw_corner_a = val;
-				} else if (key == "cornerB") {
-					has_corner_b = true;
-					raw_corner_b = val;
-				} else if (key == "cornerOpA") {
-					if (parse_opacity_val(val, parsed_corner_op_a))
-						has_corner_op_a = true;
-				} else if (key == "cornerOpB") {
-					if (parse_opacity_val(val, parsed_corner_op_b))
-						has_corner_op_b = true;
-				} else if (key == "textOp") {
-					if (parse_opacity_val(val, parsed_text_op))
-						has_text_op = true;
-				} else if (key == "boxOp") {
-					if (parse_opacity_val(val, parsed_box_op))
-						has_box_op = true;
-				} else if (key == "rainbow") {
-					if (textbox_iequals(val, "true") || val == "1") {
-						has_rainbow = true;
-						parsed_rainbow = true;
-					} else if (textbox_iequals(val, "false") || val == "0") {
-						has_rainbow = true;
-						parsed_rainbow = false;
-					}
-				}
-			}
-		}
+		if (in_colors)
+			yaml_apply_color_line(p, line);
 	}
+	return p;
+}
 
-	if (parsed_name.empty()) {
-		err = "Profilname fehlt.";
-		return false;
-	}
+// Pflichtfelder und Farbformate prüfen; Fehlertext oder "" bei OK.
+std::string yaml_validate_profile(const YamlProfileParse &p)
+{
+	if (p.name.empty())
+		return "Profilname fehlt.";
+	if (!p.has_text_color && !p.has_box_color)
+		return "Keine Farben gefunden (textColor / cardOuterBg).";
+	if (p.has_text_color && !is_valid_hex_color(p.raw_text_color))
+		return "Ungültige Farbformat: " + p.raw_text_color;
+	if (p.has_box_color && !is_valid_hex_color(p.raw_box_color))
+		return "Ungültige Farbformat: " + p.raw_box_color;
+	if (p.has_corner_a && !is_valid_hex_color(p.raw_corner_a))
+		return "Ungültige Farbformat: " + p.raw_corner_a;
+	if (p.has_corner_b && !is_valid_hex_color(p.raw_corner_b))
+		return "Ungültige Farbformat: " + p.raw_corner_b;
+	return "";
+}
 
-	if (!has_text_color && !has_box_color) {
-		err = "Keine Farben gefunden (textColor / cardOuterBg).";
-		return false;
-	}
+} // namespace
 
-	if (has_text_color && !is_valid_hex_color(raw_text_color)) {
-		err = "Ungültige Farbformat: " + raw_text_color;
-		return false;
-	}
-
-	if (has_box_color && !is_valid_hex_color(raw_box_color)) {
-		err = "Ungültige Farbformat: " + raw_box_color;
-		return false;
-	}
-
-	if (has_corner_a && !is_valid_hex_color(raw_corner_a)) {
-		err = "Ungültige Farbformat: " + raw_corner_a;
-		return false;
-	}
-
-	if (has_corner_b && !is_valid_hex_color(raw_corner_b)) {
-		err = "Ungültige Farbformat: " + raw_corner_b;
+// YAML-Text -> Farbprofil; err bei Parse-Fehler.
+bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::string &err)
+{
+	YamlProfileParse p = yaml_parse_profile_lines(text);
+	if (std::string msg = yaml_validate_profile(p); !msg.empty()) {
+		err = std::move(msg);
 		return false;
 	}
 
 	out = TextboxProfile{};
-	out.name = std::move(parsed_name);
-	out.style = std::move(parsed_style);
-	out.text_color = has_text_color ? std::move(raw_text_color) : "#000000";
-	out.box_color = has_box_color ? std::move(raw_box_color) : "#ffffff";
-	if (has_corner_a)
-		out.corner_a = std::move(raw_corner_a);
-	if (has_corner_b)
-		out.corner_b = std::move(raw_corner_b);
-	if (has_corner_op_a)
-		out.corner_op_a = parsed_corner_op_a;
-	if (has_corner_op_b)
-		out.corner_op_b = parsed_corner_op_b;
-	if (has_text_op)
-		out.text_opacity = parsed_text_op;
-	if (has_box_op)
-		out.box_opacity = parsed_box_op;
-	if (has_rainbow)
-		out.rainbow = parsed_rainbow;
+	out.name = std::move(p.name);
+	out.style = std::move(p.style);
+	out.text_color = p.has_text_color ? std::move(p.raw_text_color) : "#000000";
+	out.box_color = p.has_box_color ? std::move(p.raw_box_color) : "#ffffff";
+	if (p.has_corner_a)
+		out.corner_a = std::move(p.raw_corner_a);
+	if (p.has_corner_b)
+		out.corner_b = std::move(p.raw_corner_b);
+	if (p.has_corner_op_a)
+		out.corner_op_a = p.corner_op_a;
+	if (p.has_corner_op_b)
+		out.corner_op_b = p.corner_op_b;
+	if (p.has_text_op)
+		out.text_opacity = p.text_op;
+	if (p.has_box_op)
+		out.box_opacity = p.box_op;
+	if (p.has_rainbow)
+		out.rainbow = p.rainbow;
 	err.clear();
 	return true;
 }
