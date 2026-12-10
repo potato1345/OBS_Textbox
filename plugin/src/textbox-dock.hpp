@@ -48,6 +48,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <array>
 #include <vector>
 
 #include <QListWidget>
@@ -243,11 +244,15 @@ protected:
 	void make_import_handlers(ImportDialogUi &ui);
 	void wire_import_ai(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_ai_job(const ImportDialogUi &ui, const std::string &file_utf8, const std::string &api_key,
-				 const std::string &sys_prompt, const std::string &python_exe,
+				 const std::string &user_prompt, const std::string &python_exe,
 				 const std::string &referenz_path);
 	void wire_import_api(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_api_job(const ImportDialogUi &ui, const std::filesystem::path &cache_path,
 				  const std::filesystem::path &token_path, const std::string &form_id);
+	void wire_import_url(QDialog &dlg, const ImportDialogUi &ui);
+	void start_import_url_job(const ImportDialogUi &ui, const std::string &url);
+	// Zeilen eines Imports auf die Karten anwenden (Undo-Snapshot, Speichern, Szenen, Rebuild).
+	bool apply_import_lines(const std::vector<std::array<std::string, 3>> &lines);
 	void wire_import_file(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
 				   const QString &source_basename);

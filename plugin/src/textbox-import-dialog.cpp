@@ -49,6 +49,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <filesystem>
 #include <functional>
@@ -58,19 +59,47 @@
 using namespace tb::ui;
 
 namespace {
-// QTextEdit frisst Tab/Backtab (focusNextPrevChild ist protected). Subklasse
-// reicht die Tasten an die Dialog-Fokus-Kette weiter.
-struct PromptTabEdit : QPlainTextEdit {
-	explicit PromptTabEdit(const QString &text, QWidget *parent = nullptr) : QPlainTextEdit(text, parent) {}
-	void keyPressEvent(QKeyEvent *ke) override
-	{
-		if (ke->key() == Qt::Key_Tab || ke->key() == Qt::Key_Backtab) {
-			if (focusNextPrevChild(ke->key() == Qt::Key_Tab))
-				return;
-		}
-		QPlainTextEdit::keyPressEvent(ke);
+// Vorschau-Tabelle (Zeile 1..3) für AI- und generische Importe.
+QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int min_rows_px)
+{
+	auto *table = new QTableWidget(0, 3, parent);
+	table->setObjectName(object_name);
+	table->setHorizontalHeaderLabels({
+		QStringLiteral("Zeile 1"),
+		QStringLiteral("Zeile 2"),
+		QStringLiteral("Zeile 3"),
+	});
+	table->horizontalHeader()->setStretchLastSection(true);
+	table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+	table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+	table->verticalHeader()->setVisible(false);
+	table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	table->setSelectionBehavior(QAbstractItemView::SelectRows);
+	table->setMinimumHeight(min_rows_px);
+	return table;
+}
+
+void fill_lines_table(QTableWidget *table, const std::vector<std::array<std::string, 3>> &lines)
+{
+	table->setRowCount(static_cast<int>(lines.size()));
+	for (std::size_t r = 0; r < lines.size(); ++r) {
+		for (int col = 0; col < 3; ++col)
+			table->setItem(static_cast<int>(r), col,
+				       new QTableWidgetItem(
+					       QString::fromUtf8(lines[r][static_cast<std::size_t>(col)].c_str())));
 	}
-};
+}
+
+QString generic_summary(const textbox_import::GenericImport &gi, const QString &source)
+{
+	QString msg = QStringLiteral("Vorschau: %1 Einträge (%2, Quelle: %3)")
+			      .arg(gi.lines.size())
+			      .arg(QString::fromUtf8(gi.format.c_str()))
+			      .arg(source);
+	if (gi.truncated)
+		msg += QStringLiteral(" — gekürzt auf die ersten %1").arg(textbox_import::kGenericMaxCards);
+	return msg;
+}
 
 // Zählt die belegten Blöcke einer Einreichung (mindestens eines der Felder nr/zeilen/titel nicht leer).
 std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
@@ -103,7 +132,7 @@ struct TextboxDock::ImportDialogUi {
 	QLineEdit *ai_file_edit = nullptr;
 	QPushButton *ai_file_btn = nullptr;
 	QLineEdit *ai_key_edit = nullptr;
-	QPlainTextEdit *ai_prompt_edit = nullptr;
+	QLabel *ai_prompt_lbl = nullptr;
 	QPushButton *ai_start_btn = nullptr;
 	QLabel *ai_status_lbl = nullptr;
 	QGroupBox *ai_preview_group = nullptr;
@@ -111,6 +140,17 @@ struct TextboxDock::ImportDialogUi {
 	QTableWidget *ai_table = nullptr;
 	QPushButton *ai_apply_btn = nullptr;
 	QLabel *error_lbl = nullptr;
+	// Allgemeine URL-Quelle und generischer Datei-Import (Vorschau vor dem Übernehmen).
+	QLineEdit *url_edit = nullptr;
+	QPushButton *url_fetch_btn = nullptr;
+	QGroupBox *url_preview_group = nullptr;
+	QTableWidget *url_table = nullptr;
+	QPushButton *url_apply_btn = nullptr;
+	QGroupBox *file_preview_group = nullptr;
+	QTableWidget *file_table = nullptr;
+	QPushButton *file_apply_btn = nullptr;
+	std::shared_ptr<textbox_import::GenericImport> pending_url = std::make_shared<textbox_import::GenericImport>();
+	std::shared_ptr<textbox_import::GenericImport> pending_file = std::make_shared<textbox_import::GenericImport>();
 	std::shared_ptr<textbox_ai::AiResult> pending_ai_res;
 	std::shared_ptr<std::vector<textbox_import::TextboxService>> loaded_services;
 	std::function<std::vector<std::string>()> collect_all_field_names;
@@ -228,8 +268,9 @@ void TextboxDock::on_open_import_dialog()
 	ui.gui = gui_target_;
 	ui.cancel = cancel;
 	ui.job_cancel = job_cancel;
-	ui.set_jobs_enabled = [btns = std::vector<QPointer<QPushButton>>{ui.api_btn, ui.csv_btn, ui.ai_start_btn,
-									 ui.ai_apply_btn}](bool on) {
+	ui.set_jobs_enabled = [btns = std::vector<QPointer<QPushButton>>{
+				       ui.api_btn, ui.csv_btn, ui.ai_start_btn, ui.ai_apply_btn, ui.url_fetch_btn,
+				       ui.url_apply_btn, ui.file_apply_btn}](bool on) {
 		for (const auto &b : btns)
 			if (b)
 				b->setEnabled(on);
@@ -238,6 +279,7 @@ void TextboxDock::on_open_import_dialog()
 	make_import_handlers(ui);
 	wire_import_ai(dlg, ui);
 	wire_import_api(dlg, ui);
+	wire_import_url(dlg, ui);
 	wire_import_file(dlg, ui);
 
 	/* Enter in einem Eingabefeld darf keine beliebige Aktion ausloesen: QDialog
@@ -272,22 +314,77 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	google_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 	google_group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
-	auto *google_info = new QLabel(QStringLiteral("JSON-Antworten von einer URL laden"), google_group);
+	// Quelle: beliebige URL (JSON/CSV/Text) oder Google Forms mit OAuth.
+	auto *lbl_source = new QLabel(QStringLiteral("Quelle"), google_group);
+	lbl_source->setObjectName(QStringLiteral("tbFieldLabel"));
+	auto *source_combo = new QComboBox(google_group);
+	source_combo->setObjectName(QStringLiteral("tbUrlSource"));
+	source_combo->setAccessibleName(QStringLiteral("URL-Quelle"));
+	source_combo->addItem(QStringLiteral("Allgemeine URL (JSON, CSV, Text)"), QStringLiteral("url"));
+	source_combo->addItem(QStringLiteral("Google Forms (OAuth)"), QStringLiteral("google"));
+
+	auto *generic_panel = new QWidget(google_group);
+	auto *generic_layout = new QVBoxLayout(generic_panel);
+	generic_layout->setContentsMargins(0, 0, 0, 0);
+	generic_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
+	auto *lbl_url = new QLabel(QStringLiteral("URL"), generic_panel);
+	lbl_url->setObjectName(QStringLiteral("tbFieldLabel"));
+	auto *url_edit = new QLineEdit(QString::fromUtf8(state_.settings.data_url.c_str()), generic_panel);
+	url_edit->setObjectName(QStringLiteral("tbDataUrl"));
+	url_edit->setPlaceholderText(QStringLiteral("https://… oder file:///…"));
+	url_edit->setAccessibleName(QStringLiteral("Daten-URL"));
+	auto *url_hint = new QLabel(
+		QStringLiteral(
+			"JSON-Liste, CSV-Tabelle (erste Zeile = Kopfzeile) oder Text (Blöcke durch Leerzeilen). "
+			"Je Eintrag eine Karte: erster Wert → Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3."),
+		generic_panel);
+	url_hint->setObjectName(QStringLiteral("tbHint"));
+	url_hint->setWordWrap(true);
+	auto *url_fetch_btn = new QPushButton(QStringLiteral("Daten von URL holen"), generic_panel);
+	url_fetch_btn->setObjectName(QStringLiteral("tbBtnUrlFetch"));
+	url_fetch_btn->setIcon(palette_icon("download.svg"));
+	url_fetch_btn->setIconSize(QSize(22, 22));
+
+	auto *url_preview_group = new QGroupBox(QStringLiteral("Vorschau"), generic_panel);
+	auto *url_preview_layout = new QVBoxLayout(url_preview_group);
+	url_preview_layout->setContentsMargins(10, 14, 10, 10);
+	url_preview_layout->setSpacing(8);
+	auto *url_table =
+		make_lines_table(url_preview_group, QStringLiteral("tbUrlPreviewTable"), fontMetrics().height() * 10);
+	auto *url_apply_btn = new QPushButton(QStringLiteral("In Karten übernehmen"), url_preview_group);
+	url_apply_btn->setObjectName(QStringLiteral("tbBtnUrlApply"));
+	url_preview_layout->addWidget(url_table);
+	url_preview_layout->addWidget(url_apply_btn);
+	url_preview_group->setVisible(false);
+
+	generic_layout->addWidget(lbl_url);
+	generic_layout->addWidget(url_edit);
+	generic_layout->addWidget(url_hint);
+	generic_layout->addWidget(url_fetch_btn);
+
+	auto *google_panel = new QWidget(google_group);
+	auto *google_panel_layout = new QVBoxLayout(google_panel);
+	google_panel_layout->setContentsMargins(0, 0, 0, 0);
+	google_panel_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
+	auto *google_info = new QLabel(
+		QStringLiteral("Antworten eines Google-Formulars über die Forms-API laden (OAuth-Token nötig)."),
+		google_panel);
+	google_info->setObjectName(QStringLiteral("tbHint"));
 	google_info->setWordWrap(true);
 
-	auto *lbl_form_id = new QLabel(QStringLiteral("Form-ID"), google_group);
+	auto *lbl_form_id = new QLabel(QStringLiteral("Form-ID"), google_panel);
 	lbl_form_id->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string init_form_id = state_.settings.google_form_id;
-	auto *edit_form_id = new QLineEdit(QString::fromUtf8(init_form_id.c_str()), google_group);
+	auto *edit_form_id = new QLineEdit(QString::fromUtf8(init_form_id.c_str()), google_panel);
 	edit_form_id->setPlaceholderText(QStringLiteral("Google-Form-ID"));
 	edit_form_id->setAccessibleName(QStringLiteral("Google-Form-ID"));
 
-	auto *lbl_token_path = new QLabel(QStringLiteral("Token-Pfad"), google_group);
+	auto *lbl_token_path = new QLabel(QStringLiteral("Token-Pfad"), google_panel);
 	lbl_token_path->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string init_token_path = state_.settings.token_path.empty()
 						    ? textbox_import::default_token_path_str()
 						    : state_.settings.token_path;
-	auto *edit_token_path = new QLineEdit(QString::fromUtf8(init_token_path.c_str()), google_group);
+	auto *edit_token_path = new QLineEdit(QString::fromUtf8(init_token_path.c_str()), google_panel);
 	edit_token_path->setPlaceholderText(QString::fromUtf8(textbox_import::default_token_path_str()));
 	edit_token_path->setAccessibleName(QStringLiteral("OAuth-Token-Pfad"));
 
@@ -311,7 +408,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 		}
 	});
 
-	auto *api_btn = new QPushButton(QStringLiteral("Daten von URL holen"), google_group);
+	auto *api_btn = new QPushButton(QStringLiteral("Antworten von Google Forms holen"), google_panel);
 	api_btn->setObjectName(QStringLiteral("tbBtnApiImport"));
 	api_btn->setIcon(palette_icon("download.svg"));
 	api_btn->setIconSize(QSize(22, 22));
@@ -376,16 +473,51 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	kopf_layout->addWidget(service_apply_btn);
 	kopf_group->setVisible(false);
 
-	google_layout->addWidget(google_info);
-	google_layout->addWidget(lbl_form_id);
-	google_layout->addWidget(edit_form_id);
-	google_layout->addWidget(lbl_token_path);
-	google_layout->addWidget(edit_token_path);
-	google_layout->addWidget(api_btn);
+	google_panel_layout->addWidget(google_info);
+	google_panel_layout->addWidget(lbl_form_id);
+	google_panel_layout->addWidget(edit_form_id);
+	google_panel_layout->addWidget(lbl_token_path);
+	google_panel_layout->addWidget(edit_token_path);
+	google_panel_layout->addWidget(api_btn);
+
+	google_layout->addWidget(lbl_source);
+	google_layout->addWidget(source_combo);
+	google_layout->addWidget(generic_panel);
+	google_layout->addWidget(google_panel);
 	google_layout->addWidget(status_lbl);
+	google_layout->addWidget(url_preview_group);
+	// Einreichungs-/Kopfdaten-Auswahl bleibt quellenunabhängig sichtbar: auch
+	// Formular-Exporte aus dem Datei-Import landen hier.
 	google_layout->addWidget(kopf_group);
 	page_url->addWidget(google_group);
 	page_url->addStretch(1);
+
+	auto show_source = [this, source_combo, generic_panel, google_panel, url_preview_group](int idx) {
+		const QString key = source_combo->itemData(idx).toString();
+		const bool generic = key != QStringLiteral("google");
+		generic_panel->setVisible(generic);
+		google_panel->setVisible(!generic);
+		if (!generic)
+			url_preview_group->setVisible(false);
+		const std::string key_s = key.toStdString();
+		if (state_.settings.url_source != key_s) {
+			state_.settings.url_source = key_s;
+			save_state();
+		}
+	};
+	{
+		const QSignalBlocker block(source_combo);
+		source_combo->setCurrentIndex(effective_url_source(state_.settings) == "google" ? 1 : 0);
+	}
+	generic_panel->setVisible(source_combo->currentIndex() == 0);
+	google_panel->setVisible(source_combo->currentIndex() == 1);
+	connect(source_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, show_source);
+
+	ui.url_edit = url_edit;
+	ui.url_fetch_btn = url_fetch_btn;
+	ui.url_preview_group = url_preview_group;
+	ui.url_table = url_table;
+	ui.url_apply_btn = url_apply_btn;
 	ui.edit_form_id = edit_form_id;
 	ui.api_btn = api_btn;
 	ui.status_lbl = status_lbl;
@@ -400,11 +532,15 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 
 void TextboxDock::build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, ImportDialogUi &ui)
 {
-	// Seite „Datei-Import“ (CSV / XLSX / ZIP): Button vollbreit + Hinweis + Status
-	auto *csv_btn = new QPushButton(QStringLiteral("Datei importieren (CSV / XLSX / ZIP) …"), &dlg);
+	// Seite „Datei-Import“: Button vollbreit + Hinweis + Status + Vorschau (generische Dateien)
+	auto *csv_btn = new QPushButton(QStringLiteral("Datei importieren …"), &dlg);
 	csv_btn->setObjectName(QStringLiteral("tbBtnCsvImport"));
-	auto *csv_hint =
-		new QLabel(QStringLiteral("CSV/XLSX-Tabellen oder ZIP-Archive werden als Karten importiert."), &dlg);
+	auto *csv_hint = new QLabel(
+		QStringLiteral(
+			"Tabellen (CSV, TSV, XLSX, ZIP), JSON, Text/Markdown sowie PDF/DOCX (Text über MarkItDown, "
+			"ohne AI). Je Eintrag eine Karte: erster Wert → Zeile 1, zweiter → Zeile 2, weitere → Zeile 3. "
+			"Dokumente mit AI auswerten: Seite „AI-Import“."),
+		&dlg);
 	csv_hint->setObjectName(QStringLiteral("tbHint"));
 	csv_hint->setWordWrap(true);
 	/* Status des Datei-Imports auf der eigenen Seite; die Einreichungs-/
@@ -412,10 +548,26 @@ void TextboxDock::build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, I
 	auto *file_status_lbl = new QLabel(&dlg);
 	file_status_lbl->setObjectName(QStringLiteral("tbImportStatus"));
 	file_status_lbl->setWordWrap(true);
+	auto *file_preview_group = new QGroupBox(QStringLiteral("Vorschau"), &dlg);
+	auto *file_preview_layout = new QVBoxLayout(file_preview_group);
+	file_preview_layout->setContentsMargins(10, 14, 10, 10);
+	file_preview_layout->setSpacing(8);
+	auto *file_table =
+		make_lines_table(file_preview_group, QStringLiteral("tbFilePreviewTable"), fontMetrics().height() * 10);
+	auto *file_apply_btn = new QPushButton(QStringLiteral("In Karten übernehmen"), file_preview_group);
+	file_apply_btn->setObjectName(QStringLiteral("tbBtnFileApply"));
+	file_preview_layout->addWidget(file_table);
+	file_preview_layout->addWidget(file_apply_btn);
+	file_preview_group->setVisible(false);
+
 	page_file->addWidget(csv_btn);
 	page_file->addWidget(csv_hint);
 	page_file->addWidget(file_status_lbl);
+	page_file->addWidget(file_preview_group);
 	page_file->addStretch(1);
+	ui.file_preview_group = file_preview_group;
+	ui.file_table = file_table;
+	ui.file_apply_btn = file_apply_btn;
 	ui.csv_btn = csv_btn;
 	ui.file_status_lbl = file_status_lbl;
 }
@@ -471,42 +623,28 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 		ai_key_toggle->setText(now_visible ? QStringLiteral("Key zeigen") : QStringLiteral("Key verbergen"));
 	});
 
-	// Einklappbarer Master-Prompt (default ausgeklappt)
-	auto *prompt_group = new QGroupBox(QStringLiteral("Master-Prompt"), ai_group);
-	prompt_group->setObjectName(QStringLiteral("tbAnimGroup"));
-	prompt_group->setCheckable(true);
-	prompt_group->setChecked(true);
-	prompt_group->setAccessibleName(QStringLiteral("Master-Prompt ein/ausklappen"));
-	auto *prompt_group_layout = new QVBoxLayout(prompt_group);
-	prompt_group_layout->setContentsMargins(8, 8, 8, 8);
-	prompt_group_layout->setSpacing(tb_dialog_metrics::kCompactSpacing);
-
-	auto *prompt_body = new QWidget(prompt_group);
-	auto *prompt_body_layout = new QVBoxLayout(prompt_body);
-	prompt_body_layout->setContentsMargins(0, 0, 0, 0);
-	prompt_body_layout->setSpacing(tb_dialog_metrics::kCompactSpacing);
-
-	const std::string init_prompt = state_.settings.ai_system_prompt.empty() ? textbox_ai::kDefaultSystemPrompt
-										 : state_.settings.ai_system_prompt;
-	QPlainTextEdit *ai_prompt_edit = new PromptTabEdit(QString::fromUtf8(init_prompt.c_str()), prompt_body);
-	ai_prompt_edit->setObjectName(QStringLiteral("tbAiSystemPrompt"));
-	ai_prompt_edit->setAccessibleName(QStringLiteral("Master-Prompt"));
-	ai_prompt_edit->setFixedHeight(fontMetrics().height() * 8);
-
-	auto *ai_prompt_reset_btn = new QPushButton(QStringLiteral("Zurücksetzen"), prompt_body);
-	ai_prompt_reset_btn->setObjectName(QStringLiteral("tbBtnAiPromptReset"));
-	prompt_body_layout->addWidget(ai_prompt_edit);
-	prompt_body_layout->addWidget(ai_prompt_reset_btn);
-	prompt_body->setVisible(true);
-	prompt_group_layout->addWidget(prompt_body);
-	connect(prompt_group, &QGroupBox::toggled, prompt_body, &QWidget::setVisible);
-	ai_layout->addWidget(prompt_group);
-
-	connect(ai_prompt_reset_btn, &QPushButton::clicked, &dlg, [this, ai_prompt_edit]() {
-		ai_prompt_edit->setPlainText(QString::fromUtf8(textbox_ai::kDefaultSystemPrompt));
-		state_.settings.ai_system_prompt.clear();
-		save_state();
-	});
+	// Master-Prompt und Modell kommen aus den Einstellungen (Tab „AI-Import“).
+	QString prompt_info;
+	if (state_.settings.ai_prompt_file.empty()) {
+		prompt_info = QStringLiteral("Master-Prompt: neutrale Standardanweisung");
+	} else {
+		prompt_info = QStringLiteral("Master-Prompt: %1")
+				      .arg(QString::fromUtf8(std::filesystem::u8path(state_.settings.ai_prompt_file)
+								     .filename()
+								     .u8string()
+								     .c_str()));
+	}
+	prompt_info += QStringLiteral(" · Modell: %1")
+			       .arg(state_.settings.openrouter_model.empty()
+					    ? QStringLiteral("automatisch (kostenlos)")
+					    : QString::fromUtf8(state_.settings.openrouter_model.c_str()));
+	auto *ai_prompt_lbl =
+		new QLabel(prompt_info + QStringLiteral(" — ändern unter Einstellungen › AI-Import."), ai_group);
+	ai_prompt_lbl->setObjectName(QStringLiteral("tbHint"));
+	ai_prompt_lbl->setWordWrap(true);
+	if (!state_.settings.ai_prompt_file.empty())
+		ai_prompt_lbl->setToolTip(QString::fromUtf8(state_.settings.ai_prompt_file.c_str()));
+	ai_layout->addWidget(ai_prompt_lbl);
 
 	auto *ai_start_btn = new QPushButton(QStringLiteral("Starten"), ai_group);
 	ai_start_btn->setObjectName(QStringLiteral("tbBtnAiStart"));
@@ -537,20 +675,8 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ai_source_lbl->setObjectName(QStringLiteral("tbAiSourceLabel"));
 	ai_source_lbl->setWordWrap(true);
 
-	auto *ai_table = new QTableWidget(0, 3, ai_preview_group);
-	ai_table->setObjectName(QStringLiteral("tbAiPreviewTable"));
-	ai_table->setHorizontalHeaderLabels({
-		QStringLiteral("Zeile 1"),
-		QStringLiteral("Zeile 2"),
-		QStringLiteral("Zeile 3"),
-	});
-	ai_table->horizontalHeader()->setStretchLastSection(true);
-	ai_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-	ai_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-	ai_table->verticalHeader()->setVisible(false);
-	ai_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-	ai_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-	ai_table->setMinimumHeight(fontMetrics().height() * 10);
+	auto *ai_table =
+		make_lines_table(ai_preview_group, QStringLiteral("tbAiPreviewTable"), fontMetrics().height() * 10);
 
 	auto *ai_apply_btn = new QPushButton(QStringLiteral("Übernehmen"), ai_preview_group);
 	ai_apply_btn->setObjectName(QStringLiteral("tbBtnAiApply"));
@@ -566,7 +692,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ui.ai_file_edit = ai_file_edit;
 	ui.ai_file_btn = ai_file_btn;
 	ui.ai_key_edit = ai_key_edit;
-	ui.ai_prompt_edit = ai_prompt_edit;
+	ui.ai_prompt_lbl = ai_prompt_lbl;
 	ui.ai_start_btn = ai_start_btn;
 	ui.ai_status_lbl = ai_status_lbl;
 	ui.ai_preview_group = ai_preview_group;
@@ -893,15 +1019,14 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 	QPushButton *csv_btn = ui.csv_btn;
 	QLineEdit *ai_file_edit = ui.ai_file_edit;
 	QLineEdit *ai_key_edit = ui.ai_key_edit;
-	QPlainTextEdit *ai_prompt_edit = ui.ai_prompt_edit;
 	QPushButton *ai_start_btn = ui.ai_start_btn;
 	QLabel *ai_status_lbl = ui.ai_status_lbl;
 	QGroupBox *ai_preview_group = ui.ai_preview_group;
 	QPushButton *ai_apply_btn = ui.ai_apply_btn;
 	QLabel *error_lbl = ui.error_lbl;
 	connect(ai_start_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, ui, api_btn, csv_btn, ai_start_btn, ai_file_edit, ai_key_edit, ai_prompt_edit,
-		 ai_status_lbl, status_lbl, error_lbl, ai_preview_group]() {
+		[this, &dlg, ui, api_btn, csv_btn, ai_start_btn, ai_file_edit, ai_key_edit, ai_status_lbl, status_lbl,
+		 error_lbl, ai_preview_group]() {
 			QString doc_file = ai_file_edit->text().trimmed();
 			if (doc_file.isEmpty()) {
 				doc_file = QFileDialog::getOpenFileName(
@@ -913,10 +1038,19 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 				ai_file_edit->setText(doc_file);
 			}
 
-			const std::string prompt_str = ai_prompt_edit->toPlainText().trimmed().toUtf8().toStdString();
-			state_.settings.ai_system_prompt =
-				(prompt_str == textbox_ai::kDefaultSystemPrompt) ? "" : prompt_str;
-			save_state();
+			// Prompt-Datei bei jedem Start frisch lesen (Änderungen ohne Neustart wirksam);
+			// eine gesetzte, aber unlesbare Datei bricht ab statt still neutral zu laufen.
+			std::string prompt_err;
+			const std::string user_prompt =
+				textbox_ai::read_prompt_file(state_.settings.ai_prompt_file, prompt_err);
+			if (!prompt_err.empty()) {
+				const QString qerr = QString::fromUtf8(prompt_err.c_str());
+				error_lbl->setText(qerr);
+				error_lbl->setVisible(true);
+				ai_status_lbl->setText(qerr);
+				set_dock_status(qerr, true);
+				return;
+			}
 
 			const std::string file_utf8 = doc_file.toUtf8().toStdString();
 			const std::filesystem::path doc_fsp = std::filesystem::u8path(file_utf8);
@@ -924,8 +1058,6 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 						.arg(QString::fromUtf8(doc_fsp.filename().u8string().c_str())),
 					false);
 			const std::string api_key = ai_key_edit->text().trimmed().toUtf8().toStdString();
-			const std::string sys_prompt = prompt_str.empty() ? textbox_ai::kDefaultSystemPrompt
-									  : prompt_str;
 			const std::string python_exe = state_.settings.markitdown_python;
 			const std::string referenz_path = state_.settings.referenz_path;
 
@@ -936,25 +1068,16 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 			ai_status_lbl->setText(QStringLiteral("Text aus Dokument extrahieren..."));
 			status_lbl->setText(QStringLiteral("Text aus Dokument extrahieren..."));
 
-			start_import_ai_job(ui, file_utf8, api_key, sys_prompt, python_exe, referenz_path);
+			start_import_ai_job(ui, file_utf8, api_key, user_prompt, python_exe, referenz_path);
 		});
 
 	connect(ai_apply_btn, &QPushButton::clicked, &dlg, [this, &dlg, pending_ai_res]() {
 		if (pending_ai_res->items.empty())
 			return;
 
-		capture_undo_snapshot();
-
 		const std::size_t n = pending_ai_res->items.size();
-		apply_points_to_cards(state_, ai_points_to_lines(pending_ai_res->items), is_standard_card);
-
-		save_state();
-		for (std::size_t i = 0; i < state_.cards.size(); ++i) {
-			if (cancel_ && *cancel_)
-				return;
-			textbox_scene::update_everywhere(state_.cards[i], false, state_.settings);
-		}
-		rebuild_rows();
+		if (!apply_import_lines(ai_points_to_lines(pending_ai_res->items)))
+			return;
 
 		const QString label_q = QString::fromUtf8(pending_ai_res->model_label.c_str());
 		set_dock_status(QStringLiteral("AI-Import: %1 Einträge (Quelle: %2)").arg(n).arg(label_q), false);
@@ -963,9 +1086,10 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 }
 
 void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::string &file_utf8,
-				      const std::string &api_key, const std::string &sys_prompt,
+				      const std::string &api_key, const std::string &user_prompt,
 				      const std::string &python_exe, const std::string &referenz_path)
 {
+	const std::string model = state_.settings.openrouter_model;
 	QLabel *status_lbl = ui.status_lbl;
 	QLabel *ai_status_lbl = ui.ai_status_lbl;
 	QGroupBox *ai_preview_group = ui.ai_preview_group;
@@ -981,8 +1105,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 	const auto job_cancel = ui.job_cancel;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
 	std::thread([cancel, job_cancel, self_ptr, gui, set_jobs_enabled, dlg_ptr, ai_status_lbl, status_lbl, error_lbl,
-		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, api_key, sys_prompt,
-		     python_exe, referenz_path]() {
+		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, api_key, user_prompt,
+		     python_exe, referenz_path, model]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
@@ -1017,8 +1141,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			if (!api_key.empty()) {
 				blog(LOG_INFO, "[textbox] AI-Import: Verwende OpenRouter LLM");
 				try {
-					ai_res = textbox_ai::process_with_llm(api_key, text, sys_prompt, referenz_path,
-									      post_progress, job_cancel);
+					ai_res = textbox_ai::process_with_llm(api_key, text, user_prompt, referenz_path,
+									      post_progress, job_cancel, model);
 					if (*cancel)
 						return;
 				} catch (const std::exception &llm_ex) {
@@ -1187,19 +1311,132 @@ void TextboxDock::start_import_api_job(const ImportDialogUi &ui, const std::file
 	}).detach();
 }
 
+bool TextboxDock::apply_import_lines(const std::vector<std::array<std::string, 3>> &lines)
+{
+	if (lines.empty())
+		return false;
+	capture_undo_snapshot();
+	apply_points_to_cards(state_, lines, is_standard_card);
+	save_state();
+	for (std::size_t i = 0; i < state_.cards.size(); ++i) {
+		if (cancel_ && *cancel_)
+			return false;
+		textbox_scene::update_everywhere(state_.cards[i], false, state_.settings);
+	}
+	rebuild_rows();
+	return true;
+}
+
+void TextboxDock::wire_import_url(QDialog &dlg, const ImportDialogUi &ui)
+{
+	QLineEdit *url_edit = ui.url_edit;
+	QPushButton *url_fetch_btn = ui.url_fetch_btn;
+	QPushButton *url_apply_btn = ui.url_apply_btn;
+	QLabel *status_lbl = ui.status_lbl;
+	QLabel *error_lbl = ui.error_lbl;
+	QGroupBox *url_preview_group = ui.url_preview_group;
+	const auto pending_url = ui.pending_url;
+
+	connect(url_fetch_btn, &QPushButton::clicked, &dlg,
+		[this, ui, url_edit, status_lbl, error_lbl, url_preview_group]() {
+			const std::string url = url_edit->text().trimmed().toUtf8().toStdString();
+			if (state_.settings.data_url != url) {
+				state_.settings.data_url = url;
+				save_state();
+			}
+			if (url.empty()) {
+				const QString msg = QStringLiteral("Bitte zuerst eine URL eintragen.");
+				status_lbl->setText(msg);
+				error_lbl->setText(msg);
+				error_lbl->setVisible(true);
+				set_dock_status(msg, true);
+				return;
+			}
+			ui.set_jobs_enabled(false);
+			error_lbl->clear();
+			error_lbl->setVisible(false);
+			url_preview_group->setVisible(false);
+			status_lbl->setText(QStringLiteral("Lade …"));
+			start_import_url_job(ui, url);
+		});
+
+	connect(url_apply_btn, &QPushButton::clicked, &dlg, [this, &dlg, pending_url]() {
+		const std::size_t n = pending_url->lines.size();
+		if (!apply_import_lines(pending_url->lines))
+			return;
+		set_dock_status(QStringLiteral("URL-Import: %1 Einträge übernommen").arg(n), false);
+		dlg.accept();
+	});
+}
+
+void TextboxDock::start_import_url_job(const ImportDialogUi &ui, const std::string &url)
+{
+	QLabel *status_lbl = ui.status_lbl;
+	QGroupBox *url_preview_group = ui.url_preview_group;
+	QTableWidget *url_table = ui.url_table;
+	const auto pending_url = ui.pending_url;
+	const auto set_jobs_enabled = ui.set_jobs_enabled;
+	const auto handle_error = ui.handle_error;
+	const auto dlg_ptr = ui.dlg_ptr;
+	const auto self_ptr = ui.self_ptr;
+	const auto gui = ui.gui;
+	const auto cancel = ui.cancel;
+	const auto job_cancel = ui.job_cancel;
+	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, handle_error, status_lbl,
+		     url_preview_group, url_table, pending_url, url]() {
+		ActiveJobGuard job_guard;
+		if (*cancel || *job_cancel)
+			return;
+		textbox_text::HttpCancelScope http_cancel(cancel.get(), job_cancel.get());
+
+		std::string err_msg;
+		textbox_import::GenericImport gi;
+		bool ok = false;
+		if (auto fetched = textbox_import::fetch_url(url, &err_msg)) {
+			const auto fmt = textbox_import::detect_generic_format(fetched->body, fetched->content_type,
+									       fetched->name);
+			ok = textbox_import::parse_generic(fetched->body, fmt, gi, &err_msg) ==
+			     textbox_import::ImportError::None;
+		}
+		if (*cancel)
+			return;
+
+		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, handle_error, status_lbl, url_preview_group,
+			   url_table, pending_url, ok, gi = std::move(gi), err_msg = std::move(err_msg)]() mutable {
+			if (*cancel || !self_ptr || !dlg_ptr)
+				return;
+			set_jobs_enabled(true);
+			if (!ok) {
+				handle_error(err_msg.empty() ? "Keine Einträge gefunden." : err_msg);
+				return;
+			}
+			*pending_url = std::move(gi);
+			fill_lines_table(url_table, pending_url->lines);
+			url_preview_group->setVisible(true);
+			const QString msg = generic_summary(*pending_url, QStringLiteral("URL"));
+			status_lbl->setText(msg);
+			self_ptr->set_dock_status(msg, false);
+		});
+	}).detach();
+}
+
 void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 {
-	QPushButton *api_btn = ui.api_btn;
-	QLabel *status_lbl = ui.status_lbl;
 	QPushButton *csv_btn = ui.csv_btn;
+	QLabel *status_lbl = ui.status_lbl;
 	QLabel *file_status_lbl = ui.file_status_lbl;
 	QLabel *error_lbl = ui.error_lbl;
+	QGroupBox *file_preview_group = ui.file_preview_group;
+	QPushButton *file_apply_btn = ui.file_apply_btn;
+	const auto pending_file = ui.pending_file;
 	connect(csv_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, ui, api_btn, csv_btn, status_lbl, file_status_lbl, error_lbl]() {
+		[this, &dlg, ui, status_lbl, file_status_lbl, error_lbl, file_preview_group]() {
 			const QString file_name = QFileDialog::getOpenFileName(
 				&dlg, QStringLiteral("Datei importieren"), QString(),
 				QStringLiteral(
-					"CSV-Dateien (*.csv);;Excel-Dateien (*.xlsx);;ZIP-Archive (*.zip);;Alle Dateien (*.*)"),
+					"Alle unterstützten Dateien (*.csv *.tsv *.xlsx *.zip *.json *.txt *.md "
+					"*.pdf *.docx);;Tabellen (*.csv *.tsv *.xlsx *.zip);;JSON (*.json);;"
+					"Text/Markdown (*.txt *.md);;Dokumente (*.pdf *.docx);;Alle Dateien (*.*)"),
 				nullptr, dialog_options());
 			if (file_name.isEmpty())
 				return;
@@ -1207,6 +1444,7 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 			ui.set_jobs_enabled(false);
 			error_lbl->clear();
 			error_lbl->setVisible(false);
+			file_preview_group->setVisible(false);
 			status_lbl->setText(QStringLiteral("Importiere Datei …"));
 			file_status_lbl->setText(QStringLiteral("Importiere Datei …"));
 
@@ -1215,6 +1453,14 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 
 			start_import_file_job(ui, path, source_basename);
 		});
+
+	connect(file_apply_btn, &QPushButton::clicked, &dlg, [this, &dlg, pending_file]() {
+		const std::size_t n = pending_file->lines.size();
+		if (!apply_import_lines(pending_file->lines))
+			return;
+		set_dock_status(QStringLiteral("Datei-Import: %1 Einträge übernommen").arg(n), false);
+		dlg.accept();
+	});
 }
 
 void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
@@ -1228,35 +1474,80 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 	const auto gui = ui.gui;
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
+	QLabel *file_status_lbl = ui.file_status_lbl;
+	QGroupBox *file_preview_group = ui.file_preview_group;
+	QTableWidget *file_table = ui.file_table;
+	const auto pending_file = ui.pending_file;
+	const std::string python_exe = state_.settings.markitdown_python;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
 	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, path, source_basename,
-		     handle_success, handle_error]() {
+		     handle_success, handle_error, file_status_lbl, file_preview_group, file_table, pending_file,
+		     python_exe]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
 
+		std::string ext = path.extension().u8string();
+		std::transform(ext.begin(), ext.end(), ext.begin(),
+			       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+
+		// Formular-Exporte (Spalten "1. …") behalten ihren Einreichungs-Weg; alles
+		// andere geht generisch mit Vorschau.
 		textbox_import::TextboxImportResult res;
+		textbox_import::GenericImport gi;
 		std::string err_msg;
-		const auto err = textbox_import::parse_answers_file(path, res, nullptr, &err_msg);
+		auto err = textbox_import::ImportError::Format;
+		bool generic = true;
+		if (ext == ".csv" || ext == ".xlsx" || ext == ".zip") {
+			err = textbox_import::parse_answers_file(path, res, nullptr, &err_msg);
+			generic = err == textbox_import::ImportError::Format;
+		}
+		if (generic) {
+			err_msg.clear();
+			if (ext == ".pdf" || ext == ".docx") {
+				const std::string text = textbox_ai::extract_document_text(path.u8string(), python_exe,
+											   err_msg, job_cancel);
+				if (*cancel)
+					return;
+				err = text.empty()
+					      ? textbox_import::ImportError::File
+					      : textbox_import::parse_generic(text, textbox_import::GenericFormat::Text,
+									      gi, &err_msg);
+				if (text.empty() && err_msg.empty())
+					err_msg = "Kein Text im Dokument gefunden.";
+			} else {
+				err = textbox_import::parse_generic_file(path, gi, &err_msg);
+			}
+		}
 
 		if (*cancel)
 			return;
 
-		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, err, res = std::move(res),
-			   err_msg = std::move(err_msg), source_basename, handle_success, handle_error]() {
+		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, err, generic, res = std::move(res),
+			   gi = std::move(gi), err_msg = std::move(err_msg), source_basename, handle_success,
+			   handle_error, file_status_lbl, file_preview_group, file_table, pending_file]() mutable {
 			if (*cancel || !self_ptr || !dlg_ptr)
 				return;
 			set_jobs_enabled(true);
-			if (err == textbox_import::ImportError::None) {
-				handle_success(res, source_basename);
-			} else {
+			if (err != textbox_import::ImportError::None) {
 				const std::string base_utf8 = source_basename.toUtf8().toStdString();
 				const std::string full_err =
 					(!base_utf8.empty() && err_msg.find(base_utf8) == std::string::npos)
 						? (base_utf8 + ": " + err_msg)
 						: err_msg;
 				handle_error(full_err);
+				return;
 			}
+			if (!generic) {
+				handle_success(res, source_basename);
+				return;
+			}
+			*pending_file = std::move(gi);
+			fill_lines_table(file_table, pending_file->lines);
+			file_preview_group->setVisible(true);
+			const QString msg = generic_summary(*pending_file, source_basename);
+			file_status_lbl->setText(msg);
+			self_ptr->set_dock_status(msg, false);
 		});
 	}).detach();
 }

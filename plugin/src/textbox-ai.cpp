@@ -777,15 +777,46 @@ void enrich_titles_from_reference(std::vector<AiPoint> &items,
 	}
 }
 
-AiResult process_with_llm(const std::string &api_key, const std::string &document_text,
-			  const std::string &system_prompt, const std::string &referenz_path,
-			  std::function<void(const std::string &)> on_progress,
-			  std::shared_ptr<std::atomic<bool>> cancel)
+std::string build_system_prompt(const std::string &user_prompt)
+{
+	const std::string task = trim_str(user_prompt);
+	return (task.empty() ? std::string(kNeutralTask) : task) + "\n\n" + kOutputContract;
+}
+
+std::string read_prompt_file(const std::string &path, std::string &err)
+{
+	err.clear();
+	if (trim_str(path).empty())
+		return "";
+	std::error_code ec;
+	const std::filesystem::path fsp = std::filesystem::u8path(path);
+	const auto sz = std::filesystem::file_size(fsp, ec);
+	if (ec) {
+		err = "Master-Prompt-Datei nicht gefunden: " + path;
+		return "";
+	}
+	if (sz > 1024 * 1024) {
+		err = "Master-Prompt-Datei zu groß (mehr als 1 MB): " + path;
+		return "";
+	}
+	std::string text = read_file_utf8(path);
+	if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
+	    static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF)
+		text.erase(0, 3);
+	if (trim_str(text).empty())
+		err = "Master-Prompt-Datei ist leer: " + path;
+	return text;
+}
+
+AiResult process_with_llm(const std::string &api_key, const std::string &document_text, const std::string &user_prompt,
+			  const std::string &referenz_path, std::function<void(const std::string &)> on_progress,
+			  std::shared_ptr<std::atomic<bool>> cancel, const std::string &model)
 {
 #ifndef _WIN32
 	(void)api_key;
 	(void)document_text;
-	(void)system_prompt;
+	(void)user_prompt;
+	(void)model;
 	(void)referenz_path;
 	(void)on_progress;
 	(void)cancel;
@@ -798,31 +829,37 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 	const textbox_text::HttpCancelFlags outer = textbox_text::http_cancel_flags();
 	textbox_text::HttpCancelScope cancel_scope(cancel ? cancel.get() : outer.a, cancel ? outer.a : outer.b);
 
-	if (on_progress)
-		on_progress("Ermittle verfügbare freie Modelle...");
+	// Fest eingestelltes Modell: keine Modellliste, nur dieses Modell (mit Retry).
+	std::vector<std::string> free_models;
+	if (const std::string fixed = trim_str(model); !fixed.empty()) {
+		free_models.push_back(fixed);
+	} else {
+		if (on_progress)
+			on_progress("Ermittle verfügbare freie Modelle...");
 
-	const std::wstring auth_hdr = L"Authorization: Bearer " + utf8_to_wide(api_key) + L"\r\n";
-	const HttpResp models_resp = winhttp_call("GET", "https://openrouter.ai/api/v1/models", auth_hdr, "", 30000);
-	if (cancel && cancel->load())
-		return {};
-	if (!models_resp.net_err.empty()) {
-		throw std::runtime_error("Konnte Modellliste nicht abrufen (" + models_resp.net_err + ")");
-	}
-	if (models_resp.status != 200) {
-		throw std::runtime_error("Konnte Modellliste nicht abrufen (HTTP " +
-					 std::to_string(models_resp.status) + ")");
+		const std::wstring auth_hdr = L"Authorization: Bearer " + utf8_to_wide(api_key) + L"\r\n";
+		const HttpResp models_resp =
+			winhttp_call("GET", "https://openrouter.ai/api/v1/models", auth_hdr, "", 30000);
+		if (cancel && cancel->load())
+			return {};
+		if (!models_resp.net_err.empty()) {
+			throw std::runtime_error("Konnte Modellliste nicht abrufen (" + models_resp.net_err + ")");
+		}
+		if (models_resp.status != 200) {
+			throw std::runtime_error("Konnte Modellliste nicht abrufen (HTTP " +
+						 std::to_string(models_resp.status) + ")");
+		}
+
+		const nlohmann::json models_json = nlohmann::json::parse(models_resp.body, nullptr, false);
+		free_models = discover_free_models(models_json);
+		if (free_models.empty()) {
+			throw std::runtime_error("Keine kostenlosen Modelle auf OpenRouter verfügbar.");
+		}
+		if (free_models.size() > 6)
+			free_models.resize(6);
 	}
 
-	const nlohmann::json models_json = nlohmann::json::parse(models_resp.body, nullptr, false);
-	std::vector<std::string> free_models = discover_free_models(models_json);
-	if (free_models.empty()) {
-		throw std::runtime_error("Keine kostenlosen Modelle auf OpenRouter verfügbar.");
-	}
-	if (free_models.size() > 6)
-		free_models.resize(6);
-
-	const std::string sys_prompt = trim_str(system_prompt).empty() ? std::string(kDefaultSystemPrompt)
-								       : system_prompt;
+	const std::string sys_prompt = build_system_prompt(user_prompt);
 	const std::string user_text = "Daten:\n" + document_text;
 	const std::wstring post_hdrs =
 		L"Authorization: Bearer " + utf8_to_wide(api_key) +
@@ -975,11 +1012,10 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 #endif
 }
 
-AiResult process_with_llm(const std::string &api_key, const std::string &document_text,
-			  const std::string &system_prompt, const std::string &referenz_path,
-			  std::function<void(const std::string &)> on_progress)
+AiResult process_with_llm(const std::string &api_key, const std::string &document_text, const std::string &user_prompt,
+			  const std::string &referenz_path, std::function<void(const std::string &)> on_progress)
 {
-	return process_with_llm(api_key, document_text, system_prompt, referenz_path, std::move(on_progress), nullptr);
+	return process_with_llm(api_key, document_text, user_prompt, referenz_path, std::move(on_progress), nullptr);
 }
 
 namespace {

@@ -897,6 +897,16 @@ void TextboxDock::load_state_with_recovery()
 		}
 		save_state();
 	}
+
+	// Früher im Import-Dialog gespeicherter Prompt -> Prompt-Datei (die Einstellung lebt jetzt dort).
+	if (err.empty() && !load_suspect && !state_path_.empty()) {
+		std::string written;
+		const std::string cfg_dir = std::filesystem::u8path(state_path_).parent_path().u8string();
+		if (migrate_legacy_ai_prompt(state_.settings, cfg_dir, written)) {
+			blog(LOG_INFO, "[textbox] Bisherigen AI-Prompt nach %s übernommen", written.c_str());
+			save_state();
+		}
+	}
 }
 
 void TextboxDock::refreshTheme()

@@ -138,6 +138,15 @@ install(
   FILES_MATCHING PATTERN "*.webp" PATTERN "*.gif" PATTERN "*.png" PATTERN "*.md"
 )
 
+# Beispiel-Prompts für den AI-Import (nur Vorlagen, nicht automatisch aktiv).
+install(
+  DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/examples/"
+  DESTINATION "${CMAKE_PROJECT_NAME}/data/examples"
+  COMPONENT Runtime
+  OPTIONAL
+  FILES_MATCHING PATTERN "*.md" PATTERN "*.txt"
+)
+
 enable_testing()
 
 add_executable(

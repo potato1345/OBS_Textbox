@@ -648,6 +648,138 @@ int main()
 		check(ok, "24. IMP-X4/X2 fields in XLSX/ZIP identisch + leere FORM-ID Fehlermeldung", api_err);
 	}
 
+	// 25. Generisch: JSON-Liste von Objekten -> Titel zuerst, Rest in Dateireihenfolge
+	{
+		GenericImport gi;
+		std::string err;
+		const auto e = parse_generic(R"({"meta": {"x": 1}, "items": [
+  {"nr": 101, "title": "Beginn", "info": "Begrüßung", "extra": "A", "tags": ["x", "y"]},
+  {"name": "Predigt", "sprecher": "Gast", "dauer": 25.5},
+  {"zeile1": "Lied", "zeile2": "", "zeile3": "Titel"},
+  {"title": null, "nested": {"a": 1}},
+  {"title": "Ende", "nr": "", "info": "Gamma"},
+  "Schluss"
+]})",
+					     GenericFormat::Auto, gi, &err);
+		const bool ok = e == ImportError::None && gi.format == "JSON" && gi.lines.size() == 5 &&
+				gi.lines[0] == std::array<std::string, 3>{"Beginn", "101", "Begrüßung · A · x, y"} &&
+				gi.lines[1] == std::array<std::string, 3>{"Predigt", "Gast", "25.5"} &&
+				gi.lines[2] == std::array<std::string, 3>{"Lied", "", "Titel"} &&
+				gi.lines[3] == std::array<std::string, 3>{"Ende", "", "Gamma"} &&
+				gi.lines[4] == std::array<std::string, 3>{"Schluss", "", ""};
+		check(ok,
+		      "25. Generisch JSON: Objekte (Titel zuerst), zeile1..3, Einzelwerte; leere Werte behalten Position, leere Einträge übersprungen",
+		      err + " n=" + std::to_string(gi.lines.size()));
+	}
+
+	// 26. Generisch: CSV-Zeilen (Kopfzeile übersprungen, Semikolon, Positionen bleiben)
+	{
+		GenericImport gi;
+		std::string err;
+		const auto e = parse_generic(
+			"\xEF\xBB\xBFPunkt;Nr;Titel;Notiz\nBeginn;;Willkommen;\nLied;144;Lobet;laut\n;;;\n",
+			GenericFormat::Auto, gi, &err);
+		check(e == ImportError::None && gi.format == "CSV" && gi.lines.size() == 2 &&
+			      gi.lines[0] == std::array<std::string, 3>{"Beginn", "", "Willkommen"} &&
+			      gi.lines[1] == std::array<std::string, 3>{"Lied", "144", "Lobet · laut"},
+		      "26. Generisch CSV: eine Karte je Datenzeile, Spalte 1/2 positionsgenau, Rest verbunden", err);
+	}
+
+	// 27. Generisch: Text — Blöcke an Leerzeilen; einzelner langer Block = Liste; Markdown-Tabelle
+	{
+		GenericImport blocks, list, md;
+		const auto e1 = parse_generic("# Beginn\nWillkommen\n\nPredigt\nThema\nGast\nNotiz\r\n\n\n- Schluss\n",
+					      GenericFormat::Text, blocks);
+		const auto e2 = parse_generic("Eins\nZwei\nDrei\nVier\n", GenericFormat::Text, list);
+		const auto e3 = parse_generic("| A | B | C |\n|---|:-:|---|\n| a1 | b1 | c1 |\n| a2 |  | c2 |\n",
+					      GenericFormat::Auto, md);
+		const bool ok1 = e1 == ImportError::None && blocks.lines.size() == 3 &&
+				 blocks.lines[0] == std::array<std::string, 3>{"Beginn", "Willkommen", ""} &&
+				 blocks.lines[1] == std::array<std::string, 3>{"Predigt", "Thema", "Gast · Notiz"} &&
+				 blocks.lines[2] == std::array<std::string, 3>{"Schluss", "", ""};
+		const bool ok2 = e2 == ImportError::None && list.lines.size() == 4 && list.lines[3][0] == "Vier";
+		const bool ok3 = e3 == ImportError::None && md.lines.size() == 2 &&
+				 md.lines[1] == std::array<std::string, 3>{"a2", "", "c2"};
+		check(ok1 && ok2 && ok3, "27. Generisch Text: Blöcke, Liste je Zeile, Markdown-Tabelle");
+	}
+
+	// 28. Format-Erkennung: Content-Type > Endung > Inhalt; leere Daten -> Fehler; Kappung
+	{
+		const bool det =
+			detect_generic_format("a,b\n1,2", "application/json; charset=utf-8", "") ==
+				GenericFormat::Json &&
+			detect_generic_format("{}", "text/csv", "") == GenericFormat::Csv &&
+			detect_generic_format("x", "text/plain", "https://h/x.json?raw=1") == GenericFormat::Json &&
+			detect_generic_format("[1,2]", "text/plain", "https://h/data") == GenericFormat::Json &&
+			detect_generic_format("a;b\n1;2\n", "", "") == GenericFormat::Csv &&
+			detect_generic_format("Hallo Welt\nZweite Zeile", "", "") == GenericFormat::Text;
+		GenericImport empty;
+		std::string err;
+		const bool empty_err = parse_generic("[]", GenericFormat::Json, empty, &err) ==
+					       ImportError::NoResponses &&
+				       !err.empty();
+		GenericImport bad;
+		const bool bad_err = parse_generic("{kaputt", GenericFormat::Json, bad, &err) == ImportError::Format;
+		std::string many = "[";
+		for (int i = 0; i < 150; ++i)
+			many += (i ? ",\"" : "\"") + std::to_string(i) + "\"";
+		many += "]";
+		GenericImport capped;
+		const bool cap_ok = parse_generic(many, GenericFormat::Json, capped) == ImportError::None &&
+				    capped.lines.size() == kGenericMaxCards && capped.truncated;
+		check(det && empty_err && bad_err && cap_ok,
+		      "28. Format-Erkennung, Fehlerfälle und Kappung auf 100 Karten");
+	}
+
+	// 29. file://-Adressen und fetch_url für lokale Dateien; fremde Schemata abgelehnt
+	{
+		check(file_url_to_path("file:///C:/Daten/a%20b.json") == "C:/Daten/a b.json" &&
+			      file_url_to_path("file://server/share/x.csv") == "//server/share/x.csv" &&
+			      file_url_to_path("file://localhost/C:/x.txt") == "C:/x.txt" &&
+			      file_url_to_path("https://x") == "",
+		      "29a. file_url_to_path: Laufwerk, UNC, localhost, Prozent-Dekodierung");
+		const std::filesystem::path f = temp_dir / "generic data.json";
+		{
+			std::ofstream out(f, std::ios::binary | std::ios::trunc);
+			out << R"([{"titel": "Beginn"}, {"titel": "Ende"}])";
+		}
+		std::string url = "file:///" + f.generic_u8string();
+		for (std::size_t p = 0; (p = url.find(' ', p)) != std::string::npos;)
+			url.replace(p, 1, "%20");
+		std::string err;
+		const auto got = fetch_url(url, &err);
+		GenericImport gi;
+		const bool ok = got &&
+				parse_generic(got->body, detect_generic_format(got->body, got->content_type, got->name),
+					      gi) == ImportError::None &&
+				gi.lines.size() == 2 && gi.lines[1][0] == "Ende";
+		std::string err2, err3;
+		const bool rej = !fetch_url("ftp://x/y", &err2) && !err2.empty() && !fetch_url("  ", &err3) &&
+				 !err3.empty();
+		check(ok && rej, "29b. fetch_url: file:// liest lokal, ftp/leer abgelehnt", err + " | " + url);
+	}
+
+	// 30. Generische Datei: CSV ohne Formular-Spalten und XLSX-Sample als Tabelle
+	{
+		const std::filesystem::path f = temp_dir / "plan.csv";
+		{
+			std::ofstream out(f, std::ios::binary | std::ios::trunc);
+			out << "Programmpunkt,Info\nBeginn,Glocken\nPredigt,Thema\n";
+		}
+		TextboxImportResult form_res;
+		const auto form_err = parse_answers_file(f, form_res);
+		GenericImport gi;
+		std::string err;
+		const auto e = parse_generic_file(f, gi, &err);
+		GenericImport gx;
+		const auto ex =
+			parse_generic_file(std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx"), gx);
+		check(form_err == ImportError::Format && e == ImportError::None && gi.lines.size() == 2 &&
+			      gi.lines[1] == std::array<std::string, 3>{"Predigt", "Thema", ""} &&
+			      ex == ImportError::None && !gx.lines.empty() && gx.format == "Tabelle",
+		      "30. Generische Datei: CSV ohne Formularspalten -> Karten; XLSX als Tabelle", err);
+	}
+
 	{
 		std::error_code ec;
 		std::filesystem::remove_all(temp_dir, ec);
@@ -657,6 +789,6 @@ int main()
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;
 	}
-	std::cout << "All 24 checks passed.\n";
+	std::cout << "All checks passed.\n";
 	return 0;
 }

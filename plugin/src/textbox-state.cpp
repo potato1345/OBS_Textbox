@@ -332,6 +332,10 @@ nlohmann::json state_to_json(const TextboxState &s)
 			 {"referenz_path", s.settings.referenz_path},
 			 {"textbox_path", s.settings.textbox_path},
 			 {"ai_system_prompt", s.settings.ai_system_prompt},
+			 {"ai_prompt_file", s.settings.ai_prompt_file},
+			 {"openrouter_model", s.settings.openrouter_model},
+			 {"data_url", s.settings.data_url},
+			 {"url_source", s.settings.url_source},
 			 {"kopf_fields", s.settings.kopf_fields},
 		 }},
 		{"quick_profiles", std::move(qp_json)},
@@ -363,6 +367,13 @@ TextboxSettings settings_from_json(const nlohmann::json &st)
 		loaded_settings.textbox_path = st["textbox_path"].get<std::string>();
 	if (st.contains("ai_system_prompt") && st["ai_system_prompt"].is_string())
 		loaded_settings.ai_system_prompt = st["ai_system_prompt"].get<std::string>();
+	for (auto [key, dst] :
+	     {std::pair{"ai_prompt_file", &loaded_settings.ai_prompt_file},
+	      std::pair{"openrouter_model", &loaded_settings.openrouter_model},
+	      std::pair{"data_url", &loaded_settings.data_url}, std::pair{"url_source", &loaded_settings.url_source}}) {
+		if (st.contains(key) && st[key].is_string())
+			*dst = st[key].get<std::string>();
+	}
 	if (st.contains("kopf_fields") && st["kopf_fields"].is_array()) {
 		for (const auto &kf : st["kopf_fields"]) {
 			if (kf.is_string())
@@ -993,4 +1004,40 @@ void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std
 		c.zeile3.clear();
 		c.rows.clear();
 	}
+}
+
+std::string effective_url_source(const TextboxSettings &s)
+{
+	if (s.url_source == "url" || s.url_source == "google")
+		return s.url_source;
+	return (!s.google_form_id.empty() && s.data_url.empty()) ? "google" : "url";
+}
+
+bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir, std::string &written_path)
+{
+	written_path.clear();
+	const bool has_text = std::any_of(s.ai_system_prompt.begin(), s.ai_system_prompt.end(),
+					  [](unsigned char ch) { return !std::isspace(ch); });
+	if (!has_text || !s.ai_prompt_file.empty() || config_dir.empty())
+		return false;
+	std::error_code ec;
+	const std::filesystem::path dir = std::filesystem::u8path(config_dir);
+	std::filesystem::create_directories(dir, ec);
+	std::filesystem::path target = dir / "master-prompt.txt";
+	// Vorhandene Datei nie überschreiben — sie könnte vom Nutzer stammen.
+	for (int n = 2; std::filesystem::exists(target, ec) && n < 100; ++n)
+		target = dir / ("master-prompt-" + std::to_string(n) + ".txt");
+	{
+		std::ofstream out(target, std::ios::binary | std::ios::trunc);
+		if (!out.is_open())
+			return false;
+		out << s.ai_system_prompt;
+		out.close();
+		if (!out)
+			return false;
+	}
+	written_path = target.u8string();
+	s.ai_prompt_file = written_path;
+	s.ai_system_prompt.clear();
+	return true;
 }

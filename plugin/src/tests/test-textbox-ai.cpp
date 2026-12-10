@@ -287,6 +287,42 @@ Abschluss Protokoll
 		}
 	}
 
+	// 13. System-Prompt: Prompt-Datei (oder neutrale Aufgabe) + immer das Ausgabeformat.
+	{
+		const std::string neutral = build_system_prompt("  \n ");
+		const std::string custom = build_system_prompt("Nur Lieder extrahieren.");
+		const bool ok = neutral.rfind(kNeutralTask, 0) == 0 &&
+				neutral.find(kOutputContract) != std::string::npos &&
+				custom.rfind("Nur Lieder extrahieren.", 0) == 0 &&
+				custom.find(kOutputContract) != std::string::npos &&
+				custom.find(kNeutralTask) == std::string::npos;
+		check(ok, "13. build_system_prompt: Datei-Inhalt bzw. neutral, Ausgabeformat immer angehängt", custom);
+	}
+
+	// 14. read_prompt_file: BOM entfernt, leer/fehlend -> Fehler, leerer Pfad -> kein Fehler.
+	{
+		const auto pf = temp_dir / "prompt.md";
+		{
+			std::ofstream out(pf, std::ios::binary);
+			out << "\xEF\xBB\xBF"
+			       "Anweisung äöü";
+		}
+		const auto empty_pf = temp_dir / "leer.txt";
+		{
+			std::ofstream out(empty_pf, std::ios::binary);
+			out << "  \n";
+		}
+		std::string e1, e2, e3, e4;
+		const std::string t1 = read_prompt_file(pf.u8string(), e1);
+		const std::string t2 = read_prompt_file((temp_dir / "fehlt.md").u8string(), e2);
+		read_prompt_file(empty_pf.u8string(), e3);
+		const std::string t4 = read_prompt_file("", e4);
+		const bool ok = t1 == "Anweisung äöü" && e1.empty() && t2.empty() &&
+				e2.find("nicht gefunden") != std::string::npos &&
+				e3.find("leer") != std::string::npos && t4.empty() && e4.empty();
+		check(ok, "14. read_prompt_file: BOM, fehlende/leere Datei, leerer Pfad", t1 + " | " + e2 + " | " + e3);
+	}
+
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
 

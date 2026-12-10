@@ -1,10 +1,12 @@
 /*
- * textbox-import.hpp — Import-Funktionen für Google Forms, CSV, XLSX und ZIP (v3).
+ * textbox-import.hpp — Import-Funktionen: Formular-Exporte (Google Forms, CSV, XLSX,
+ * ZIP) und generische Daten (JSON, CSV/TSV, Text/Markdown) aus Dateien oder URLs.
  *
  * Zweck:
- *   - Definiert TextboxPoint und TextboxImportResult für 12 strukturierte Einträge.
+ *   - Definiert TextboxPoint und TextboxImportResult für Formular-Einreichungen.
  *   - Deklariert Parser für Google Forms API JSON-Antworten und CSV-/Tabellenexporte.
- *   - Implementiert OAuth-Token-Refresh und HTTP-Aufrufe via Windows WinINet.
+ *   - Generischer Weg (GenericImport): beliebige Listen/Tabellen/Texte -> Kartenzeilen.
+ *   - HTTP-Aufrufe (OAuth-Token-Refresh, URL-Abruf) via WinHTTP.
  *
  * Hinweis: Qt- und libobs-frei; wird auch in Standalone-Tests (test-textbox-import) verwendet.
  */
@@ -190,5 +192,51 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error = null
 						   const std::filesystem::path &cache_path = {},
 						   const std::filesystem::path &token_path = default_token_path(),
 						   const std::string &form_id = "");
+
+// ── Generischer Import ──────────────────────────────────────────────────────
+// Beliebige Tabellen, JSON-Listen und Texte auf Karten abbilden (nicht nur
+// Formular-Exporte). Je Eintrag drei Kartenzeilen: erster Wert -> Zeile 1,
+// zweiter -> Zeile 2, alle weiteren (nicht leeren) mit " · " -> Zeile 3.
+//   JSON: Liste (Wurzel-Array oder erstes Array-Feld, bevorzugt items/data/...);
+//         Objekte: Titel-Feld (title/titel/name/label/...) zuerst, dann die
+//         übrigen Felder in Dateireihenfolge; zeile1..3-Objekte 1:1.
+//   CSV/Tabelle: erste Zeile = Kopfzeile, jede weitere Zeile eine Karte.
+//   Text: Blöcke durch Leerzeilen getrennt (Zeilen des Blocks = Kartenzeilen);
+//         ein einziger Block mit mehr als 3 Zeilen = eine Karte je Zeile;
+//         Markdown-Tabellen wie CSV.
+enum class GenericFormat { Auto, Json, Csv, Text };
+
+inline constexpr std::size_t kGenericMaxCards = 100;
+
+struct GenericImport {
+	std::vector<std::array<std::string, 3>> lines;
+	std::string format;     // "JSON", "CSV", "Text", "Tabelle"
+	bool truncated = false; // mehr als kGenericMaxCards Einträge
+};
+
+struct FetchedData {
+	std::string body;
+	std::string content_type; // leer bei file://
+	std::string name;         // URL bzw. lokaler Pfad (Format-Erkennung per Endung)
+};
+
+std::array<std::string, 3> values_to_lines(const std::vector<std::string> &values);
+// Format aus Content-Type, Endung des Namens/URL-Pfads oder Inhalt.
+GenericFormat detect_generic_format(std::string_view body, std::string_view content_type, std::string_view name);
+ImportError parse_generic(std::string_view body, GenericFormat format, GenericImport &out,
+			  std::string *out_error = nullptr);
+ImportError parse_generic_table(const std::vector<std::vector<std::string>> &rows, GenericImport &out,
+				std::string *out_error = nullptr);
+// Datei (CSV/TSV/XLSX/ZIP/JSON/TXT/MD) generisch lesen, ≤20 MB.
+ImportError parse_generic_file(const std::filesystem::path &path, GenericImport &out, std::string *out_error = nullptr);
+// "file:///C:/a%20b.json" -> "C:/a b.json"; "file://server/x" -> "//server/x"; sonst "".
+std::string file_url_to_path(std::string_view url);
+// http(s) per WinHTTP (≤20 MB, 2xx) oder file:// lokal; ohne Zugangsdaten.
+std::optional<FetchedData> fetch_url(const std::string &url, std::string *out_error = nullptr);
+
+// Rohtabellen der Formate (fuer den generischen Weg).
+ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::string>> &out_rows,
+			   std::string *out_error = nullptr);
+ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std::string *out_error = nullptr);
 
 } // namespace textbox_import

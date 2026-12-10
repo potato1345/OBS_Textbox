@@ -62,6 +62,9 @@ struct TextboxDock::SettingsDialogUi {
 	QPushButton *browse_py_btn = nullptr;
 	QLineEdit *edit_referenz_path = nullptr;
 	QPushButton *browse_referenz_btn = nullptr;
+	QLineEdit *edit_prompt_path = nullptr;
+	QPushButton *browse_prompt_btn = nullptr;
+	QLineEdit *edit_model = nullptr;
 };
 
 void TextboxDock::on_open_settings_dialog()
@@ -265,10 +268,40 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		return edit;
 	};
 
+	QPushButton *browse_prompt_btn = nullptr;
+	auto *edit_prompt_path = make_path_row(m5_layout, QStringLiteral("MASTER-PROMPT-DATEI"),
+					       state_.settings.ai_prompt_file, def_settings.ai_prompt_file,
+					       browse_prompt_btn, QStringLiteral("Master-Prompt-Datei"));
+	edit_prompt_path->setPlaceholderText(QStringLiteral("leer = neutrale Standardanweisung (nur Ausgabeformat)"));
+	auto *prompt_hint =
+		new QLabel(QStringLiteral("Anweisung an die AI für jeden AI-Import (Text- oder Markdown-Datei). "
+					  "Das JSON-Ausgabeformat hängt das Plugin immer selbst an. "
+					  "Beispiel: examples/ablaufplan-master-prompt.md im Plugin-Datenordner."),
+			   m5_group);
+	prompt_hint->setObjectName(QStringLiteral("tbHint"));
+	prompt_hint->setWordWrap(true);
+	m5_layout->addWidget(prompt_hint);
+
 	QPushButton *browse_key_btn = nullptr;
 	auto *edit_key_path = make_path_row(m5_layout, QStringLiteral("OPENROUTER-API-KEY-PFAD (api.env)"),
 					    state_.settings.openrouter_key_path, def_settings.openrouter_key_path,
 					    browse_key_btn, QStringLiteral("OpenRouter-API-Key-Pfad"));
+	edit_key_path->setPlaceholderText(QStringLiteral("Datei mit der Zeile OPENROUTER_API_KEY=…"));
+	auto *key_hint = new QLabel(QStringLiteral("Die Datei enthält OPENROUTER_API_KEY=… — der Key selbst wird "
+						   "weder gespeichert noch protokolliert."),
+				    m5_group);
+	key_hint->setObjectName(QStringLiteral("tbHint"));
+	key_hint->setWordWrap(true);
+	m5_layout->addWidget(key_hint);
+
+	auto *model_lbl = new QLabel(QStringLiteral("OPENROUTER-MODELL"), m5_group);
+	model_lbl->setObjectName(QStringLiteral("tbFieldLabel"));
+	auto *edit_model = new QLineEdit(QString::fromUtf8(state_.settings.openrouter_model.c_str()), m5_group);
+	edit_model->setPlaceholderText(QStringLiteral("leer = automatisch (kostenloses Modell)"));
+	edit_model->setAccessibleName(QStringLiteral("OpenRouter-Modell"));
+	edit_model->setToolTip(QStringLiteral("Modell-ID wie auf openrouter.ai, z. B. anbieter/modell:free"));
+	m5_layout->addWidget(model_lbl);
+	m5_layout->addWidget(edit_model);
 
 	QPushButton *browse_py_btn = nullptr;
 	auto *edit_py_path = make_path_row(m5_layout, QStringLiteral("MARKITDOWN-PYTHON-PFAD"),
@@ -289,6 +322,9 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	ui.browse_py_btn = browse_py_btn;
 	ui.edit_referenz_path = edit_referenz_path;
 	ui.browse_referenz_btn = browse_referenz_btn;
+	ui.edit_prompt_path = edit_prompt_path;
+	ui.browse_prompt_btn = browse_prompt_btn;
+	ui.edit_model = edit_model;
 }
 
 void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl)
@@ -349,6 +385,9 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	QPushButton *browse_py_btn = ui.browse_py_btn;
 	QLineEdit *edit_referenz_path = ui.edit_referenz_path;
 	QPushButton *browse_referenz_btn = ui.browse_referenz_btn;
+	QLineEdit *edit_prompt_path = ui.edit_prompt_path;
+	QPushButton *browse_prompt_btn = ui.browse_prompt_btn;
+	QLineEdit *edit_model = ui.edit_model;
 
 	auto *btn_row = new QHBoxLayout();
 	btn_row->setSpacing(tb_dialog_metrics::kRowSpacing);
@@ -385,6 +424,22 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 			edit_py_path->setText(chosen);
 	});
 
+	connect(browse_prompt_btn, &QPushButton::clicked, &dlg, [&dlg, edit_prompt_path]() {
+		// Ohne gesetzte Datei im mitgelieferten Beispielordner starten.
+		QString start = edit_prompt_path->text();
+		if (start.trimmed().isEmpty()) {
+			const std::string anim = textbox_html::shipped_animations_dir();
+			if (!anim.empty())
+				start = QString::fromUtf8(
+					(std::filesystem::u8path(anim).parent_path() / "examples").u8string().c_str());
+		}
+		const QString chosen = QFileDialog::getOpenFileName(
+			&dlg, QStringLiteral("Master-Prompt-Datei wählen"), start,
+			QStringLiteral("Text/Markdown (*.txt *.md);;Alle Dateien (*.*)"), nullptr, dialog_options());
+		if (!chosen.isEmpty())
+			edit_prompt_path->setText(chosen);
+	});
+
 	connect(browse_referenz_btn, &QPushButton::clicked, &dlg, [&dlg, edit_referenz_path]() {
 		const QString chosen = QFileDialog::getOpenFileName(
 			&dlg, QStringLiteral("Referenz-Index-Datei wählen"), edit_referenz_path->text(),
@@ -394,8 +449,11 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	});
 
 	connect(reset_btn, &QPushButton::clicked, &dlg,
-		[edit_form, edit_token, edit_key_path, edit_py_path, edit_referenz_path, def_settings]() {
+		[edit_form, edit_token, edit_key_path, edit_py_path, edit_referenz_path, edit_prompt_path, edit_model,
+		 def_settings]() {
 			edit_form->setText(QString());
+			edit_prompt_path->setText(QString());
+			edit_model->setText(QString());
 			edit_token->setText(QString::fromUtf8(textbox_import::default_token_path_str()));
 			edit_key_path->setText(QString::fromUtf8(def_settings.openrouter_key_path.c_str()));
 			edit_py_path->setText(QString::fromUtf8(def_settings.markitdown_python.c_str()));
@@ -403,7 +461,8 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 		});
 
 	connect(save_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, edit_form, edit_token, edit_key_path, edit_py_path, edit_referenz_path, def_settings]() {
+		[this, &dlg, edit_form, edit_token, edit_key_path, edit_py_path, edit_referenz_path, edit_prompt_path,
+		 edit_model, def_settings]() {
 			const std::string fid = edit_form->text().trimmed().toUtf8().toStdString();
 			const std::string tpath = edit_token->text().trimmed().toUtf8().toStdString();
 			const std::string kpath = edit_key_path->text().trimmed().toUtf8().toStdString();
@@ -415,6 +474,8 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 			state_.settings.openrouter_key_path = kpath.empty() ? def_settings.openrouter_key_path : kpath;
 			state_.settings.markitdown_python = pypath.empty() ? def_settings.markitdown_python : pypath;
 			state_.settings.referenz_path = lpath.empty() ? def_settings.referenz_path : lpath;
+			state_.settings.ai_prompt_file = edit_prompt_path->text().trimmed().toUtf8().toStdString();
+			state_.settings.openrouter_model = edit_model->text().trimmed().toUtf8().toStdString();
 
 			save_state();
 			set_dock_status(QStringLiteral("Einstellungen gespeichert."), false);

@@ -1247,6 +1247,82 @@ int main()
 							    s.quick_profiles[0].cards[0].anim_file));
 	}
 
+	// 62. Neue AI-/URL-Einstellungen: Round-trip, operator==, Alt-State -> Defaults,
+	//     abgeleitete URL-Quelle für Bestandsnutzer mit Google-Formular.
+	{
+		TextboxState a;
+		a.settings.ai_prompt_file = "C:/p/prompt.md";
+		a.settings.openrouter_model = "anbieter/modell:free";
+		a.settings.data_url = "https://example.org/a.json";
+		a.settings.url_source = "url";
+		TextboxState b;
+		const std::string err = b.deserialize_json(a.serialize_json());
+		TextboxSettings changed = b.settings;
+		changed.openrouter_model = "x";
+		TextboxState legacy;
+		const std::string err2 = legacy.deserialize_json(
+			R"({"version":1,"cards":[{"id":"box1"}],"settings":{"google_form_id":"f"}})");
+		TextboxSettings plain;
+		TextboxSettings both;
+		both.google_form_id = "f";
+		both.data_url = "https://x";
+		TextboxSettings forced;
+		forced.google_form_id = "f";
+		forced.url_source = "url";
+		const bool ok = err.empty() && b.settings == a.settings && !(changed == b.settings) &&
+				b.settings.ai_prompt_file == "C:/p/prompt.md" &&
+				b.settings.openrouter_model == "anbieter/modell:free" &&
+				b.settings.data_url == "https://example.org/a.json" && b.settings.url_source == "url" &&
+				err2.empty() && legacy.settings.ai_prompt_file.empty() &&
+				legacy.settings.openrouter_model.empty() && legacy.settings.url_source.empty() &&
+				effective_url_source(legacy.settings) == "google" &&
+				effective_url_source(plain) == "url" && effective_url_source(both) == "url" &&
+				effective_url_source(forced) == "url";
+		check(ok, "62. AI-/URL-Einstellungen: Round-trip, Alt-State, effective_url_source", err + err2);
+	}
+
+	// 63. Alter im Dialog gespeicherter Prompt wandert in eine Prompt-Datei; vorhandene
+	//     Dateien werden nicht überschrieben, gesetzte Prompt-Datei bleibt unangetastet.
+	{
+		const auto dir = std::filesystem::temp_directory_path() / "textbox_state_prompt_mig";
+		std::error_code ec;
+		std::filesystem::remove_all(dir, ec);
+		std::filesystem::create_directories(dir, ec);
+		{
+			std::ofstream out(dir / "master-prompt.txt", std::ios::binary);
+			out << "fremd";
+		}
+		TextboxSettings s1;
+		s1.ai_system_prompt = "Alter Prompt äöü";
+		std::string written;
+		const bool moved = migrate_legacy_ai_prompt(s1, dir.u8string(), written);
+		std::string content;
+		{
+			std::ifstream in(std::filesystem::u8path(written), std::ios::binary);
+			content.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+		}
+		std::string foreign;
+		{
+			std::ifstream in(dir / "master-prompt.txt", std::ios::binary);
+			foreign.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+		}
+		TextboxSettings s2;
+		s2.ai_system_prompt = "x";
+		s2.ai_prompt_file = "C:/eigen.md";
+		std::string w2;
+		const bool moved2 = migrate_legacy_ai_prompt(s2, dir.u8string(), w2);
+		TextboxSettings s3;
+		std::string w3;
+		const bool moved3 = migrate_legacy_ai_prompt(s3, dir.u8string(), w3);
+		const bool ok = moved && content == "Alter Prompt äöü" && foreign == "fremd" &&
+				s1.ai_prompt_file == written && s1.ai_system_prompt.empty() &&
+				written.find("master-prompt-2.txt") != std::string::npos && !moved2 &&
+				s2.ai_system_prompt == "x" && s2.ai_prompt_file == "C:/eigen.md" && !moved3 &&
+				w3.empty();
+		check(ok, "63. migrate_legacy_ai_prompt: Datei angelegt, nichts überschrieben", written);
+		std::filesystem::remove_all(dir, ec);
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;

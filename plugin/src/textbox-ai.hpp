@@ -40,14 +40,24 @@ struct AiResult {
 	std::string model_label; // z. B. "google/gemma-…", "Offline-Fallback"
 };
 
-constexpr const char *kDefaultSystemPrompt =
-	"Du bist ein Parser für strukturierte Dokumente. Du erhältst Dokumenttext und erzeugst daraus "
-	"JSON für mehrere Textbox-Karten in Dokumentreihenfolge. Regeln: ignoriere Kopfzeilen/Meta "
-	"(Titel, Datum, Personen). Erzeuge pro Karte einen Eintrag mit bis zu drei Zeilen: "
-	"zeile1 = Bezeichnung/Label des Eintrags, zeile2 = Nummer oder Kürzel, sonst leer, "
-	"zeile3 = Titel/Beschreibung, sonst leer. Zerlege Bezeichnung/Nummer/Titel auch, wenn sie "
-	"auf einer Zeile stehen. Gib AUSSCHLIESSLICH gültiges JSON zurück, ohne Markdown: "
-	"{\"items\":[{\"zeile1\":\"...\",\"zeile2\":\"...\",\"zeile3\":\"...\"}]}";
+// Kein eingebauter Master-Prompt: die inhaltliche Anweisung kommt aus der vom Nutzer
+// gewählten Prompt-Datei. Fest eingebaut ist nur, was der Parser zwingend braucht
+// (Ausgabeformat), plus ohne Datei eine neutrale Minimal-Aufgabe.
+constexpr const char *kNeutralTask =
+	"Zerlege den folgenden Dokumenttext in einzelne Einträge in Dokumentreihenfolge "
+	"(z. B. Programmpunkte, Abschnitte oder Listeneinträge). Pro Eintrag bis zu drei kurze Zeilen; "
+	"ignoriere reine Kopf- und Metadaten.";
+constexpr const char *kOutputContract =
+	"Ausgabeformat (verbindlich): Antworte AUSSCHLIESSLICH mit gültigem JSON ohne Markdown, genau so: "
+	"{\"items\":[{\"zeile1\":\"...\",\"zeile2\":\"...\",\"zeile3\":\"...\"}]} — ein Objekt pro Karte, "
+	"nicht benötigte Zeilen als leere Zeichenkette.";
+
+// System-Prompt eines AI-Imports: Inhalt der Prompt-Datei (leer = kNeutralTask),
+// immer gefolgt von kOutputContract — eine Prompt-Datei kann das Format nicht aushebeln.
+std::string build_system_prompt(const std::string &user_prompt);
+
+// Liest die Master-Prompt-Datei (UTF-8, BOM-tolerant, ≤1 MB). "" + err bei Fehler.
+std::string read_prompt_file(const std::string &path, std::string &err);
 
 constexpr const char *kModelPriorities[] = {
 	"gemma-4-31b",   "gemma-4-26b", "nemotron-3-super-120b",
@@ -87,10 +97,11 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 			  std::function<void(const std::string &)> on_progress = nullptr);
 
 // Überladung mit kooperativem Abbruch-Flag für OpenRouter-Anfragen und Retries.
-AiResult process_with_llm(const std::string &api_key, const std::string &document_text,
-			  const std::string &system_prompt, const std::string &referenz_path,
-			  std::function<void(const std::string &)> on_progress,
-			  std::shared_ptr<std::atomic<bool>> cancel);
+// user_prompt = Inhalt der Prompt-Datei (wird per build_system_prompt ergänzt).
+// model leer = kostenlose Modelle automatisch wählen, sonst genau dieses Modell.
+AiResult process_with_llm(const std::string &api_key, const std::string &document_text, const std::string &user_prompt,
+			  const std::string &referenz_path, std::function<void(const std::string &)> on_progress,
+			  std::shared_ptr<std::atomic<bool>> cancel, const std::string &model = "");
 
 // Parst eine optionale Markdown-Referenztabelle (Nummer | Titel) aus referenz.md.
 // Ergebnis: Map<Nummer, (Titel, Rubrik)>. Leere Map bei fehlender/ungültiger Datei.

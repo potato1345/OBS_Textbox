@@ -164,11 +164,15 @@ std::string format_http_error(DWORD status)
 struct HttpResponse {
 	DWORD status = 0;
 	std::string body;
+	std::string content_type;
 };
 
+// generic = Abruf einer frei eingegebenen Daten-URL (Meldungen ohne "Google-API",
+// Antwort hoechstens max_bytes gross; 0 = unbegrenzt).
 std::optional<HttpResponse> winhttp_request(const std::string &method, const std::string &url,
 					    const std::wstring &headers, const std::string &req_body,
-					    std::string *out_error, bool require_https = false)
+					    std::string *out_error, bool require_https = false, bool generic = false,
+					    std::size_t max_bytes = 0)
 {
 	const std::wstring wurl = utf8_to_wide(url);
 	URL_COMPONENTS uc{};
@@ -182,7 +186,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 
 	if (!WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc)) {
 		if (out_error)
-			*out_error = "Ungültige Google-API-URL: " + url;
+			*out_error = (generic ? "Ungültige URL: " : "Ungültige Google-API-URL: ") + url;
 		return std::nullopt;
 	}
 
@@ -243,7 +247,9 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 			*out_error =
 				cancel_watch.cancelled()
 					? std::string("Import abgebrochen.")
-					: "Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler " +
+					: std::string(
+						  generic ? "Netzwerkfehler oder Zeitüberschreitung beim Abruf der URL (Fehler "
+							  : "Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler ") +
 						  std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
@@ -252,6 +258,22 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 	DWORD status_size = sizeof(status_code);
 	WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
 			    WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
+
+	std::string content_type;
+	{
+		DWORD ct_size = 0;
+		WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_TYPE, WINHTTP_HEADER_NAME_BY_INDEX, nullptr,
+				    &ct_size, WINHTTP_NO_HEADER_INDEX);
+		if (ct_size > 0 && ct_size < 4096) {
+			std::wstring wct(ct_size / sizeof(wchar_t) + 1, L'\0');
+			if (WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_TYPE, WINHTTP_HEADER_NAME_BY_INDEX,
+						wct.data(), &ct_size, WINHTTP_NO_HEADER_INDEX)) {
+				wct.resize(ct_size / sizeof(wchar_t));
+				for (wchar_t ch : wct)
+					content_type.push_back(ch < 0x80 ? static_cast<char>(ch) : '?');
+			}
+		}
+	}
 
 	std::string resp_body;
 	while (true) {
@@ -271,9 +293,15 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 			break;
 		chunk.resize(read);
 		resp_body.append(chunk);
+		if (max_bytes > 0 && resp_body.size() > max_bytes) {
+			if (out_error)
+				*out_error = "Antwort zu groß (mehr als " + std::to_string(max_bytes / (1024 * 1024)) +
+					     " MB).";
+			return std::nullopt;
+		}
 	}
 
-	return HttpResponse{status_code, std::move(resp_body)};
+	return HttpResponse{status_code, std::move(resp_body), std::move(content_type)};
 }
 
 #endif // _WIN32
@@ -1287,12 +1315,9 @@ std::string decode_xml_entities(std::string_view raw)
 	return out;
 }
 
-ImportError parse_xlsx_bytes(std::string_view data, TextboxImportResult &out_result, std::size_t *out_count,
-			     std::string *out_error)
+ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::string>> &out_rows,
+			   std::string *out_error)
 {
-	if (out_count)
-		*out_count = 0;
-
 	std::vector<ZipMember> members;
 	if (!parse_zip_directory(data, members)) {
 		if (out_error)
@@ -1343,12 +1368,24 @@ ImportError parse_xlsx_bytes(std::string_view data, TextboxImportResult &out_res
 		return ImportError::Format;
 	}
 
-	const auto rows = parse_sheet_xml(sheet_it->second, shared_strings);
-	if (rows.empty()) {
+	out_rows = parse_sheet_xml(sheet_it->second, shared_strings);
+	if (out_rows.empty()) {
 		if (out_error)
 			*out_error = "Die XLSX-Datei ist leer.";
 		return ImportError::Format;
 	}
+	return ImportError::None;
+}
+
+ImportError parse_xlsx_bytes(std::string_view data, TextboxImportResult &out_result, std::size_t *out_count,
+			     std::string *out_error)
+{
+	if (out_count)
+		*out_count = 0;
+
+	std::vector<std::vector<std::string>> rows;
+	if (const ImportError e = read_xlsx_rows(data, rows, out_error); e != ImportError::None)
+		return e;
 
 	const std::vector<std::string> &header = rows.front();
 	const std::vector<std::vector<std::string>> data_rows(rows.begin() + 1, rows.end());
@@ -1392,12 +1429,8 @@ ImportError parse_xlsx_file(const std::filesystem::path &path, TextboxImportResu
 	return parse_xlsx_bytes(bytes, out_result, out_count, out_error);
 }
 
-ImportError parse_zip_bytes(std::string_view data, TextboxImportResult &out_result, std::size_t *out_count,
-			    std::string *out_error)
+ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std::string *out_error)
 {
-	if (out_count)
-		*out_count = 0;
-
 	std::vector<ZipMember> members;
 	if (!parse_zip_directory(data, members)) {
 		if (out_error)
@@ -1459,7 +1492,20 @@ ImportError parse_zip_bytes(std::string_view data, TextboxImportResult &out_resu
 		return ImportError::Format;
 	}
 
-	return parse_csv_string(csv_it->second, out_result, out_count, out_error);
+	out_csv = std::move(csv_it->second);
+	return ImportError::None;
+}
+
+ImportError parse_zip_bytes(std::string_view data, TextboxImportResult &out_result, std::size_t *out_count,
+			    std::string *out_error)
+{
+	if (out_count)
+		*out_count = 0;
+
+	std::string csv;
+	if (const ImportError e = read_zip_first_csv(data, csv, out_error); e != ImportError::None)
+		return e;
+	return parse_csv_string(csv, out_result, out_count, out_error);
 }
 
 ImportError parse_zip_file(const std::filesystem::path &path, TextboxImportResult &out_result, std::size_t *out_count,
@@ -2070,6 +2116,499 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error, const
 	if (out_error)
 		out_error->clear();
 	return res;
+}
+
+// ── Generischer Import (Datei / URL): Tabellen, JSON, Text -> Kartenzeilen ──────
+
+namespace {
+
+constexpr std::size_t kGenericMaxBytes = 20u * 1024u * 1024u;
+constexpr const char *kGenericSep = " · ";
+
+bool ieq_ascii(std::string_view a, std::string_view b)
+{
+	return utf8_casefold(a) == utf8_casefold(b);
+}
+
+std::string strip_bom(std::string_view sv)
+{
+	if (sv.size() >= 3 && static_cast<unsigned char>(sv[0]) == 0xEF && static_cast<unsigned char>(sv[1]) == 0xBB &&
+	    static_cast<unsigned char>(sv[2]) == 0xBF)
+		sv.remove_prefix(3);
+	return std::string(sv);
+}
+
+// Endung des Namens bzw. des URL-Pfads (ohne Query/Fragment), klein, mit Punkt.
+std::string name_extension(std::string_view name)
+{
+	const std::size_t cut = name.find_first_of("?#");
+	if (cut != std::string_view::npos)
+		name = name.substr(0, cut);
+	const std::size_t slash = name.find_last_of("/\\");
+	if (slash != std::string_view::npos)
+		name = name.substr(slash + 1);
+	const std::size_t dot = name.rfind('.');
+	if (dot == std::string_view::npos)
+		return "";
+	return utf8_casefold(name.substr(dot));
+}
+
+std::string json_scalar_text(const nlohmann::ordered_json &v)
+{
+	if (v.is_string())
+		return trim_str(v.get<std::string>());
+	if (v.is_number_integer())
+		return std::to_string(v.get<long long>());
+	if (v.is_number_unsigned())
+		return std::to_string(v.get<unsigned long long>());
+	if (v.is_number_float() || v.is_boolean())
+		return v.dump();
+	if (v.is_array()) {
+		// Liste von Einzelwerten in einer Zelle ("tags": ["a","b"]) -> "a, b"
+		std::string out;
+		for (const auto &e : v) {
+			if (e.is_structured())
+				continue;
+			const std::string t = json_scalar_text(e);
+			if (t.empty())
+				continue;
+			if (!out.empty())
+				out += ", ";
+			out += t;
+		}
+		return out;
+	}
+	return ""; // null und verschachtelte Objekte tragen keinen Kartentext
+}
+
+bool is_title_key(std::string_view key)
+{
+	static constexpr std::string_view kTitleKeys[] = {"title",        "titel",       "name",
+							  "label",        "heading",     "überschrift",
+							  "ueberschrift", "bezeichnung", "programmpunkt"};
+	for (std::string_view k : kTitleKeys) {
+		if (ieq_ascii(key, k))
+			return true;
+	}
+	return false;
+}
+
+std::vector<std::string> json_item_values(const nlohmann::ordered_json &item)
+{
+	std::vector<std::string> vals;
+	if (item.is_object()) {
+		// Bereits im Kartenformat (z. B. AI-Ausgabe): Positionen exakt uebernehmen.
+		if (item.contains("zeile1") || item.contains("zeile2") || item.contains("zeile3")) {
+			for (const char *k : {"zeile1", "zeile2", "zeile3"})
+				vals.push_back(item.contains(k) ? json_scalar_text(item[k]) : std::string());
+			return vals;
+		}
+		std::string title;
+		bool have_title = false;
+		for (const auto &kv : item.items()) {
+			if (!have_title && is_title_key(kv.key())) {
+				title = json_scalar_text(kv.value());
+				have_title = true;
+			}
+		}
+		if (have_title)
+			vals.push_back(title);
+		bool title_skipped = false;
+		for (const auto &kv : item.items()) {
+			if (have_title && !title_skipped && is_title_key(kv.key())) {
+				title_skipped = true;
+				continue;
+			}
+			if (kv.value().is_object())
+				continue;
+			// Leere Werte behalten ihren Platz: sonst rutscht bei einem leeren
+			// zweiten Feld das dritte in Zeile 2 und die Spalten wären je Karte verschieden.
+			vals.push_back(json_scalar_text(kv.value()));
+		}
+		return vals;
+	}
+	if (item.is_array()) {
+		for (const auto &e : item)
+			vals.push_back(e.is_structured() && !e.is_array() ? std::string() : json_scalar_text(e));
+		return vals;
+	}
+	vals.push_back(json_scalar_text(item));
+	return vals;
+}
+
+bool push_values(GenericImport &out, const std::vector<std::string> &vals)
+{
+	const auto lines = values_to_lines(vals);
+	if (lines[0].empty() && lines[1].empty() && lines[2].empty())
+		return true;
+	if (out.lines.size() >= kGenericMaxCards) {
+		out.truncated = true;
+		return false;
+	}
+	out.lines.push_back(lines);
+	return true;
+}
+
+void table_to_import(const std::vector<std::vector<std::string>> &rows, bool has_header, GenericImport &out)
+{
+	for (std::size_t i = has_header ? 1 : 0; i < rows.size(); ++i) {
+		if (!push_values(out, rows[i]))
+			break;
+	}
+}
+
+ImportError parse_generic_json(std::string_view body, GenericImport &out, std::string *out_error)
+{
+	const nlohmann::ordered_json root = nlohmann::ordered_json::parse(body, nullptr, false);
+	if (root.is_discarded()) {
+		if (out_error)
+			*out_error = "Ungültiges JSON.";
+		return ImportError::Format;
+	}
+	const nlohmann::ordered_json *list = nullptr;
+	if (root.is_array()) {
+		list = &root;
+	} else if (root.is_object()) {
+		static constexpr std::string_view kListKeys[] = {"items",   "cards", "karten",  "data", "entries",
+								 "results", "rows",  "records", "list"};
+		for (std::string_view k : kListKeys) {
+			for (const auto &kv : root.items()) {
+				if (!list && kv.value().is_array() && ieq_ascii(kv.key(), k))
+					list = &kv.value();
+			}
+		}
+		for (const auto &kv : root.items()) {
+			if (!list && kv.value().is_array())
+				list = &kv.value();
+		}
+	}
+	if (list) {
+		for (const auto &item : *list) {
+			if (!push_values(out, json_item_values(item)))
+				break;
+		}
+	} else {
+		push_values(out, json_item_values(root));
+	}
+	return ImportError::None;
+}
+
+// Markdown-Zeilen von Ueberschrift-/Aufzaehlungszeichen befreien.
+std::string clean_text_line(std::string_view raw)
+{
+	std::string line = trim_str(raw);
+	std::size_t i = 0;
+	while (i < line.size() && line[i] == '#')
+		++i;
+	if (i > 0 && (i == line.size() || line[i] == ' '))
+		line = trim_str(std::string_view(line).substr(i));
+	if (line.size() >= 2 && (line[0] == '-' || line[0] == '*') && line[1] == ' ')
+		line = trim_str(std::string_view(line).substr(2));
+	else if (line.rfind("\xE2\x80\xA2", 0) == 0) // "•"
+		line = trim_str(std::string_view(line).substr(3));
+	return line;
+}
+
+bool is_md_separator_row(const std::vector<std::string> &cells)
+{
+	bool any = false;
+	for (const auto &c : cells) {
+		if (c.empty())
+			continue;
+		any = true;
+		for (char ch : c) {
+			if (ch != '-' && ch != ':' && ch != ' ')
+				return false;
+		}
+	}
+	return any;
+}
+
+ImportError parse_generic_text(std::string_view body, GenericImport &out)
+{
+	std::vector<std::string> raw_lines = split_char(body, '\n');
+	for (auto &l : raw_lines) {
+		if (!l.empty() && l.back() == '\r')
+			l.pop_back();
+	}
+	// Markdown-Tabelle (z. B. aus MarkItDown): Tabellenzeilen wie CSV-Zeilen.
+	std::size_t non_empty = 0, pipe_rows = 0;
+	for (const auto &l : raw_lines) {
+		const std::string t = trim_str(l);
+		if (t.empty())
+			continue;
+		++non_empty;
+		if (t.front() == '|')
+			++pipe_rows;
+	}
+	if (pipe_rows >= 2 && pipe_rows * 2 >= non_empty) {
+		std::vector<std::vector<std::string>> rows;
+		for (const auto &l : raw_lines) {
+			const std::string t = trim_str(l);
+			if (t.empty() || t.front() != '|')
+				continue;
+			std::vector<std::string> cells = split_char(t, '|');
+			if (!cells.empty())
+				cells.erase(cells.begin());
+			if (!cells.empty() && trim_str(cells.back()).empty())
+				cells.pop_back();
+			for (auto &c : cells)
+				c = trim_str(c);
+			if (!is_md_separator_row(cells))
+				rows.push_back(std::move(cells));
+		}
+		table_to_import(rows, true, out);
+		return ImportError::None;
+	}
+
+	std::vector<std::vector<std::string>> blocks(1);
+	for (const auto &l : raw_lines) {
+		const std::string t = clean_text_line(l);
+		if (t.empty()) {
+			if (!blocks.back().empty())
+				blocks.emplace_back();
+			continue;
+		}
+		blocks.back().push_back(t);
+	}
+	if (blocks.back().empty())
+		blocks.pop_back();
+	// Ein einziger Block mit vielen Zeilen ist eine Liste: eine Karte je Zeile.
+	if (blocks.size() == 1 && blocks.front().size() > 3) {
+		for (const auto &line : blocks.front()) {
+			if (!push_values(out, {line}))
+				break;
+		}
+		return ImportError::None;
+	}
+	for (const auto &b : blocks) {
+		if (!push_values(out, b))
+			break;
+	}
+	return ImportError::None;
+}
+
+std::string percent_decode(std::string_view sv)
+{
+	auto hexval = [](char c) -> int {
+		if (c >= '0' && c <= '9')
+			return c - '0';
+		if (c >= 'a' && c <= 'f')
+			return c - 'a' + 10;
+		if (c >= 'A' && c <= 'F')
+			return c - 'A' + 10;
+		return -1;
+	};
+	std::string out;
+	out.reserve(sv.size());
+	for (std::size_t i = 0; i < sv.size(); ++i) {
+		if (sv[i] == '%' && i + 2 < sv.size() && hexval(sv[i + 1]) >= 0 && hexval(sv[i + 2]) >= 0) {
+			out.push_back(static_cast<char>(hexval(sv[i + 1]) * 16 + hexval(sv[i + 2])));
+			i += 2;
+		} else {
+			out.push_back(sv[i]);
+		}
+	}
+	return out;
+}
+
+bool read_local_file(const std::filesystem::path &path, std::string &out, std::string *out_error)
+{
+	std::error_code ec;
+	const auto sz = std::filesystem::file_size(path, ec);
+	if (ec) {
+		if (out_error)
+			*out_error = "Datei nicht gefunden: " + path.u8string();
+		return false;
+	}
+	if (sz > kGenericMaxBytes) {
+		if (out_error)
+			*out_error = "Datei zu groß (mehr als 20 MB): " + path.u8string();
+		return false;
+	}
+	std::ifstream in(path, std::ios::binary);
+	if (!in) {
+		if (out_error)
+			*out_error = "Datei konnte nicht gelesen werden: " + path.u8string();
+		return false;
+	}
+	std::ostringstream ss;
+	ss << in.rdbuf();
+	out = ss.str();
+	return true;
+}
+
+} // namespace
+
+std::array<std::string, 3> values_to_lines(const std::vector<std::string> &values)
+{
+	std::array<std::string, 3> lines;
+	if (!values.empty())
+		lines[0] = trim_str(values[0]);
+	if (values.size() > 1)
+		lines[1] = trim_str(values[1]);
+	for (std::size_t i = 2; i < values.size(); ++i) {
+		const std::string v = trim_str(values[i]);
+		if (v.empty())
+			continue;
+		if (!lines[2].empty())
+			lines[2] += kGenericSep;
+		lines[2] += v;
+	}
+	return lines;
+}
+
+GenericFormat detect_generic_format(std::string_view body, std::string_view content_type, std::string_view name)
+{
+	const std::string ct = utf8_casefold(content_type);
+	if (ct.find("json") != std::string::npos)
+		return GenericFormat::Json;
+	if (ct.find("csv") != std::string::npos || ct.find("comma-separated") != std::string::npos)
+		return GenericFormat::Csv;
+	const std::string ext = name_extension(name);
+	if (ext == ".json")
+		return GenericFormat::Json;
+	if (ext == ".csv" || ext == ".tsv")
+		return GenericFormat::Csv;
+	if (ext == ".txt" || ext == ".md" || ext == ".markdown")
+		return GenericFormat::Text;
+	// Ohne Hinweis: am Inhalt erkennen (text/plain liefern viele Server auch fuer CSV/JSON).
+	const std::string text = strip_bom(body);
+	const std::string trimmed = trim_str(text);
+	if (!trimmed.empty() && (trimmed.front() == '{' || trimmed.front() == '[') &&
+	    !nlohmann::json::parse(trimmed, nullptr, false).is_discarded())
+		return GenericFormat::Json;
+	const auto table = parse_csv(text);
+	if (table.size() >= 2 && table[0].size() >= 2 && table[1].size() == table[0].size())
+		return GenericFormat::Csv;
+	return GenericFormat::Text;
+}
+
+ImportError parse_generic(std::string_view body, GenericFormat format, GenericImport &out, std::string *out_error)
+{
+	out = GenericImport{};
+	const std::string text = strip_bom(body);
+	if (format == GenericFormat::Auto)
+		format = detect_generic_format(text, "", "");
+	ImportError err = ImportError::None;
+	switch (format) {
+	case GenericFormat::Json:
+		out.format = "JSON";
+		err = parse_generic_json(text, out, out_error);
+		break;
+	case GenericFormat::Csv:
+		out.format = "CSV";
+		table_to_import(parse_csv(text), true, out);
+		break;
+	default:
+		out.format = "Text";
+		err = parse_generic_text(text, out);
+		break;
+	}
+	if (err != ImportError::None)
+		return err;
+	if (out.lines.empty()) {
+		if (out_error)
+			*out_error = "Keine Einträge gefunden (" + out.format + ").";
+		return ImportError::NoResponses;
+	}
+	return ImportError::None;
+}
+
+ImportError parse_generic_table(const std::vector<std::vector<std::string>> &rows, GenericImport &out,
+				std::string *out_error)
+{
+	out = GenericImport{};
+	out.format = "Tabelle";
+	table_to_import(rows, true, out);
+	if (out.lines.empty()) {
+		if (out_error)
+			*out_error = "Keine Einträge gefunden (Tabelle ohne Datenzeilen).";
+		return ImportError::NoResponses;
+	}
+	return ImportError::None;
+}
+
+ImportError parse_generic_file(const std::filesystem::path &path, GenericImport &out, std::string *out_error)
+{
+	const std::string ext = utf8_casefold(path.extension().u8string());
+	std::string data;
+	if (!read_local_file(path, data, out_error))
+		return ImportError::File;
+	if (ext == ".xlsx") {
+		std::vector<std::vector<std::string>> rows;
+		if (const ImportError e = read_xlsx_rows(data, rows, out_error); e != ImportError::None)
+			return e;
+		return parse_generic_table(rows, out, out_error);
+	}
+	if (ext == ".zip") {
+		std::string csv;
+		if (const ImportError e = read_zip_first_csv(data, csv, out_error); e != ImportError::None)
+			return e;
+		return parse_generic(csv, GenericFormat::Csv, out, out_error);
+	}
+	return parse_generic(data, detect_generic_format(data, "", path.filename().u8string()), out, out_error);
+}
+
+std::string file_url_to_path(std::string_view url)
+{
+	if (url.size() < 7 || !ieq_ascii(url.substr(0, 7), "file://"))
+		return "";
+	std::string rest = percent_decode(url.substr(7));
+	const std::size_t q = rest.find_first_of("?#");
+	if (q != std::string::npos)
+		rest.resize(q);
+	if (rest.rfind("localhost/", 0) == 0)
+		rest = rest.substr(9);
+	if (!rest.empty() && rest.front() != '/')
+		return "//" + rest; // file://server/share/x -> UNC
+	// file:///C:/x -> C:/x (Laufwerksbuchstabe ohne fuehrenden Schraegstrich)
+	if (rest.size() >= 3 && rest[0] == '/' && std::isalpha(static_cast<unsigned char>(rest[1])) && rest[2] == ':')
+		return rest.substr(1);
+	return rest;
+}
+
+std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out_error)
+{
+	const std::string url = trim_str(url_in);
+	if (url.empty()) {
+		if (out_error)
+			*out_error = "Bitte zuerst eine URL eintragen.";
+		return std::nullopt;
+	}
+	const std::string lower = utf8_casefold(url);
+	FetchedData out;
+	if (lower.rfind("file://", 0) == 0) {
+		const std::string local = file_url_to_path(url);
+		if (local.empty() || !read_local_file(std::filesystem::u8path(local), out.body, out_error))
+			return std::nullopt;
+		out.name = local;
+		return out;
+	}
+	if (lower.rfind("http://", 0) != 0 && lower.rfind("https://", 0) != 0) {
+		if (out_error)
+			*out_error = "Nur http://-, https://- und file://-Adressen werden unterstützt.";
+		return std::nullopt;
+	}
+#ifdef _WIN32
+	auto resp = winhttp_request("GET", url, L"Accept: application/json, text/csv, text/plain;q=0.9, */*;q=0.5\r\n",
+				    {}, out_error, false, true, kGenericMaxBytes);
+	if (!resp)
+		return std::nullopt;
+	if (resp->status < 200 || resp->status >= 300) {
+		if (out_error)
+			*out_error = "HTTP-Fehler " + std::to_string(resp->status) + " beim Abruf der URL.";
+		return std::nullopt;
+	}
+	out.body = std::move(resp->body);
+	out.content_type = std::move(resp->content_type);
+	out.name = url;
+	return out;
+#else
+	if (out_error)
+		*out_error = "URL-Abruf ist nur unter Windows verfügbar.";
+	return std::nullopt;
+#endif
 }
 
 } // namespace textbox_import

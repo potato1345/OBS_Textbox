@@ -120,8 +120,14 @@ struct TextboxSettings {
 	std::string openrouter_key_path = "";
 	std::string markitdown_python = "";
 	std::string referenz_path = default_referenz_path();
-	std::string textbox_path = "";        // leer = obs_module_file("index.html") -> Dev-Fallback kRepoTextboxPath
-	std::string ai_system_prompt = "";    // leer = TextboxAi::kDefaultSystemPrompt verwenden
+	std::string textbox_path = ""; // leer = obs_module_file("index.html") -> Dev-Fallback kRepoTextboxPath
+	// Altlast: früher im Import-Dialog editierter Prompt; wird beim Laden in eine
+	// Prompt-Datei überführt (migrate_legacy_ai_prompt) und danach nicht mehr genutzt.
+	std::string ai_system_prompt = "";
+	std::string ai_prompt_file = "";      // Master-Prompt-Datei; leer = neutrale Standardanweisung
+	std::string openrouter_model = "";    // leer = kostenloses Modell automatisch wählen
+	std::string data_url = "";            // Quelle "Daten von URL" (http/https/file)
+	std::string url_source = "";          // "url" oder "google"; leer = aus Altdaten ableiten
 	std::vector<std::string> kopf_fields; // leer = alle verfügbaren Felder anzeigen
 
 	bool operator==(const TextboxSettings &other) const
@@ -130,9 +136,19 @@ struct TextboxSettings {
 		       openrouter_key_path == other.openrouter_key_path &&
 		       markitdown_python == other.markitdown_python && referenz_path == other.referenz_path &&
 		       textbox_path == other.textbox_path && ai_system_prompt == other.ai_system_prompt &&
-		       kopf_fields == other.kopf_fields;
+		       ai_prompt_file == other.ai_prompt_file && openrouter_model == other.openrouter_model &&
+		       data_url == other.data_url && url_source == other.url_source && kopf_fields == other.kopf_fields;
 	}
 };
+
+// Effektive URL-Quelle: gespeicherte Wahl, sonst "google", wenn nur eine Formular-ID
+// existiert (Bestandsnutzer), sonst die allgemeine URL-Quelle.
+std::string effective_url_source(const TextboxSettings &s);
+
+// Überführt einen alten ai_system_prompt in <config_dir>/master-prompt.txt, sofern noch keine
+// Prompt-Datei gesetzt ist. true = Einstellungen geändert (danach speichern). Schlägt das
+// Schreiben fehl, bleibt der alte Text unangetastet, damit nichts verloren geht.
+bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir, std::string &written_path);
 
 struct TextboxQuickProfile {
 	std::string name;
