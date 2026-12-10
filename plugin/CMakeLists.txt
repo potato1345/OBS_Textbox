@@ -57,7 +57,23 @@ if(ENABLE_QT)
     PRIVATE
       src/textbox-dock.hpp
       src/textbox-dock.cpp
+      src/textbox-dock-metrics.hpp
+      src/textbox-dock-metrics.cpp
       src/textbox-palette.hpp
+      src/textbox-palette.cpp
+      src/textbox-card-list.cpp
+      src/textbox-search-popup.hpp
+      src/textbox-search-popup.cpp
+      src/widgets/tb-combos.hpp
+      src/widgets/tb-combos.cpp
+      src/widgets/tb-panels.hpp
+      src/widgets/tb-panels.cpp
+      src/widgets/tb-split.hpp
+      src/widgets/tb-split.cpp
+      src/widgets/tb-buttons.hpp
+      src/widgets/tb-buttons.cpp
+      src/widgets/tb-row-sort.hpp
+      src/widgets/tb-row-sort.cpp
       src/textbox-render.hpp
       src/textbox-render.cpp
   )
@@ -67,6 +83,7 @@ target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE
     src/plugin-main.cpp
+    src/textbox-jobs.hpp
     src/textbox-profiles.hpp
     src/textbox-state.hpp
     src/textbox-state.cpp

@@ -12,8 +12,10 @@
 
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
@@ -68,6 +70,10 @@ std::string detect_python_exe();
 // Rückgabe: extrahierter Text als UTF-8; err bei Fehlern.
 std::string extract_document_text(const std::string &file_path, const std::string &python_exe, std::string &err);
 
+// Überladung mit kooperativem Abbruch-Flag für den markitdown-Subprozess.
+std::string extract_document_text(const std::string &file_path, const std::string &python_exe, std::string &err,
+				  std::shared_ptr<std::atomic<bool>> cancel);
+
 // Parst eine JSON-Zeichenkette aus einer LLM-Antwort: entfernt Markdown-Code-Blöcke,
 // sucht das erste {…}-Objekt. Wirft std::runtime_error bei ungültigem JSON.
 nlohmann::json parse_json_clean(const std::string &raw);
@@ -79,6 +85,12 @@ std::vector<std::string> discover_free_models(const nlohmann::json &models_json)
 AiResult process_with_llm(const std::string &api_key, const std::string &document_text,
 			  const std::string &system_prompt, const std::string &referenz_path,
 			  std::function<void(const std::string &)> on_progress = nullptr);
+
+// Überladung mit kooperativem Abbruch-Flag für OpenRouter-Anfragen und Retries.
+AiResult process_with_llm(const std::string &api_key, const std::string &document_text,
+			  const std::string &system_prompt, const std::string &referenz_path,
+			  std::function<void(const std::string &)> on_progress,
+			  std::shared_ptr<std::atomic<bool>> cancel);
 
 // Parst eine optionale Markdown-Referenztabelle (Nummer | Titel) aus referenz.md.
 // Ergebnis: Map<Nummer, (Titel, Rubrik)>. Leere Map bei fehlender/ungültiger Datei.

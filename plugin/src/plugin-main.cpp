@@ -13,6 +13,7 @@
 #include "textbox-log.hpp"
 #include "textbox-state.hpp"
 #include "textbox-scene.hpp"
+#include "textbox-jobs.hpp"
 
 #include <atomic>
 #include <chrono>
