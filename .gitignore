@@ -28,3 +28,14 @@ plugin/build_x86/
 # Design-Specs und UI-Checks bleiben lokal, gehören nicht ins Repo
 docs/
 tools/
+
+# Entwicklungs-Artefakte (Agent-Prompts, Logs, Design-Referenzen) bleiben lokal
+PROMPT_*.md
+*.log
+ss_general.txt
+BUGS.md
+nul
+figma/
+figma-copy/
+figma-design/
+.claude/
