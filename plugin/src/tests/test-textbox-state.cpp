@@ -77,16 +77,12 @@ int main()
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
 
-		bool ok = save_err.empty() && load_err.empty() && s2.cards.size() == 1 &&
-			  s2.next_id == 5 && s2.cards[0].id == c.id &&
-			  s2.cards[0].zeile1 == c.zeile1 && s2.cards[0].zeile2 == c.zeile2 &&
+		bool ok = save_err.empty() && load_err.empty() && s2.cards.size() == 1 && s2.next_id == 5 &&
+			  s2.cards[0].id == c.id && s2.cards[0].zeile1 == c.zeile1 && s2.cards[0].zeile2 == c.zeile2 &&
 			  s2.cards[0].zeile3 == c.zeile3 && s2.cards[0].profile == c.profile &&
-			  s2.cards[0].text_color == c.text_color &&
-			  s2.cards[0].text_opacity == c.text_opacity &&
-			  s2.cards[0].box_color == c.box_color &&
-			  s2.cards[0].box_opacity == c.box_opacity;
-		check(ok, "1. save->load Roundtrip inkl. Umlaut in zeile3",
-		      save_err + " " + load_err);
+			  s2.cards[0].text_color == c.text_color && s2.cards[0].text_opacity == c.text_opacity &&
+			  s2.cards[0].box_color == c.box_color && s2.cards[0].box_opacity == c.box_opacity;
+		check(ok, "1. save->load Roundtrip inkl. Umlaut in zeile3", save_err + " " + load_err);
 
 		// 1b. optionales Feld "cleared": alte Dateien (ohne Feld) -> false; true überlebt Roundtrip
 		const bool old_default = load_err.empty() && s2.cards.size() == 1 && !s2.cards[0].cleared;
@@ -158,11 +154,10 @@ int main()
 		}
 		TextboxState s;
 		const std::string err = s.load(fs_path.u8string());
-		bool ok = err.empty() && s.next_id == 7 && s.cards.size() == 1 &&
-			  s.cards[0].id == "box2" && s.cards[0].zeile1 == "100" &&
-			  s.cards[0].zeile2 == "1-4" && s.cards[0].zeile3 == "Lobet den Herrn";
-		check(ok, "4. unknown Felder im JSON werden ignoriert, bekannte bleiben erhalten",
-		      err);
+		bool ok = err.empty() && s.next_id == 7 && s.cards.size() == 1 && s.cards[0].id == "box2" &&
+			  s.cards[0].zeile1 == "100" && s.cards[0].zeile2 == "1-4" &&
+			  s.cards[0].zeile3 == "Lobet den Herrn";
+		check(ok, "4. unknown Felder im JSON werden ignoriert, bekannte bleiben erhalten", err);
 		// F1-Migration: Legacy-String "OBS Dark" im alten JSON -> kanonischer neuer Name
 		check(s.cards.size() == 1 && s.cards[0].profile == "Karte Dunkel",
 		      "4b. F1 Legacy-Migration: Karten-Profil -> kanonischer Name", s.cards[0].profile);
@@ -178,8 +173,8 @@ int main()
 		const std::string id3 = s.add_card().id;
 		const bool removed = s.remove_card("box1");
 		const std::string id4 = s.add_card().id;
-		bool ok = (id1 == "box1" && id2 == "box2" && id3 == "box3" && removed &&
-			   id4 == "box4" && s.cards.size() == 3 && s.next_id == 5);
+		bool ok = (id1 == "box1" && id2 == "box2" && id3 == "box3" && removed && id4 == "box4" &&
+			   s.cards.size() == 3 && s.next_id == 5);
 		check(ok, "5. Box-Id-Regel: box1..box3, box1 löschen, neu -> box4");
 	}
 
@@ -196,8 +191,7 @@ int main()
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
 		const std::string new_id = s2.add_card().id;
-		bool ok = save_err.empty() && load_err.empty() && new_id == "box4" &&
-			  s2.next_id == 5;
+		bool ok = save_err.empty() && load_err.empty() && new_id == "box4" && s2.next_id == 5;
 		check(ok, "6. next_id überlebt save/load", save_err + " " + load_err);
 	}
 
@@ -209,23 +203,19 @@ int main()
 			   profiles[0].box_color == "#3C404D") &&
 			  (profiles[1].name == "Karte Hell" && profiles[1].text_color == "#1a1a1a" &&
 			   profiles[1].box_color == "#d5d5d5") &&
-			  (profiles[2].name == "Karte Mitternacht" &&
-			   profiles[2].text_color == "#c9d1d9" &&
+			  (profiles[2].name == "Karte Mitternacht" && profiles[2].text_color == "#c9d1d9" &&
 			   profiles[2].box_color == "#252d3a") &&
-			  (profiles[3].name == "Karte Wald" &&
-			   profiles[3].text_color == "#d4e0d0" &&
+			  (profiles[3].name == "Karte Wald" && profiles[3].text_color == "#d4e0d0" &&
 			   profiles[3].box_color == "#344530") &&
-			  (profiles[4].name == "Karte Sonne" &&
-			   profiles[4].text_color == "#f0ddd0" &&
+			  (profiles[4].name == "Karte Sonne" && profiles[4].text_color == "#f0ddd0" &&
 			   profiles[4].box_color == "#3d2a20") &&
-			  (profiles[5].name == "Karte Kontrast" &&
-			   profiles[5].text_color == "#ffffff" &&
+			  (profiles[5].name == "Karte Kontrast" && profiles[5].text_color == "#ffffff" &&
 			   profiles[5].box_color == "#222222");
 		// F1: erweiterte Felder haben Karten-Defaults
 		for (const auto &p : profiles)
-			ok = ok && p.corner_a == "#fce647" && p.corner_b == "#fce647" &&
-			       p.corner_op_a == 255 && p.corner_op_b == 255 &&
-			       p.text_opacity == 255 && p.box_opacity == 255 && p.rainbow == false;
+			ok = ok && p.corner_a == "#fce647" && p.corner_b == "#fce647" && p.corner_op_a == 255 &&
+			     p.corner_op_b == 255 && p.text_opacity == 255 && p.box_opacity == 255 &&
+			     p.rainbow == false;
 		check(ok, "7. textbox_profiles(): genau 6 Profile \"Karte …\" mit exakten Farben und Ecken-Defaults");
 	}
 
@@ -245,8 +235,8 @@ int main()
 		bool reseeded = textbox_ensure_profiles_available(empty);
 		bool ok = reseeded && empty.size() == 6 && empty[0].name == "Karte Dunkel";
 		std::vector<TextboxProfile> custom = {{"Nur Eins", "#112233", "#445566"}};
-		ok = ok && !textbox_ensure_profiles_available(custom) &&
-		     custom.size() == 1 && custom[0].name == "Nur Eins";
+		ok = ok && !textbox_ensure_profiles_available(custom) && custom.size() == 1 &&
+		     custom[0].name == "Nur Eins";
 		check(ok, "8b. Profil-Nachsaat: leer -> 6 Defaults, gefüllt -> unverändert");
 	}
 
@@ -257,12 +247,11 @@ int main()
 		s.add_card().zeile3 = "Zweiter Eintrag";
 		const TextboxCard *found = s.find("box2");
 		const TextboxCard *not_found = s.find("box99");
-		bool ok = (found != nullptr && found->zeile3 == "Zweiter Eintrag" &&
-			   not_found == nullptr);
+		bool ok = (found != nullptr && found->zeile3 == "Zweiter Eintrag" && not_found == nullptr);
 		check(ok, "9. TextboxState::find() liefert Zeiger bzw. nullptr");
 	}
 
-		// 10. load() auf leerer Datei (0 Bytes) -> leerer State, Rückgabe ""
+	// 10. load() auf leerer Datei (0 Bytes) -> leerer State, Rückgabe ""
 	{
 		const std::filesystem::path fs_path = temp_dir / "empty.json";
 		{
@@ -302,18 +291,13 @@ int main()
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
 
-		bool ok = save_err.empty() && load_err.empty() && s2.cards.size() == 1 &&
-			  s2.next_id == 3 && s2.cards[0].id == c.id &&
-			  s2.cards[0].zeile1 == c.zeile1 && s2.cards[0].zeile2 == c.zeile2 &&
+		bool ok = save_err.empty() && load_err.empty() && s2.cards.size() == 1 && s2.next_id == 3 &&
+			  s2.cards[0].id == c.id && s2.cards[0].zeile1 == c.zeile1 && s2.cards[0].zeile2 == c.zeile2 &&
 			  s2.cards[0].zeile3 == c.zeile3 && s2.cards[0].profile == c.profile &&
-			  s2.cards[0].text_color == c.text_color &&
-			  s2.cards[0].text_opacity == c.text_opacity &&
-			  s2.cards[0].box_color == c.box_color &&
-			  s2.cards[0].box_opacity == c.box_opacity &&
-			  s2.cards[0].corner_color_a == "#123456" &&
-			  s2.cards[0].corner_color_b == "#abcdef" &&
-			  s2.cards[0].corner_opacity_a == 128 &&
-			  s2.cards[0].corner_opacity_b == 17 &&
+			  s2.cards[0].text_color == c.text_color && s2.cards[0].text_opacity == c.text_opacity &&
+			  s2.cards[0].box_color == c.box_color && s2.cards[0].box_opacity == c.box_opacity &&
+			  s2.cards[0].corner_color_a == "#123456" && s2.cards[0].corner_color_b == "#abcdef" &&
+			  s2.cards[0].corner_opacity_a == 128 && s2.cards[0].corner_opacity_b == 17 &&
 			  s2.cards[0].rainbow_corners == true;
 		check(ok, "11. Ui2/M2b Roundtrip: Corner-Colors, Opacities und rainbow_corners bleiben erhalten",
 		      save_err + " " + load_err);
@@ -344,21 +328,16 @@ int main()
 		}
 		TextboxState s;
 		const std::string err = s.load(fs_path.u8string());
-		bool ok = err.empty() && s.next_id == 4 && s.cards.size() == 1 &&
-			  s.cards[0].id == "box3" && s.cards[0].zeile1 == "290" &&
-			  s.cards[0].zeile2 == "1-4" &&
-			  s.cards[0].zeile3 == "Gemeinsame Planungsrunde" &&
-			  s.cards[0].profile == "Karte Dunkel" &&
-			  s.cards[0].text_color == "#eff0f1" &&
-			  s.cards[0].text_opacity == 255 &&
-			  s.cards[0].box_color == "#3C404D" &&
-			  s.cards[0].box_opacity == 200 &&
-			  s.cards[0].corner_color_a == "#fce647" &&
-			  s.cards[0].corner_color_b == "#fce647" &&
-			  s.cards[0].corner_opacity_a == 255 &&
-			  s.cards[0].corner_opacity_b == 255 &&
+		bool ok = err.empty() && s.next_id == 4 && s.cards.size() == 1 && s.cards[0].id == "box3" &&
+			  s.cards[0].zeile1 == "290" && s.cards[0].zeile2 == "1-4" &&
+			  s.cards[0].zeile3 == "Gemeinsame Planungsrunde" && s.cards[0].profile == "Karte Dunkel" &&
+			  s.cards[0].text_color == "#eff0f1" && s.cards[0].text_opacity == 255 &&
+			  s.cards[0].box_color == "#3C404D" && s.cards[0].box_opacity == 200 &&
+			  s.cards[0].corner_color_a == "#fce647" && s.cards[0].corner_color_b == "#fce647" &&
+			  s.cards[0].corner_opacity_a == 255 && s.cards[0].corner_opacity_b == 255 &&
 			  s.cards[0].rainbow_corners == false;
-		check(ok, "12. Ui2/M2b Alte-Datei-Test: fehlende Ecken-Felder erhalten Defaults (#fce647, 255/255, false)",
+		check(ok,
+		      "12. Ui2/M2b Alte-Datei-Test: fehlende Ecken-Felder erhalten Defaults (#fce647, 255/255, false)",
 		      err);
 	}
 
@@ -388,12 +367,10 @@ int main()
 
 		const nlohmann::json j1 = nlohmann::json::parse(s1.serialize_json());
 		const nlohmann::json j2 = nlohmann::json::parse(s2.serialize_json());
-		const bool ok = save_err.empty() && restore_err.empty() && (j1 == j2) &&
-				(s1 == s2) &&
+		const bool ok = save_err.empty() && restore_err.empty() && (j1 == j2) && (s1 == s2) &&
 				(s2.settings.google_form_id == "custom_form_id_123") &&
 				(s2.settings.token_path == "C:\\custom\\path\\token.json") &&
-				(s2.active_profile == "Karte Mitternacht") &&
-				(s2.quick_profiles.size() == 1);
+				(s2.active_profile == "Karte Mitternacht") && (s2.quick_profiles.size() == 1);
 		check(ok, "13. M4 Backup-Roundtrip: Tiefenvergleich (nlohmann == und struct ==)",
 		      save_err + " " + restore_err);
 	}
@@ -418,21 +395,17 @@ int main()
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
 
-		const bool before_apply =
-			load_err.empty() && s2.cards.size() == 2 &&
-			s2.cards[0].zeile1 == "999" && s2.quick_profiles.size() == 1 &&
-			s2.quick_profiles[0].name == "So 19.10." &&
-			s2.quick_profiles[0].cards.size() == 1 &&
-			s2.quick_profiles[0].cards[0].zeile1 == "144";
+		const bool before_apply = load_err.empty() && s2.cards.size() == 2 && s2.cards[0].zeile1 == "999" &&
+					  s2.quick_profiles.size() == 1 && s2.quick_profiles[0].name == "So 19.10." &&
+					  s2.quick_profiles[0].cards.size() == 1 &&
+					  s2.quick_profiles[0].cards[0].zeile1 == "144";
 
 		const bool apply_ok = s2.apply_quick_profile(0);
-		const bool after_apply =
-			apply_ok && s2.cards.size() == 1 && s2.cards[0].id == "box1" &&
-			s2.cards[0].zeile1 == "144" && s2.cards[0].zeile2 == "1-3" &&
-			s2.cards[0].zeile3 == "Eintrag B" &&
-			s2.cards[0].profile == "Karte Wald";
+		const bool after_apply = apply_ok && s2.cards.size() == 1 && s2.cards[0].id == "box1" &&
+					 s2.cards[0].zeile1 == "144" && s2.cards[0].zeile2 == "1-3" &&
+					 s2.cards[0].zeile3 == "Eintrag B" && s2.cards[0].profile == "Karte Wald";
 
-		check( save_err.empty() && before_apply && after_apply,
+		check(save_err.empty() && before_apply && after_apply,
 		      "14. M4 Schnellprofil-Roundtrip: Speichern, Laden und Apply ersetzt cards komplett",
 		      save_err + " " + load_err);
 	}
@@ -468,18 +441,14 @@ int main()
 		TextboxState s;
 		const std::string err = s.load(fs_path.u8string());
 		const TextboxSettings default_settings;
-		bool ok = err.empty() && s.next_id == 3 && s.cards.size() == 1 &&
-			  s.cards[0].id == "box1" && s.cards[0].zeile1 == "175" &&
-			  s.cards[0].zeile3 == "Abschluss!" &&
-			  s.active_profile == "Karte Dunkel" &&
-			  s.settings == default_settings &&
+		bool ok = err.empty() && s.next_id == 3 && s.cards.size() == 1 && s.cards[0].id == "box1" &&
+			  s.cards[0].zeile1 == "175" && s.cards[0].zeile3 == "Abschluss!" &&
+			  s.active_profile == "Karte Dunkel" && s.settings == default_settings &&
 			  s.quick_profiles.empty();
 
 		// Zusätzlich: kaputtes Backup bei restore_backup verändert bestehenden State NICHT
-		const std::string restore_err =
-			s.restore_backup((temp_dir / "broken.json").u8string());
-		ok = ok && !restore_err.empty() && s.cards.size() == 1 &&
-		     s.cards[0].zeile1 == "175";
+		const std::string restore_err = s.restore_backup((temp_dir / "broken.json").u8string());
+		ok = ok && !restore_err.empty() && s.cards.size() == 1 && s.cards[0].zeile1 == "175";
 
 		check(ok, "15. M4 Backward-Compat: JSON ohne active_profile/settings/quick_profiles lädt mit Defaults",
 		      err);
@@ -511,17 +480,14 @@ int main()
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
 
-		const bool ok = save_err.empty() && load_err.empty() && (s1 == s2) &&
-				s2.cards.size() == 1 &&
-				s2.cards[0].anim_file == c.anim_file &&
-				s2.cards[0].show_anim == true &&
-				s2.cards[0].anim_scale == 4 &&
-				s2.cards[0].anim_x == -50 &&
-				s2.cards[0].anim_y == 120 &&
+		const bool ok = save_err.empty() && load_err.empty() && (s1 == s2) && s2.cards.size() == 1 &&
+				s2.cards[0].anim_file == c.anim_file && s2.cards[0].show_anim == true &&
+				s2.cards[0].anim_scale == 4 && s2.cards[0].anim_x == -50 && s2.cards[0].anim_y == 120 &&
 				s2.quick_profiles.size() == 1 &&
 				s2.quick_profiles[0].cards[0].anim_file == c.anim_file &&
 				s2.settings.ai_system_prompt == "Custom Prompt 123";
-		check(ok, "16. M5 Anim- & Settings-Roundtrip: alle 5 Anim-Felder + 5 Settings-Felder identisch nach save/load",
+		check(ok,
+		      "16. M5 Anim- & Settings-Roundtrip: alle 5 Anim-Felder + 5 Settings-Felder identisch nach save/load",
 		      save_err + " " + load_err);
 	}
 
@@ -561,23 +527,16 @@ int main()
 		TextboxState s;
 		const std::string err = s.load(fs_path.u8string());
 		const TextboxSettings def_settings;
-		const bool ok =
-			err.empty() && s.cards.size() == 1 &&
-			s.active_profile == "Karte Dunkel" &&
-			s.cards[0].profile == "Karte Dunkel" &&
-			s.cards[0].anim_file.empty() &&
-			s.cards[0].show_anim == false &&
-			s.cards[0].anim_scale == 3 &&
-			s.cards[0].anim_x == 0 &&
-			s.cards[0].anim_y == 0 &&
-			s.settings.google_form_id == "form_abc" &&
-			s.settings.openrouter_key_path == def_settings.openrouter_key_path &&
-			s.settings.markitdown_python == def_settings.markitdown_python &&
-			s.settings.animation_dir == def_settings.animation_dir &&
-			s.settings.referenz_path == def_settings.referenz_path &&
-			s.settings.ai_system_prompt.empty();
-		check(ok, "17. M5 Backward-Compat: fehlende Anim-Felder und Settings-Keys erhalten Defaults",
-		      err);
+		const bool ok = err.empty() && s.cards.size() == 1 && s.active_profile == "Karte Dunkel" &&
+				s.cards[0].profile == "Karte Dunkel" && s.cards[0].anim_file.empty() &&
+				s.cards[0].show_anim == false && s.cards[0].anim_scale == 3 && s.cards[0].anim_x == 0 &&
+				s.cards[0].anim_y == 0 && s.settings.google_form_id == "form_abc" &&
+				s.settings.openrouter_key_path == def_settings.openrouter_key_path &&
+				s.settings.markitdown_python == def_settings.markitdown_python &&
+				s.settings.animation_dir == def_settings.animation_dir &&
+				s.settings.referenz_path == def_settings.referenz_path &&
+				s.settings.ai_system_prompt.empty();
+		check(ok, "17. M5 Backward-Compat: fehlende Anim-Felder und Settings-Keys erhalten Defaults", err);
 	}
 
 	// 18. (M6-B3 #1) YAML-Roundtrip: Profil {Mein Profil, #aabbcc, #ddeeff} -> to_yaml -> yaml_to_profile -> identisch
@@ -586,8 +545,7 @@ int main()
 		const std::string yaml = textbox_profile_to_yaml(orig);
 		TextboxProfile parsed;
 		std::string err;
-		const bool ok = textbox_yaml_to_profile(yaml, parsed, err) && err.empty() &&
-				(parsed == orig);
+		const bool ok = textbox_yaml_to_profile(yaml, parsed, err) && err.empty() && (parsed == orig);
 		check(ok, "18. M6-B3 YAML-Roundtrip: textbox_profile_to_yaml -> textbox_yaml_to_profile identisch",
 		      err);
 	}
@@ -621,10 +579,10 @@ colors:
 		TextboxProfile parsed;
 		std::string err;
 		const bool ok = textbox_yaml_to_profile(v2_yaml, parsed, err) && err.empty() &&
-				parsed.name == "Karte Mitternacht" &&
-				parsed.text_color == "#c9d1d9" &&
+				parsed.name == "Karte Mitternacht" && parsed.text_color == "#c9d1d9" &&
 				parsed.box_color == "#252d3a";
-		check(ok, "19. M6-B3 v2-18-Key-YAML-Import: extrahiert exakt textColor + cardOuterBg, ignoriert übrige 16 Keys",
+		check(ok,
+		      "19. M6-B3 v2-18-Key-YAML-Import: extrahiert exakt textColor + cardOuterBg, ignoriert übrige 16 Keys",
 		      err);
 	}
 
@@ -633,32 +591,28 @@ colors:
 		TextboxProfile p1, p2, p3;
 		std::string err1, err2, err3;
 		const bool res1 = textbox_yaml_to_profile(
-			"name: \"\"\ncolors:\n  textColor: \"#112233\"\n  cardOuterBg: \"#445566\"\n",
-			p1, err1);
-		const bool res2 = textbox_yaml_to_profile(
-			"name: \"Ohne Farben\"\ncolors:\n  bgPrimary: \"#112233\"\n",
-			p2, err2);
+			"name: \"\"\ncolors:\n  textColor: \"#112233\"\n  cardOuterBg: \"#445566\"\n", p1, err1);
+		const bool res2 =
+			textbox_yaml_to_profile("name: \"Ohne Farben\"\ncolors:\n  bgPrimary: \"#112233\"\n", p2, err2);
 		const bool res3 = textbox_yaml_to_profile(
-			"name: \"Defekt\"\ncolors:\n  textColor: \"zzz\"\n  cardOuterBg: \"#445566\"\n",
-			p3, err3);
+			"name: \"Defekt\"\ncolors:\n  textColor: \"zzz\"\n  cardOuterBg: \"#445566\"\n", p3, err3);
 
-		const bool ok = !res1 && err1 == "Profilname fehlt." && !res2 &&
-				err2.rfind("Keine Farben", 0) == 0 && !res3 &&
-				err3.rfind("Ungültige Farbformat", 0) == 0;
+		const bool ok = !res1 && err1 == "Profilname fehlt." && !res2 && err2.rfind("Keine Farben", 0) == 0 &&
+				!res3 && err3.rfind("Ungültige Farbformat", 0) == 0;
 		check(ok, "20. M6-B3 YAML-Fehlerpfade: leerer Name, keine Farben, ungültiges Farbformat",
 		      err1 + " | " + err2 + " | " + err3);
 	}
 
 	// 21. (M6-B3 #4) YAML-Defaults/Quoting: 3-Digit-Hex, '-Quotes, fehlendes box_color -> #ffffff-Default
 	{
-		const std::string yaml_single =
-			"name: 'Single Quoted'\ncolors:\n  textColor: '#AbC'\n";
+		const std::string yaml_single = "name: 'Single Quoted'\ncolors:\n  textColor: '#AbC'\n";
 		TextboxProfile parsed;
 		std::string err;
-		const bool ok = textbox_yaml_to_profile(yaml_single, parsed, err) &&
-				err.empty() && parsed.name == "Single Quoted" &&
-				parsed.text_color == "#AbC" && parsed.box_color == "#ffffff";
-		check(ok, "21. M6-B3 YAML-Defaults/Quoting: 3-Digit-Hex, '-Quotes und #ffffff-Default bei fehlendem cardOuterBg",
+		const bool ok = textbox_yaml_to_profile(yaml_single, parsed, err) && err.empty() &&
+				parsed.name == "Single Quoted" && parsed.text_color == "#AbC" &&
+				parsed.box_color == "#ffffff";
+		check(ok,
+		      "21. M6-B3 YAML-Defaults/Quoting: 3-Digit-Hex, '-Quotes und #ffffff-Default bei fehlendem cardOuterBg",
 		      err);
 	}
 
@@ -673,11 +627,11 @@ colors:
 		const TextboxProfile *cust_hit = textbox_profile_lookup("Gold-Akzent", custom);
 		const TextboxProfile *miss = textbox_profile_lookup("Unbekannt", custom);
 
-		const bool ok = (std_hit != nullptr && std_hit->text_color == "#111111" &&
-				std_hit->box_color == "#222222") &&
-				(cust_hit != nullptr && cust_hit->text_color == "#fce647" &&
-				 cust_hit->box_color == "#2a1f0d") &&
-				(miss == nullptr);
+		const bool ok =
+			(std_hit != nullptr && std_hit->text_color == "#111111" && std_hit->box_color == "#222222") &&
+			(cust_hit != nullptr && cust_hit->text_color == "#fce647" &&
+			 cust_hit->box_color == "#2a1f0d") &&
+			(miss == nullptr);
 		check(ok, "22. M6-B2/IMP-H5 Lookup: Custom vor Standard, Custom wird gefunden, Unbekannt -> nullptr");
 
 		// F1: Legacy-Aliase funktionieren in Lookup und profile_by_name (case-insensitive)
@@ -709,34 +663,45 @@ colors:
 		      "22e. IMP-H5 profile_switch: Farb-Regeln werden übernommen, Radius-Regel bleibt");
 
 		TextboxState ss;
-		ss.color_profiles.push_back(
-			{"S", "#111111", "#222222", "#fce647", "#fce647", 255, 255, 255, 255, false,
-				{{"--tb-radius", "10px", "px"}}});
+		ss.color_profiles.push_back({"S",
+					     "#111111",
+					     "#222222",
+					     "#fce647",
+					     "#fce647",
+					     255,
+					     255,
+					     255,
+					     255,
+					     false,
+					     {{"--tb-radius", "10px", "px"}}});
 		ss.profiles_seeded = true;
 		TextboxState ss2;
 		const std::string derr = ss2.deserialize_json(ss.serialize_json());
-		check(derr.empty() && ss2.color_profiles.size() == 1 &&
-		      ss2.color_profiles[0].style.size() == 1 &&
-		      ss2.color_profiles[0].style[0].type == "px" && ss2.profiles_seeded,
+		check(derr.empty() && ss2.color_profiles.size() == 1 && ss2.color_profiles[0].style.size() == 1 &&
+			      ss2.color_profiles[0].style[0].type == "px" && ss2.profiles_seeded,
 		      "22f. IMP-H5 Profil-Stil (typisiert) + profiles_seeded JSON-Roundtrip");
 
 		// 22g (IMP-H6): Animations-CSS-Regeln mappen auf Kartenfelder.
 		TextboxCard ac;
-		ac.style = {{"--anim-show", "1", "bool"}, {"--anim-file", "spin.gif", "file"},
-			{"--anim-scale", "4x", "enum"}, {"--anim-x", "-120px", "px"}, {"--anim-y", "40px", "px"}};
+		ac.style = {{"--anim-show", "1", "bool"},
+			    {"--anim-file", "spin.gif", "file"},
+			    {"--anim-scale", "4x", "enum"},
+			    {"--anim-x", "-120px", "px"},
+			    {"--anim-y", "40px", "px"}};
 		apply_style_rules(ac);
-		check(ac.show_anim && ac.anim_file == "spin.gif" && ac.anim_scale == 4 &&
-		      ac.anim_x == -120 && ac.anim_y == 40,
+		check(ac.show_anim && ac.anim_file == "spin.gif" && ac.anim_scale == 4 && ac.anim_x == -120 &&
+			      ac.anim_y == 40,
 		      "22g. IMP-H6 Anim-Regeln (--anim-show/file/scale/x/y) mappen auf Felder");
 
 		// 22h: Bruch-Scales via parse_double (--anim-scale 2.5, --box-scale 0.75);
 		// parse_int truncierte 0.75 zu 0 und ließ box_scale damit auf default 1.
 		TextboxCard bc;
-		bc.style = {{"--anim-scale", "2.5", "enum"}, {"--box-scale", "0.75", "enum"},
-			{"--box-x", "10px", "px"}, {"--box-y", "-20px", "px"}};
+		bc.style = {{"--anim-scale", "2.5", "enum"},
+			    {"--box-scale", "0.75", "enum"},
+			    {"--box-x", "10px", "px"},
+			    {"--box-y", "-20px", "px"}};
 		apply_style_rules(bc);
-		check(bc.anim_scale == 2.5 && bc.box_scale == 0.75 &&
-		      bc.box_x == 10 && bc.box_y == -20,
+		check(bc.anim_scale == 2.5 && bc.box_scale == 0.75 && bc.box_x == 10 && bc.box_y == -20,
 		      "22h. Bruch-Scale-Regeln (--anim-scale 2.5, --box-scale 0.75) + box-x/y");
 	}
 
@@ -751,23 +716,20 @@ colors:
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
 
-		const bool roundtrip_ok =
-			save_err.empty() && load_err.empty() && (s1 == s2) &&
-			s2.color_profiles.size() == 2 &&
-			s2.color_profiles[0] == TextboxProfile{"Profil A", "#112233", "#445566"} &&
-			s2.color_profiles[1] == TextboxProfile{"Profil B", "#aabbcc", "#ddeeff"};
+		const bool roundtrip_ok = save_err.empty() && load_err.empty() && (s1 == s2) &&
+					  s2.color_profiles.size() == 2 &&
+					  s2.color_profiles[0] == TextboxProfile{"Profil A", "#112233", "#445566"} &&
+					  s2.color_profiles[1] == TextboxProfile{"Profil B", "#aabbcc", "#ddeeff"};
 
 		// JSON ohne "color_profiles"-Key -> leer (Backward-Compat)
 		TextboxState s3;
 		s3.color_profiles.push_back({"Alt", "#000000", "#ffffff"});
-		const std::string back_err =
-			s3.load((temp_dir / "legacy_m4_no_anim.json").u8string());
+		const std::string back_err = s3.load((temp_dir / "legacy_m4_no_anim.json").u8string());
 		const bool back_ok = back_err.empty() && s3.color_profiles.empty();
 
 		// reset() -> leer
 		s2.reset();
-		const bool reset_ok = s2.color_profiles.empty() && s2.cards.empty() &&
-				      s2.next_id == 1;
+		const bool reset_ok = s2.color_profiles.empty() && s2.cards.empty() && s2.next_id == 1;
 
 		check(roundtrip_ok && back_ok && reset_ok,
 		      "23. M6-B2 State-Seriale: save->load mit 2 Custom-Profilen, JSON ohne Key -> leer, reset() -> leer",
@@ -777,20 +739,20 @@ colors:
 	// 24. (F1) YAML-Roundtrip mit erweiterten Feldern + 2-Feld-Profil ohne Extra-Keys -> Defaults
 	{
 		const TextboxProfile ext{"Goldprofil", "#fce647", "#2a1f0d", "#ff0000", "#00ff00",
-		                          128, 64, 220, 200, true};
+					 128,          64,        220,       200,       true};
 		const std::string yaml_ext = textbox_profile_to_yaml(ext);
 		TextboxProfile parsed_ext;
 		std::string err_ext;
-		const bool ext_ok = textbox_yaml_to_profile(yaml_ext, parsed_ext, err_ext) &&
-		                    err_ext.empty() && (parsed_ext == ext);
+		const bool ext_ok = textbox_yaml_to_profile(yaml_ext, parsed_ext, err_ext) && err_ext.empty() &&
+				    (parsed_ext == ext);
 
 		const TextboxProfile duo{"Zweifelder", "#aabbcc", "#ddeeff"};
 		const std::string yaml_duo = textbox_profile_to_yaml(duo);
 		TextboxProfile parsed_duo;
 		std::string err_duo;
-		const bool duo_ok = textbox_yaml_to_profile(yaml_duo, parsed_duo, err_duo) &&
-		                    err_duo.empty() && (parsed_duo == duo) &&
-		                    parsed_duo.corner_a == "#fce647" && parsed_duo.rainbow == false;
+		const bool duo_ok = textbox_yaml_to_profile(yaml_duo, parsed_duo, err_duo) && err_duo.empty() &&
+				    (parsed_duo == duo) && parsed_duo.corner_a == "#fce647" &&
+				    parsed_duo.rainbow == false;
 		check(ext_ok && duo_ok, "24. F1 YAML-Roundtrip: erweiterte Felder + 2-Feld-Profil -> Defaults",
 		      err_ext + " | " + err_duo);
 	}
@@ -802,17 +764,16 @@ colors:
 		profile_apply(ext, card);
 		card.profile = ext.name; // wie im Dock-Handler: Profilname separat gesetzt
 		const bool apply_ok = card.profile == "P" && card.text_color == "#112233" &&
-		                     card.box_color == "#445566" && card.corner_color_a == "#ff0000" &&
-		                     card.corner_color_b == "#00ff00" && card.corner_opacity_a == 10 &&
-		                     card.corner_opacity_b == 20 && card.text_opacity == 200 &&
-		                     card.box_opacity == 150 && card.rainbow_corners == true;
+				      card.box_color == "#445566" && card.corner_color_a == "#ff0000" &&
+				      card.corner_color_b == "#00ff00" && card.corner_opacity_a == 10 &&
+				      card.corner_opacity_b == 20 && card.text_opacity == 200 &&
+				      card.box_opacity == 150 && card.rainbow_corners == true;
 
 		TextboxCard card2;
 		card2.corner_color_a = "#abcdef";
 		profile_apply({"Q", "#aabbcc", "#ddeeff"}, card2);
-		const bool legacy_reset = card2.corner_color_a == "#fce647" &&
-		                          card2.corner_opacity_a == 255 && card2.text_opacity == 255 &&
-		                          card2.rainbow_corners == false;
+		const bool legacy_reset = card2.corner_color_a == "#fce647" && card2.corner_opacity_a == 255 &&
+					  card2.text_opacity == 255 && card2.rainbow_corners == false;
 
 		const TextboxProfile base{"R", "#112233", "#445566"};
 		TextboxProfile other = base;
@@ -827,15 +788,12 @@ colors:
 	{
 		const std::string path = (temp_dir / "roundtrip_f1_profiles.json").u8string();
 		TextboxState s1;
-		s1.color_profiles.push_back({"Ext", "#112233", "#445566", "#ff0000", "#00ff00",
-		                            10, 20, 30, 40, true});
+		s1.color_profiles.push_back({"Ext", "#112233", "#445566", "#ff0000", "#00ff00", 10, 20, 30, 40, true});
 		const std::string save_err = s1.save(path);
 		TextboxState s2;
 		const std::string load_err = s2.load(path);
-		const bool ok = save_err.empty() && load_err.empty() && (s1 == s2) &&
-		                s2.color_profiles.size() == 1 &&
-		                s2.color_profiles[0].corner_a == "#ff0000" &&
-		                s2.color_profiles[0].rainbow == true;
+		const bool ok = save_err.empty() && load_err.empty() && (s1 == s2) && s2.color_profiles.size() == 1 &&
+				s2.color_profiles[0].corner_a == "#ff0000" && s2.color_profiles[0].rainbow == true;
 		check(ok, "26. F1 State-JSON: erweiterte color_profiles save->load identisch",
 		      save_err + " " + load_err);
 	}
@@ -873,15 +831,12 @@ colors:
 		TextboxCard c_diff = c;
 		c_diff.template_id = "frame";
 		const bool roundtrip_ok = err.empty() && (s1 == s2) && s2.cards.size() == 1 &&
-					  s2.cards[0].template_id == "rounded" &&
-					  s2.quick_profiles.size() == 1 &&
-					  s2.quick_profiles[0].cards[0].template_id == "rounded" &&
-					  !(c == c_diff);
+					  s2.cards[0].template_id == "rounded" && s2.quick_profiles.size() == 1 &&
+					  s2.quick_profiles[0].cards[0].template_id == "rounded" && !(c == c_diff);
 
 		// Alt-State ohne template_id -> "" (classic)
 		TextboxState s_legacy;
-		const std::string leg_err =
-			s_legacy.load((temp_dir / "legacy_m4_no_anim.json").u8string());
+		const std::string leg_err = s_legacy.load((temp_dir / "legacy_m4_no_anim.json").u8string());
 		const bool legacy_ok = leg_err.empty() && s_legacy.cards.size() == 1 &&
 				       s_legacy.cards[0].template_id.empty();
 
@@ -904,16 +859,16 @@ colors:
 		diff.kopf_fields = {"Tag", "Verantwortlich"};
 
 		TextboxState s_legacy;
-		const std::string leg_err =
-			s_legacy.load((temp_dir / "legacy_m4_no_anim.json").u8string());
+		const std::string leg_err = s_legacy.load((temp_dir / "legacy_m4_no_anim.json").u8string());
 
 		const TextboxSettings def_settings;
-		const bool ok = save_err.empty() && load_err.empty() && (s1 == s2) &&
-				(s2.settings.kopf_fields == std::vector<std::string>{"Tag", "Verantwortlich", "Raum"}) &&
-				!(s1.settings == diff) &&
-				leg_err.empty() && s_legacy.settings.kopf_fields.empty() &&
-				def_settings.google_form_id.empty();
-		check(ok, "29. IMP-X4/X2 settings.kopf_fields Round-trip, operator==, Alt-State -> leer, Default google_form_id -> \"\"",
+		const bool ok =
+			save_err.empty() && load_err.empty() && (s1 == s2) &&
+			(s2.settings.kopf_fields == std::vector<std::string>{"Tag", "Verantwortlich", "Raum"}) &&
+			!(s1.settings == diff) && leg_err.empty() && s_legacy.settings.kopf_fields.empty() &&
+			def_settings.google_form_id.empty();
+		check(ok,
+		      "29. IMP-X4/X2 settings.kopf_fields Round-trip, operator==, Alt-State -> leer, Default google_form_id -> \"\"",
 		      save_err + " " + load_err + " " + leg_err);
 	}
 
@@ -935,12 +890,9 @@ colors:
 					initial_lines.push_back(line);
 			}
 		}
-		const bool init_ok = (initial_lines.size() == 2) &&
-				     (initial_lines[0].size() > 23) &&
-				     (initial_lines[0][4] == '-') &&
-				     (initial_lines[0][7] == '-') &&
-				     (initial_lines[0][10] == 'T') &&
-				     (initial_lines[0][19] == 'Z') &&
+		const bool init_ok = (initial_lines.size() == 2) && (initial_lines[0].size() > 23) &&
+				     (initial_lines[0][4] == '-') && (initial_lines[0][7] == '-') &&
+				     (initial_lines[0][10] == 'T') && (initial_lines[0][19] == 'Z') &&
 				     (initial_lines[0].find(" | Erste Meldung") != std::string::npos) &&
 				     (initial_lines[1].find(" | Zweite Meldung") != std::string::npos);
 
@@ -964,8 +916,7 @@ colors:
 					trimmed_lines.push_back(line);
 			}
 		}
-		const bool trim_ok = !trimmed_lines.empty() &&
-				     (trimmed_lines.size() <= 400) &&
+		const bool trim_ok = !trimmed_lines.empty() && (trimmed_lines.size() <= 400) &&
 				     (trimmed_lines.back().find(" | Nach Trim") != std::string::npos);
 		check(init_ok && trim_ok,
 		      "30. IMP-X5 tb_event_log: ISO-UTC-Format, Append und >1-MB-Trim auf <= 400 Zeilen");
@@ -992,10 +943,8 @@ colors:
 })";
 		TextboxState s;
 		const std::string err = s.deserialize_json(json);
-		bool ok = err.empty() && s.cards.size() == 1 &&
-			  s.cards[0].zeile1 == "102" &&
-			  s.cards[0].zeile2 == "1-2" &&
-			  s.cards[0].zeile3 == "t2";
+		bool ok = err.empty() && s.cards.size() == 1 && s.cards[0].zeile1 == "102" &&
+			  s.cards[0].zeile2 == "1-2" && s.cards[0].zeile3 == "t2";
 		check(ok, "31a. Legacy-Mirror-Heal: rows überschreiben vertauschte zeile1..3 bei Load", err);
 	}
 
@@ -1015,10 +964,8 @@ colors:
 })";
 		TextboxState s;
 		const std::string err = s.deserialize_json(json);
-		bool ok = err.empty() && s.cards.size() == 1 &&
-			  s.cards[0].zeile1 == "x1" &&
-			  s.cards[0].zeile2 == "x2" &&
-			  s.cards[0].zeile3 == "x3";
+		bool ok = err.empty() && s.cards.size() == 1 && s.cards[0].zeile1 == "x1" &&
+			  s.cards[0].zeile2 == "x2" && s.cards[0].zeile3 == "x3";
 		check(ok, "31b. Legacy-Mirror-Heal: ohne rows bleiben zeile1..3 authoritative", err);
 	}
 
@@ -1046,13 +993,12 @@ colors:
 		const std::string s1_json = s1.serialize_json();
 		TextboxState s2;
 		const std::string err2 = s2.deserialize_json(s1_json);
-		bool ok = err2.empty() && s2.cards.size() == 1 &&
-			  s2.cards[0].zeile1 == "102" &&
-			  s2.cards[0].zeile2 == "1-2" &&
-			  s2.cards[0].zeile3 == "t2";
-		check(ok, "31c. Legacy-Mirror-Heal Roundtrip: Werte stabil nach card_from_json -> card_to_json -> card_from_json", err2);
+		bool ok = err2.empty() && s2.cards.size() == 1 && s2.cards[0].zeile1 == "102" &&
+			  s2.cards[0].zeile2 == "1-2" && s2.cards[0].zeile3 == "t2";
+		check(ok,
+		      "31c. Legacy-Mirror-Heal Roundtrip: Werte stabil nach card_from_json -> card_to_json -> card_from_json",
+		      err2);
 	}
-
 
 	// 40. save(): rotiertes Backup (.bak = Vorversion, erst nach erfolgreichem Speichern)
 	{
@@ -1078,9 +1024,10 @@ colors:
 		s.cards[0].zeile1 = "v3";
 		const std::string e4 = s.save(path);
 		const bool bak_is_v2 = read_all(path + ".bak") == v2;
-		const bool no_tmp = !std::filesystem::exists(path + ".tmp") && !std::filesystem::exists(path + ".bak.tmp");
-		check(e1.empty() && e2.empty() && e3.empty() && e4.empty() && no_bak_first && bak_is_v1 && bak_still_v1 &&
-			      bak_is_v2 && no_tmp,
+		const bool no_tmp = !std::filesystem::exists(path + ".tmp") &&
+				    !std::filesystem::exists(path + ".bak.tmp");
+		check(e1.empty() && e2.empty() && e3.empty() && e4.empty() && no_bak_first && bak_is_v1 &&
+			      bak_still_v1 && bak_is_v2 && no_tmp,
 		      "40. save(): .bak rotiert die Vorversion, unveraenderter Stand schreibt nichts");
 
 		// 41. beschädigte Hauptdatei wird NICHT ins Backup rotiert

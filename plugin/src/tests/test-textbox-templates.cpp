@@ -100,32 +100,31 @@ int main()
 			"clr={{clear}}";
 
 		const std::string out_norm = textbox_html::substitute_tokens(c, tpl, false);
-		const std::string expected_norm =
-			"id=box7|z1=Beginn|z2=Grüße 1+4|z3=Gemeinsame Planungsrunde|"
-			"tc=" + textbox_html::hex_to_rgba("#eff0f1", 240) +
-			"|bc=" + textbox_html::hex_to_rgba("#3C404D", 128) +
-			"|ca=" + textbox_html::hex_to_rgba("#123456", 200) +
-			"|cb=" + textbox_html::hex_to_rgba("#654321", 100) +
-			"|top=240|bop=128|rb=rainbow|"
-			"asrc=https://example.org/anim.webm|sa=1|asc=6|ax=-40|ay=75|"
-			"clr=0";
+		const std::string expected_norm = "id=box7|z1=Beginn|z2=Grüße 1+4|z3=Gemeinsame Planungsrunde|"
+						  "tc=" +
+						  textbox_html::hex_to_rgba("#eff0f1", 240) +
+						  "|bc=" + textbox_html::hex_to_rgba("#3C404D", 128) +
+						  "|ca=" + textbox_html::hex_to_rgba("#123456", 200) +
+						  "|cb=" + textbox_html::hex_to_rgba("#654321", 100) +
+						  "|top=240|bop=128|rb=rainbow|"
+						  "asrc=https://example.org/anim.webm|sa=1|asc=6|ax=-40|ay=75|"
+						  "clr=0";
 		check(out_norm == expected_norm,
 		      "1a. substitute_tokens(clear=false): alle Tokens inkl. UTF-8 und rgba exakt substituiert",
 		      out_norm);
 
 		const std::string out_clear = textbox_html::substitute_tokens(c, tpl, true);
-		const std::string expected_clear =
-			"id=box7|z1=|z2=|z3=|"
-			"tc=" + textbox_html::hex_to_rgba("#eff0f1", 240) +
-			"|bc=" + textbox_html::hex_to_rgba("#3C404D", 128) +
-			"|ca=" + textbox_html::hex_to_rgba("#123456", 200) +
-			"|cb=" + textbox_html::hex_to_rgba("#654321", 100) +
-			"|top=240|bop=128|rb=rainbow|"
-			"asrc=https://example.org/anim.webm|sa=1|asc=6|ax=-40|ay=75|"
-			"clr=1";
+		const std::string expected_clear = "id=box7|z1=|z2=|z3=|"
+						   "tc=" +
+						   textbox_html::hex_to_rgba("#eff0f1", 240) +
+						   "|bc=" + textbox_html::hex_to_rgba("#3C404D", 128) +
+						   "|ca=" + textbox_html::hex_to_rgba("#123456", 200) +
+						   "|cb=" + textbox_html::hex_to_rgba("#654321", 100) +
+						   "|top=240|bop=128|rb=rainbow|"
+						   "asrc=https://example.org/anim.webm|sa=1|asc=6|ax=-40|ay=75|"
+						   "clr=1";
 		check(out_clear == expected_clear,
-		      "1b. substitute_tokens(clear=true): zeile1..3 leer und {{clear}}=\"1\"",
-		      out_clear);
+		      "1b. substitute_tokens(clear=true): zeile1..3 leer und {{clear}}=\"1\"", out_clear);
 	}
 
 	// 1c. Double-Werte (anim_scale/box_scale seit e5a7821): ganze Zahlen ohne
@@ -140,12 +139,10 @@ int main()
 		c.box_scale = 1;
 		const std::string out_frac = textbox_html::substitute_tokens(c, tpl, false);
 		check(out_frac == "asc=2.5|ax=-40|ay=75|bs=1",
-		      "1c. Double-Tokens: Bruchwerte sauber, ganze Werte ohne Nachkomma",
-		      out_frac);
+		      "1c. Double-Tokens: Bruchwerte sauber, ganze Werte ohne Nachkomma", out_frac);
 		c.box_scale = 0.75;
 		const std::string out_frac2 = textbox_html::substitute_tokens(c, tpl, false);
-		check(out_frac2 == "asc=2.5|ax=-40|ay=75|bs=0.75",
-		      "1d. Double-Tokens: box_scale Bruchwert 0.75",
+		check(out_frac2 == "asc=2.5|ax=-40|ay=75|bs=0.75", "1d. Double-Tokens: box_scale Bruchwert 0.75",
 		      out_frac2);
 	}
 
@@ -179,8 +176,7 @@ int main()
 			      out.find("bc=rgba(255,255,255,1)") != std::string::npos &&
 			      out.find("ca=rgba(252,230,71,1)") != std::string::npos &&
 			      out.find("cb=rgba(252,230,71,1)") != std::string::npos,
-		      "3. Hex-Validierung: ungültige/leere Farben fallen auf #000000 / #ffffff / #fce647 zurück",
-		      out);
+		      "3. Hex-Validierung: ungültige/leere Farben fallen auf #000000 / #ffffff / #fce647 zurück", out);
 	}
 
 	// 4. render_template_html mit echter Datei in templates_dir() + fehlende Datei -> ""
@@ -188,8 +184,7 @@ int main()
 		const std::string tdir = textbox_html::templates_dir();
 		check(!tdir.empty(), "4a. templates_dir() liefert gültiges Verzeichnis im Test-Modus", tdir);
 
-		const std::filesystem::path tpl_file =
-			std::filesystem::u8path(tdir) / "rounded_test.html";
+		const std::filesystem::path tpl_file = std::filesystem::u8path(tdir) / "rounded_test.html";
 		write_file_bytes(tpl_file,
 				 "<!DOCTYPE html><html><body><h1 style=\"color:{{text_color}}\">{{zeile1}}</h1>"
 				 "<p>{{zeile3}}</p></body></html>");
@@ -202,14 +197,11 @@ int main()
 		c.text_opacity = 255;
 
 		const std::string rendered = textbox_html::render_template_html(c, "rounded_test", false);
-		check(rendered.find("<h1 style=\"color:rgba(17,34,51,1)\">Beginn</h1>") !=
-				      std::string::npos &&
+		check(rendered.find("<h1 style=\"color:rgba(17,34,51,1)\">Beginn</h1>") != std::string::npos &&
 			      rendered.find("<p>Lobet den Herren</p>") != std::string::npos,
-		      "4b. render_template_html: liest Datei aus templates_dir() und substituiert Tokens",
-		      rendered);
+		      "4b. render_template_html: liest Datei aus templates_dir() und substituiert Tokens", rendered);
 
-		const std::string missing =
-			textbox_html::render_template_html(c, "does_not_exist_tpl", false);
+		const std::string missing = textbox_html::render_template_html(c, "does_not_exist_tpl", false);
 		const std::string empty_id = textbox_html::render_template_html(c, "", false);
 		check(missing.empty() && empty_id.empty(),
 		      "4c. render_template_html: fehlende Datei oder leere template_id liefert \"\"");
@@ -229,17 +221,13 @@ int main()
 		c.id = "box_path";
 		c.zeile1 = "Pfadvorlage";
 
-		const std::string as_path =
-			textbox_html::render_template_html(c, pf.u8string(), false);
-		const std::string with_html =
-			textbox_html::render_template_html(c, "path_test.html", false);
+		const std::string as_path = textbox_html::render_template_html(c, pf.u8string(), false);
+		const std::string with_html = textbox_html::render_template_html(c, "path_test.html", false);
 		check(as_path.find("Pfadvorlage") != std::string::npos &&
 			      with_html.find("Pfadvorlage") != std::string::npos,
-		      "4d. IMP-H7: template_id als voller Pfad und als 'name.html' funktionieren",
-		      as_path);
+		      "4d. IMP-H7: template_id als voller Pfad und als 'name.html' funktionieren", as_path);
 
-		const std::string bad =
-			textbox_html::render_template_html(c, "C:/no/such/dir/tpl.html", false);
+		const std::string bad = textbox_html::render_template_html(c, "C:/no/such/dir/tpl.html", false);
 		check(bad.empty(), "4e. IMP-H7: nicht existierender Vorlagen-Pfad liefert \"\"");
 
 		std::error_code ec;
@@ -250,10 +238,10 @@ int main()
 	//    fehlendes Template -> Fallback auf classic-Weg (OBS_TEXTBOX_INJECT_START vorhanden)
 	{
 		const std::string tdir = textbox_html::templates_dir();
-		const std::filesystem::path tpl_file =
-			std::filesystem::u8path(tdir) / "custom_card.html";
-		write_file_bytes(tpl_file,
-				 "<!DOCTYPE html><html><body><div id=\"tpl-custom\">{{card_id}}:{{zeile1}}:{{zeile2}}</div></body></html>");
+		const std::filesystem::path tpl_file = std::filesystem::u8path(tdir) / "custom_card.html";
+		write_file_bytes(
+			tpl_file,
+			"<!DOCTYPE html><html><body><div id=\"tpl-custom\">{{card_id}}:{{zeile1}}:{{zeile2}}</div></body></html>");
 
 		TextboxCard c;
 		c.id = "box_tpl_ok";
@@ -263,12 +251,11 @@ int main()
 
 		std::string out_path;
 		const bool wrote_tpl = textbox_html::write_card(c, out_path);
-		const std::string html_tpl =
-			wrote_tpl ? read_file_utf8(std::filesystem::u8path(out_path)) : "";
+		const std::string html_tpl = wrote_tpl ? read_file_utf8(std::filesystem::u8path(out_path)) : "";
 		check(wrote_tpl &&
-		      html_tpl.find("<div id=\"tpl-custom\">box_tpl_ok:Beginn:Grüße 1+4</div>") !=
-			      std::string::npos &&
-		      html_tpl.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
+			      html_tpl.find("<div id=\"tpl-custom\">box_tpl_ok:Beginn:Grüße 1+4</div>") !=
+				      std::string::npos &&
+			      html_tpl.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "5a. write_card mit gültiger template_id: Template-HTML + CSS-Injektionsblock (IMP-L6)",
 		      html_tpl);
 
@@ -290,8 +277,7 @@ int main()
 		c.template_id = "missing_template_xyz";
 		std::string out_fallback_path;
 		const bool wrote_fb = textbox_html::write_card(c, out_fallback_path, st);
-		const std::string html_fb =
-			wrote_fb ? read_file_utf8(std::filesystem::u8path(out_fallback_path)) : "";
+		const std::string html_fb = wrote_fb ? read_file_utf8(std::filesystem::u8path(out_fallback_path)) : "";
 		check(wrote_fb && html_fb.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "5b. write_card mit fehlendem Template: fällt auf classic-Weg (OBS_TEXTBOX_INJECT_START) zurück");
 
@@ -300,8 +286,7 @@ int main()
 		c.template_id = "";
 		std::string out_classic_path;
 		const bool wrote_cl = textbox_html::write_card(c, out_classic_path, st);
-		const std::string html_cl =
-			wrote_cl ? read_file_utf8(std::filesystem::u8path(out_classic_path)) : "";
+		const std::string html_cl = wrote_cl ? read_file_utf8(std::filesystem::u8path(out_classic_path)) : "";
 		check(wrote_cl && html_cl.find("OBS_TEXTBOX_INJECT_START") != std::string::npos &&
 			      html_cl.find("padding: 15px 60px 20px 50px;") != std::string::npos,
 		      "6. write_card mit template_id=\"\": classic-Verhalten unverändert (INJECT-Marker vorhanden)");
@@ -309,7 +294,6 @@ int main()
 		std::filesystem::remove(tpl_file, ec);
 		std::filesystem::remove_all(tmp_dir, ec);
 	}
-
 
 	// 8. push_update: letztes JSON enthält alle 14 alten Keys UNVERÄNDERT + template_id mit Kartentext
 	{
@@ -339,28 +323,22 @@ int main()
 		const std::string raw = textbox_html::last_push_update_json();
 		const nlohmann::json j = nlohmann::json::parse(raw, nullptr, false);
 
-		const bool ok =
-			!j.is_discarded() && j.is_object() && j.size() == 21 &&
-			j.contains("zeilen") && j.contains("style") &&
-			j.value("zeile1", "") == "Sanctus" &&
-			j.value("zeile2", "") == "198, 1" &&
-			j.value("zeile3", "") == "Wiederholung, Wiederholung, Wiederholung" &&
-			j.value("box_bg", "") == textbox_html::hex_to_rgba("#252d3a", 200) &&
-			j.value("text_color", "") == "rgba(201,209,217,1)" &&
-			j.value("box_opacity", -1) == 1 &&
-			j.value("triangle_color_a", "") == "rgba(18,52,86,1)" &&
-			j.value("triangle_color_b", "") == textbox_html::hex_to_rgba("#654321", 128) &&
-			j.value("rainbow", -1) == 1 &&
-			j.value("anim_file", "") == "https://example.com/sanctus.webm" &&
-			j.value("show_anim", -1) == 1 &&
-			j.value("anim_scale", -1) == 4 &&
-			j.value("anim_x", 0) == -15 &&
-			j.value("anim_y", 0) == 30 &&
-			j.value("box_x", 0) == 0 &&
-			j.value("box_y", 0) == 0 &&
-			j.value("box_scale", -1) == 1 &&
-			j.value("template_id", "") == "rounded";
-		check(ok, "8. push_update: enthält alle Keys (inkl. box_x/box_y/box_scale) unverändert + template_id=\"rounded\"",
+		const bool ok = !j.is_discarded() && j.is_object() && j.size() == 21 && j.contains("zeilen") &&
+				j.contains("style") && j.value("zeile1", "") == "Sanctus" &&
+				j.value("zeile2", "") == "198, 1" &&
+				j.value("zeile3", "") == "Wiederholung, Wiederholung, Wiederholung" &&
+				j.value("box_bg", "") == textbox_html::hex_to_rgba("#252d3a", 200) &&
+				j.value("text_color", "") == "rgba(201,209,217,1)" && j.value("box_opacity", -1) == 1 &&
+				j.value("triangle_color_a", "") == "rgba(18,52,86,1)" &&
+				j.value("triangle_color_b", "") == textbox_html::hex_to_rgba("#654321", 128) &&
+				j.value("rainbow", -1) == 1 &&
+				j.value("anim_file", "") == "https://example.com/sanctus.webm" &&
+				j.value("show_anim", -1) == 1 && j.value("anim_scale", -1) == 4 &&
+				j.value("anim_x", 0) == -15 && j.value("anim_y", 0) == 30 && j.value("box_x", 0) == 0 &&
+				j.value("box_y", 0) == 0 && j.value("box_scale", -1) == 1 &&
+				j.value("template_id", "") == "rounded";
+		check(ok,
+		      "8. push_update: enthält alle Keys (inkl. box_x/box_y/box_scale) unverändert + template_id=\"rounded\"",
 		      raw);
 	}
 
@@ -379,16 +357,17 @@ int main()
 
 		const std::vector<std::string> ids = textbox_html::list_template_ids();
 		const bool has_standard = std::find(ids.begin(), ids.end(), "standard") != ids.end();
-		const bool has_display   = std::find(ids.begin(), ids.end(), "display") != ids.end();
-		const bool has_minimal   = std::find(ids.begin(), ids.end(), "minimal") != ids.end();
-		const bool has_badge     = std::find(ids.begin(), ids.end(), "badge") != ids.end();
-		const bool has_board    = std::find(ids.begin(), ids.end(), "board") != ids.end();
+		const bool has_display = std::find(ids.begin(), ids.end(), "display") != ids.end();
+		const bool has_minimal = std::find(ids.begin(), ids.end(), "minimal") != ids.end();
+		const bool has_badge = std::find(ids.begin(), ids.end(), "badge") != ids.end();
+		const bool has_board = std::find(ids.begin(), ids.end(), "board") != ids.end();
 		// Stand 18.11: fünf Beispiel-Vorlagen geshiped (standard, display, minimal, badge, board).
 		std::string id_list;
 		for (const std::string &id : ids)
 			id_list += id + ",";
 		check(has_standard && has_display && has_minimal && has_badge && has_board && ids.size() == 5,
-		      "9b. list_template_ids(): fünf builtin-Vorlagen (standard, display, minimal, badge, board)", id_list);
+		      "9b. list_template_ids(): fünf builtin-Vorlagen (standard, display, minimal, badge, board)",
+		      id_list);
 
 		TextboxCard c;
 		c.id = "box_builtin";
@@ -413,10 +392,9 @@ int main()
 		const bool c_line = html_std.find("\"Vorgehen\"") != std::string::npos;
 		const bool c_clean = html_std.find("{{") == std::string::npos;
 		std::string c_detail = std::string(c_marker ? "marker " : "NO-marker ") +
-			(c_rainbow ? "rainbow " : "NO-rainbow ") +
-			(c_rgba ? "rgba " : "NO-rgba ") +
-			(c_line ? "line " : "NO-line ") +
-			(c_clean ? "clean" : "TOKEN-REST: " + html_std.substr(html_std.find("{{"), 40));
+				       (c_rainbow ? "rainbow " : "NO-rainbow ") + (c_rgba ? "rgba " : "NO-rgba ") +
+				       (c_line ? "line " : "NO-line ") +
+				       (c_clean ? "clean" : "TOKEN-REST: " + html_std.substr(html_std.find("{{"), 40));
 		check(c_marker && c_rainbow && c_rgba && c_line && c_clean,
 		      "9c. standard.html: Marker, rainbow-Klasse, rgba-Tokens + Zeilen substituiert, kein Token-Rest",
 		      c_detail);
@@ -427,15 +405,14 @@ int main()
 		// Exakt das body-Attribat prüfen (der Vorlagen-Kommentar enthält das
 		// Literal class="rainbow" als Doku, darf nicht als Fehlertreffer zählen).
 		check(html_norain.find("TEXTBOX_TEMPLATE: standard") != std::string::npos &&
-		      html_norain.find("<body class=\"0\">") != std::string::npos &&
-		      html_norain.find("<body class=\"rainbow\">") == std::string::npos,
+			      html_norain.find("<body class=\"0\">") != std::string::npos &&
+			      html_norain.find("<body class=\"rainbow\">") == std::string::npos,
 		      "9d. standard.html ohne rainbow_corners: body ohne rainbow-Klasse");
 		c.rainbow_corners = true;
 
 		// Live-Push-Contract: builtin-Templates enthalten den Update-Listener.
 		const std::string builtin_dir = textbox_html::builtin_templates_dir();
-		const std::string tpl_raw =
-			read_file_utf8(std::filesystem::u8path(builtin_dir) / "standard.html");
+		const std::string tpl_raw = read_file_utf8(std::filesystem::u8path(builtin_dir) / "standard.html");
 		check(tpl_raw.find("textbox_card_update") != std::string::npos,
 		      "9e. standard.html enthält textbox_card_update-Listener (reload-free push)", builtin_dir);
 
@@ -444,11 +421,9 @@ int main()
 		c.template_id = "standard";
 		std::string out_path;
 		const bool wrote = textbox_html::write_card(c, out_path);
-		const std::string html_disp =
-			wrote ? read_file_utf8(std::filesystem::u8path(out_path)) : "";
-		check(wrote &&
-		      html_disp.find("TEXTBOX_TEMPLATE: standard") != std::string::npos &&
-		      html_disp.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
+		const std::string html_disp = wrote ? read_file_utf8(std::filesystem::u8path(out_path)) : "";
+		check(wrote && html_disp.find("TEXTBOX_TEMPLATE: standard") != std::string::npos &&
+			      html_disp.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "9f. write_card(template_id=\"standard\"): Template-HTML mit CSS-Injektion (IMP-L6)");
 
 		// Fehlende Vorlage -> classic-Fallback (INJECT-Marker), kein Crash.
@@ -458,14 +433,14 @@ int main()
 		TextboxSettings st_classic;
 		const std::filesystem::path classic_base =
 			std::filesystem::temp_directory_path() / "textbox_tpl_classic9.html";
-		write_file_bytes(classic_base,
+		write_file_bytes(
+			classic_base,
 			"<!DOCTYPE html><html><head><style>.textbox-container { padding: 15px 60px 20px 50px; }</style></head>"
 			"<body><div class=\"textbox-container\"></div></body></html>");
 		st_classic.textbox_path = classic_base.u8string();
 		std::string out_fb;
 		const bool wrote_fb = textbox_html::write_card(c, out_fb, st_classic);
-		const std::string html_fb =
-			wrote_fb ? read_file_utf8(std::filesystem::u8path(out_fb)) : "";
+		const std::string html_fb = wrote_fb ? read_file_utf8(std::filesystem::u8path(out_fb)) : "";
 		check(wrote_fb && html_fb.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "9g. write_card mit fehlender Vorlage: fällt auf classic zurück");
 
@@ -474,9 +449,8 @@ int main()
 				 "<!DOCTYPE html><html><body>{{zeile1}}</body></html>");
 		const std::string html_override = textbox_html::render_template_html(c, "standard");
 		check(html_override.find("<body>Vorgehen") != std::string::npos &&
-		      html_override.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
-		      "9h. user-Vorlage überschreibt builtin-Vorlage gleicher id (IMP-L6: + Injektion)",
-		      html_override);
+			      html_override.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
+		      "9h. user-Vorlage überschreibt builtin-Vorlage gleicher id (IMP-L6: + Injektion)", html_override);
 		std::filesystem::remove(std::filesystem::u8path(user_dir) / "standard.html", ec);
 	}
 
@@ -487,25 +461,20 @@ int main()
 	// 8) IMP-R: kontextabhaengiges Token-Escape (CSS-String vs. HTML)
 	{
 		const std::string tdir = textbox_html::templates_dir();
-		const std::filesystem::path css_tpl =
-			std::filesystem::u8path(tdir) / "escape_test.html";
-		write_file_bytes(css_tpl,
-			"<!DOCTYPE html><html><head><style>:root{ --zeile-1: \"{{zeile1}}\"; }"
-			"</style></head><body><p>{{zeile1}}</p></body></html>");
+		const std::filesystem::path css_tpl = std::filesystem::u8path(tdir) / "escape_test.html";
+		write_file_bytes(css_tpl, "<!DOCTYPE html><html><head><style>:root{ --zeile-1: \"{{zeile1}}\"; }"
+					  "</style></head><body><p>{{zeile1}}</p></body></html>");
 
 		TextboxCard c;
 		c.id = "box_esc";
 		c.zeile1 = "A\"; color: red; --evil: \"B<script>";
 
-		const std::string html =
-			textbox_html::render_template_html(c, "escape_test.html", false);
+		const std::string html = textbox_html::render_template_html(c, "escape_test.html", false);
 		check(html.find("A\"; color: red") == std::string::npos,
 		      "8a. CSS-Kontext: rohes Quote bleibt in der CSS-String", html);
-		check(html.find("--zeile-1: \"A\\\"; color: red; --evil: \\\"B<script>\";") !=
-		      std::string::npos,
+		check(html.find("--zeile-1: \"A\\\"; color: red; --evil: \\\"B<script>\";") != std::string::npos,
 		      "8b. CSS-Kontext: Token ist CSS-escaped", html);
-		check(html.find("<p>A&quot; color: red; --evil: &quot;B&lt;script&gt;</p>") !=
-		      std::string::npos,
+		check(html.find("<p>A&quot; color: red; --evil: &quot;B&lt;script&gt;</p>") != std::string::npos,
 		      "8c. HTML-Kontext: Token ist HTML-escaped", html);
 
 		std::error_code ec;
@@ -513,18 +482,13 @@ int main()
 	}
 
 	// 9) IMP-R: #RGB-Kurzform + negative Zahlen als num-Typ (Header ohne Namespace).
-	check(parse_hex_color("#f0a", 0) == 0xff00aa,
-	      "9a. parse_hex_color: #RGB-Kurzform expandiert");
-	check(infer_style_type("-12") == "num",
-	      "9b. infer_style_type: negative Zahl -> num");
-	check(infer_style_type("#ff00000") == "text",
-	      "9c. infer_style_type: 8-Zeichen-Hex -> text");
+	check(parse_hex_color("#f0a", 0) == 0xff00aa, "9a. parse_hex_color: #RGB-Kurzform expandiert");
+	check(infer_style_type("-12") == "num", "9b. infer_style_type: negative Zahl -> num");
+	check(infer_style_type("#ff00000") == "text", "9c. infer_style_type: 8-Zeichen-Hex -> text");
 
 	// 10) IMP-S: CSS-Value-Sanitizer lehnt url()/expression() ab.
-	check(textbox_html::sanitize_css_value("url(javascript:alert(1))").empty(),
-	      "10a. url() wird verworfen");
-	check(textbox_html::sanitize_css_value("expression( x)").empty(),
-	      "10b. expression() wird verworfen");
+	check(textbox_html::sanitize_css_value("url(javascript:alert(1))").empty(), "10a. url() wird verworfen");
+	check(textbox_html::sanitize_css_value("expression( x)").empty(), "10b. expression() wird verworfen");
 	check(textbox_html::sanitize_css_value("rgb(255 0 0)") == "rgb(255 0 0)",
 	      "10c. normale Funktionswerte bleiben erhalten");
 
@@ -532,16 +496,14 @@ int main()
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		// Datei oberhalb des Template-Dirs, würde ohne Guard getroffen.
-		const std::filesystem::path outside =
-			std::filesystem::u8path(tdir) / ".." / "evil_outside.html";
+		const std::filesystem::path outside = std::filesystem::u8path(tdir) / ".." / "evil_outside.html";
 		write_file_bytes(outside, "<html><body>OUTSIDE {{zeile1}}</body></html>");
 		TextboxCard c;
 		c.id = "box_trav";
 		c.zeile1 = "TOUCHED";
-		const std::string html =
-			textbox_html::render_template_html(c, "../evil_outside.html", false);
-		check(html.find("OUTSIDE") == std::string::npos,
-		      "11a. ../-Template-ID trifft die Datei oberhalb nicht", html);
+		const std::string html = textbox_html::render_template_html(c, "../evil_outside.html", false);
+		check(html.find("OUTSIDE") == std::string::npos, "11a. ../-Template-ID trifft die Datei oberhalb nicht",
+		      html);
 		std::error_code ec;
 		std::filesystem::remove(outside, ec);
 	}

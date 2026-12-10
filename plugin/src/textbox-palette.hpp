@@ -59,14 +59,29 @@ inline QColor shade(const QPalette &p, QPalette::ColorRole bg, QPalette::ColorRo
 /* --- Abgeleitete Rollen (alle relativ zur aktuellen Palette) --- */
 /* Figma Runde 7 (Pixel-Boundary-Scan group1.png, Yami): Rahmen-Rolle = Button
  * (Yami: border_color == button_bg == grey4). Karten-, Section-, Feld- und Chip-Rahmen. */
-inline QColor group_border(const QPalette &p = current()) { return p.color(QPalette::Button); }
-inline QColor handle_idle(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.35); }
-inline QColor item_bg(const QPalette &p = current()) { return shade(p, QPalette::Window, QPalette::WindowText, 0.14); }
-inline QColor item_fg(const QPalette &p = current()) { return p.color(QPalette::WindowText); }
+inline QColor group_border(const QPalette &p = current())
+{
+	return p.color(QPalette::Button);
+}
+inline QColor handle_idle(const QPalette &p = current())
+{
+	return shade(p, QPalette::Window, QPalette::WindowText, 0.35);
+}
+inline QColor item_bg(const QPalette &p = current())
+{
+	return shade(p, QPalette::Window, QPalette::WindowText, 0.14);
+}
+inline QColor item_fg(const QPalette &p = current())
+{
+	return p.color(QPalette::WindowText);
+}
 /* Figma Runde 7 — Fill-System (Rollen, keine Hex):
  *   widget_bg  = Karten-/Section-Fuellung (Yami: Base, grey6)
  *   border     = group_border (Button, Yami: grey4) — auch Fuellung der Regel-Label-Chips */
-inline QColor widget_bg(const QPalette &p = current()) { return p.color(QPalette::Base); }
+inline QColor widget_bg(const QPalette &p = current())
+{
+	return p.color(QPalette::Base);
+}
 
 /* Figma Group 1 — SVG-Grundtruth (figma/group1.svg, svg_shapes.json). Semantische
  * Slots, ausschliesslich aus QPalette-Rollen des aktiven OBS-Themes. Werte in
@@ -80,29 +95,74 @@ inline QColor widget_bg(const QPalette &p = current()) { return p.color(QPalette
  *   accent      Feldrahmen, Trennlinie, ID-Chip       = Light->Text 7.5% (#5B6273)
  *   inner_frame helle innere Kartenflaeche            = Button->accent 1/3 (#464B59)
  *   placeholder Platzhalter, Drag-Striche             = Disabled Text   (#969696) */
-inline QColor card_bg(const QPalette &p = current()) { return p.color(QPalette::Base); }
-inline QColor band_bg(const QPalette &p = current()) { return mix(p.color(QPalette::Base), p.color(QPalette::Button), 0.5); }
-inline QColor chip_bg(const QPalette &p = current()) { return card_bg(p); }
-inline QColor chip_border(const QPalette &p = current()) { return p.color(QPalette::Button); }
-inline QColor pill_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
-inline QColor inset_field(const QPalette &p = current()) { return p.color(QPalette::Window); }
-inline QColor accent(const QPalette &p = current()) { return shade(p, QPalette::Light, QPalette::ButtonText, 0.075); }
-inline QColor inner_frame(const QPalette &p = current()) { return mix(p.color(QPalette::Button), accent(p), 1.0 / 3.0); }
-inline QColor placeholder(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::Text); }
+inline QColor card_bg(const QPalette &p = current())
+{
+	return p.color(QPalette::Base);
+}
+inline QColor band_bg(const QPalette &p = current())
+{
+	return mix(p.color(QPalette::Base), p.color(QPalette::Button), 0.5);
+}
+inline QColor chip_bg(const QPalette &p = current())
+{
+	return card_bg(p);
+}
+inline QColor chip_border(const QPalette &p = current())
+{
+	return p.color(QPalette::Button);
+}
+inline QColor pill_bg(const QPalette &p = current())
+{
+	return p.color(QPalette::Button);
+}
+inline QColor inset_field(const QPalette &p = current())
+{
+	return p.color(QPalette::Window);
+}
+inline QColor accent(const QPalette &p = current())
+{
+	return shade(p, QPalette::Light, QPalette::ButtonText, 0.075);
+}
+inline QColor inner_frame(const QPalette &p = current())
+{
+	return mix(p.color(QPalette::Button), accent(p), 1.0 / 3.0);
+}
+inline QColor placeholder(const QPalette &p = current())
+{
+	return p.color(QPalette::Disabled, QPalette::Text);
+}
 /* Drag-Striche (Regelzeilen + Karten-Suche): immer die Active-Gruppe — die
  * Disabled-/Inactive-Gruppe der App-Palette folgt der Fensteraktivierung
  * (aktiv weiss, inaktiv grau); Johanns Regel: immer Normalzustand. */
-inline QColor drag_line(const QPalette &p = current()) { return p.color(QPalette::Active, QPalette::Text); }
+inline QColor drag_line(const QPalette &p = current())
+{
+	return p.color(QPalette::Active, QPalette::Text);
+}
 /* Aussenradius der Header-/Toolbar-Baender. Runde 14 (Johann 09.12): eckig wie die
  * nativen OBS-Dock-Toolbars (vorher 3: Header oben, Toolbar unten gerundet). */
 constexpr int kBandRadius = 0;
 
-inline QColor button_bg(const QPalette &p = current()) { return p.color(QPalette::Button); }
-inline QColor button_border(const QPalette &p = current()) { return shade(p, QPalette::Button, QPalette::ButtonText, 0.16); }
-inline QColor button_disabled_bg(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::Button); }
-inline QColor button_disabled_fg(const QPalette &p = current()) { return p.color(QPalette::Disabled, QPalette::ButtonText); }
+inline QColor button_bg(const QPalette &p = current())
+{
+	return p.color(QPalette::Button);
+}
+inline QColor button_border(const QPalette &p = current())
+{
+	return shade(p, QPalette::Button, QPalette::ButtonText, 0.16);
+}
+inline QColor button_disabled_bg(const QPalette &p = current())
+{
+	return p.color(QPalette::Disabled, QPalette::Button);
+}
+inline QColor button_disabled_fg(const QPalette &p = current())
+{
+	return p.color(QPalette::Disabled, QPalette::ButtonText);
+}
 
-inline QColor input_border(const QPalette &p = current()) { return shade(p, QPalette::Base, QPalette::Text, 0.30); }
+inline QColor input_border(const QPalette &p = current())
+{
+	return shade(p, QPalette::Base, QPalette::Text, 0.30);
+}
 
 /* Fehlertext: aus Palette abgeleitet (Link-/Highlight-Ton Richtung Rot ist nicht
  * verfuegbar) — Highlight-Farbe mit maximaler Lesbarkeit auf Window. */
@@ -147,10 +207,11 @@ inline QString band_qss(const QPalette &p = current())
 inline QString popup_qss(const QString &scope = QString(), const QPalette &p = current())
 {
 	const QString v = scope + QStringLiteral("QAbstractItemView");
-	return QStringLiteral("%1 { background-color: %2; color: %3; border: 1px solid %4; outline: 0px;"
-			      " selection-background-color: %5; selection-color: %3; }"
-			      "%1::item, %1::item:hover, %1::item:selected, %1::item:pressed, %1::item:focus"
-			      " { background-color: %5; color: %3; border: none; border-radius: 3px; margin: 1px 2px; }")
+	return QStringLiteral(
+		       "%1 { background-color: %2; color: %3; border: 1px solid %4; outline: 0px;"
+		       " selection-background-color: %5; selection-color: %3; }"
+		       "%1::item, %1::item:hover, %1::item:selected, %1::item:pressed, %1::item:focus"
+		       " { background-color: %5; color: %3; border: none; border-radius: 3px; margin: 1px 2px; }")
 		.arg(v, css(card_bg(p)), css(item_fg(p)), css(chip_border(p)), css(band_bg(p)));
 }
 
@@ -160,13 +221,14 @@ inline QString popup_qss(const QString &scope = QString(), const QPalette &p = c
  * Liste transparent (die band_bg-Zeilen malt SearchReorderView selbst). */
 inline QString search_popup_qss(const QPalette &p = current())
 {
-	return QStringLiteral("QWidget#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
-			      "QWidget#tbSearchPopup QListView"
-			      " { background-color: transparent; color: %3; border: none; outline: 0px;"
-			      " selection-background-color: transparent; selection-color: %3; }"
-			      "QWidget#tbSearchPopup QListView::item, QWidget#tbSearchPopup QListView::item:hover,"
-			      " QWidget#tbSearchPopup QListView::item:selected, QWidget#tbSearchPopup QListView::item:pressed"
-			      " { background-color: transparent; color: %3; border: none; }")
+	return QStringLiteral(
+		       "QWidget#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
+		       "QWidget#tbSearchPopup QListView"
+		       " { background-color: transparent; color: %3; border: none; outline: 0px;"
+		       " selection-background-color: transparent; selection-color: %3; }"
+		       "QWidget#tbSearchPopup QListView::item, QWidget#tbSearchPopup QListView::item:hover,"
+		       " QWidget#tbSearchPopup QListView::item:selected, QWidget#tbSearchPopup QListView::item:pressed"
+		       " { background-color: transparent; color: %3; border: none; }")
 		.arg(css(card_bg(p)), css(chip_border(p)), css(item_fg(p)));
 }
 
@@ -179,8 +241,8 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 	const QString btn = css(button_bg(p)), btn_fg = css(p.color(QPalette::ButtonText)),
 		      btn_bd = css(button_border(p)), dis_bg = css(button_disabled_bg(p)),
 		      dis_fg = css(button_disabled_fg(p)), base = css(p.color(QPalette::Base)),
-		      text = css(p.color(QPalette::Text)), in_bd = css(input_border(p)),
-		      it_bg = css(item_bg(p)), it_fg = css(item_fg(p)), scr_h = css(handle_idle(p));
+		      text = css(p.color(QPalette::Text)), in_bd = css(input_border(p)), it_bg = css(item_bg(p)),
+		      it_fg = css(item_fg(p)), scr_h = css(handle_idle(p));
 	return QStringLiteral(
 		       "QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px;"
 		       " background-color: %2; color: %3; border: 1px solid %4; border-radius: 4px; }"
@@ -192,17 +254,16 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       "QComboBox:hover, QComboBox:focus, QComboBox:on { background-color: %2; border-color: %4; }"
 		       "QComboBox::drop-down { border: none; width: 22px; }")
 		       .arg(QString::number(btn_sz), btn, btn_fg, btn_bd, dis_bg, dis_fg) +
-	       QStringLiteral(
-		       "QLineEdit { background-color: %1; color: %2; border: 1px solid %3; border-radius: 4px; }"
-		       "QLineEdit:hover, QLineEdit:focus { background-color: %1; border-color: %3; }"
-		       "QListWidget { background-color: transparent; border: none; }"
-		       "QListWidget QLineEdit { background-color: %1; border: 1px solid %3; }"
-		       "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
-		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
-		       " { background-color: %4; color: %5; border: none; }"
-		       "QListWidget#tbProfileList::item, QListWidget#tbProfileList::item:hover,"
-		       " QListWidget#tbProfileList::item:selected, QListWidget#tbProfileList::item:pressed"
-		       " { background-color: %4; color: %5; }")
+	       QStringLiteral("QLineEdit { background-color: %1; color: %2; border: 1px solid %3; border-radius: 4px; }"
+			      "QLineEdit:hover, QLineEdit:focus { background-color: %1; border-color: %3; }"
+			      "QListWidget { background-color: transparent; border: none; }"
+			      "QListWidget QLineEdit { background-color: %1; border: 1px solid %3; }"
+			      "QListWidget#tbCardList::item, QListWidget#tbCardList::item:hover,"
+			      " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
+			      " { background-color: %4; color: %5; border: none; }"
+			      "QListWidget#tbProfileList::item, QListWidget#tbProfileList::item:hover,"
+			      " QListWidget#tbProfileList::item:selected, QListWidget#tbProfileList::item:pressed"
+			      " { background-color: %4; color: %5; }")
 		       .arg(base, text, in_bd, it_bg, it_fg) +
 	       /* Combo-Drop-down-Listen (Schnellprofil, Karten-Combos): Dock-Rollen. */
 	       popup_qss(QStringLiteral("QComboBox "), p) +
@@ -233,8 +294,8 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
 		       " { background-color: %1; border: none; border-radius: 4px; padding: 0px; margin: 0px; }")
 		       .arg(css(inner_frame(p))) +
-		       /* Header-/Toolbar-Band: siehe band_qss() (auch als eigenes Widget-QSS gesetzt). */
-		       band_qss(p) +
+	       /* Header-/Toolbar-Band: siehe band_qss() (auch als eigenes Widget-QSS gesetzt). */
+	       band_qss(p) +
 	       /* ID-Zeile: „ID"-Chip = solide accent-Fuellung, direkt (Gap 0) an das
 		* ID-Feld (inset_field + accent-Rahmen) angesetzt. tbFlat = randlose Glyphe.
 		* Felder in Section-Frames (tbInset) = inset_field + accent-Rahmen.
@@ -344,8 +405,8 @@ public:
 		if (pm.isNull())
 			return pm;
 		const QPalette p = current();
-		const QColor fg = p.color(mode == QIcon::Disabled ? QPalette::Disabled : QPalette::Active,
-					  QPalette::ButtonText);
+		const QColor fg =
+			p.color(mode == QIcon::Disabled ? QPalette::Disabled : QPalette::Active, QPalette::ButtonText);
 		QPainter tp(&pm);
 		tp.setCompositionMode(QPainter::CompositionMode_SourceIn);
 		tp.fillRect(pm.rect(), fg);

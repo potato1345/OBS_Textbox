@@ -39,8 +39,7 @@ inline bool http_cancel_requested()
 // Setzt die Abbruch-Flags des aktuellen Threads für die Dauer des Scopes.
 class HttpCancelScope {
 public:
-	HttpCancelScope(const std::atomic<bool> *a, const std::atomic<bool> *b = nullptr)
-		: prev_(http_cancel_flags())
+	HttpCancelScope(const std::atomic<bool> *a, const std::atomic<bool> *b = nullptr) : prev_(http_cancel_flags())
 	{
 		http_cancel_flags() = HttpCancelFlags{a, b};
 	}

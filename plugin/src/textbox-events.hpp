@@ -56,9 +56,8 @@ inline void tb_event_log(const std::filesystem::path &log_dir, const std::string
 		gmtime_r(&now_c, &utc_tm);
 #endif
 		char ts_buf[64]{};
-		std::snprintf(ts_buf, sizeof(ts_buf), "%04d-%02d-%02dT%02d:%02d:%02dZ",
-			      utc_tm.tm_year + 1900, utc_tm.tm_mon + 1, utc_tm.tm_mday,
-			      utc_tm.tm_hour, utc_tm.tm_min, utc_tm.tm_sec);
+		std::snprintf(ts_buf, sizeof(ts_buf), "%04d-%02d-%02dT%02d:%02d:%02dZ", utc_tm.tm_year + 1900,
+			      utc_tm.tm_mon + 1, utc_tm.tm_mday, utc_tm.tm_hour, utc_tm.tm_min, utc_tm.tm_sec);
 
 		std::string clean_msg;
 		clean_msg.reserve(msg.size());
@@ -85,8 +84,7 @@ inline void tb_event_log(const std::filesystem::path &log_dir, const std::string
 			std::ifstream in(log_file, std::ios::binary);
 			if (!in.is_open())
 				return;
-			std::string content((std::istreambuf_iterator<char>(in)),
-					    std::istreambuf_iterator<char>());
+			std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 			in.close();
 
 			std::vector<std::string> lines;
@@ -108,8 +106,7 @@ inline void tb_event_log(const std::filesystem::path &log_dir, const std::string
 				start = end + 1;
 			}
 
-			const std::size_t first_idx =
-				(lines.size() > kKeepLines) ? (lines.size() - kKeepLines) : 0;
+			const std::size_t first_idx = (lines.size() > kKeepLines) ? (lines.size() - kKeepLines) : 0;
 			std::ofstream trunc_out(log_file, std::ios::binary | std::ios::trunc);
 			if (!trunc_out.is_open())
 				return;

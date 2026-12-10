@@ -48,10 +48,10 @@ constexpr const char *kDefaultSystemPrompt =
 	"{\"items\":[{\"zeile1\":\"...\",\"zeile2\":\"...\",\"zeile3\":\"...\"}]}";
 
 constexpr const char *kModelPriorities[] = {
-	"gemma-4-31b",           "gemma-4-26b", "nemotron-3-super-120b",
-	"llama-3.3-70b",         "llama-4",     "deepseek",
-	"qwen-2.5",              "qwen3",       "mistral",
-	"gemini",                "phi-4",
+	"gemma-4-31b",   "gemma-4-26b", "nemotron-3-super-120b",
+	"llama-3.3-70b", "llama-4",     "deepseek",
+	"qwen-2.5",      "qwen3",       "mistral",
+	"gemini",        "phi-4",
 };
 
 // Liest den OPENROUTER_API_KEY aus einer .env-Datei (key=value, UTF-8, BOM-tolerant).
@@ -66,8 +66,7 @@ std::string detect_python_exe();
 // Extrahiert Text aus einer PDF-/DOCX-Datei via markitdown Python-Subprozess (Win32 CreateProcess).
 // file_path = Pfad zum Dokument; python_exe = Python-Interpreter (mit installiertem markitdown).
 // Rückgabe: extrahierter Text als UTF-8; err bei Fehlern.
-std::string extract_document_text(const std::string &file_path, const std::string &python_exe,
-				  std::string &err);
+std::string extract_document_text(const std::string &file_path, const std::string &python_exe, std::string &err);
 
 // Parst eine JSON-Zeichenkette aus einer LLM-Antwort: entfernt Markdown-Code-Blöcke,
 // sucht das erste {…}-Objekt. Wirft std::runtime_error bei ungültigem JSON.
@@ -83,14 +82,12 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 
 // Parst eine optionale Markdown-Referenztabelle (Nummer | Titel) aus referenz.md.
 // Ergebnis: Map<Nummer, (Titel, Rubrik)>. Leere Map bei fehlender/ungültiger Datei.
-std::map<std::string, std::pair<std::string, std::string>>
-parse_reference_table(const std::string &md);
+std::map<std::string, std::pair<std::string, std::string>> parse_reference_table(const std::string &md);
 
 // Erweitert AiPoint-Items um Titel aus der optionalen Referenztabelle: falls zeile3 leer
 // ist und zeile2 eine Nummer enthält, wird der passende Titel aus ref eingesetzt.
-void enrich_titles_from_reference(
-	std::vector<AiPoint> &items,
-	const std::map<std::string, std::pair<std::string, std::string>> &ref);
+void enrich_titles_from_reference(std::vector<AiPoint> &items,
+				  const std::map<std::string, std::pair<std::string, std::string>> &ref);
 
 // Deterministischer Offline-Parser: durchläuft Text zeilenweise, erkennt
 // Nummern und Block-Schlüsselwörter, extrahiert zeile1/zeile2/zeile3.

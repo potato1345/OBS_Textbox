@@ -21,8 +21,7 @@
 #include <zlib.h>
 
 namespace textbox_import {
-std::optional<std::string> inflate_data(std::string_view compressed,
-					std::size_t uncompressed_hint = 0,
+std::optional<std::string> inflate_data(std::string_view compressed, std::size_t uncompressed_hint = 0,
 					int window_bits = MAX_WBITS);
 } // namespace textbox_import
 
@@ -69,8 +68,7 @@ void write_le32(std::string &out, std::uint32_t val)
 	out.push_back(static_cast<char>((val >> 24) & 0xFF));
 }
 
-std::string build_zip_archive(const std::vector<std::pair<std::string, std::string>> &entries,
-			      bool use_deflate)
+std::string build_zip_archive(const std::vector<std::pair<std::string, std::string>> &entries, bool use_deflate)
 {
 	struct BuiltEntry {
 		std::string name;
@@ -93,15 +91,14 @@ std::string build_zip_archive(const std::vector<std::pair<std::string, std::stri
 		be.name = name;
 		be.uncomp_size = static_cast<std::uint32_t>(raw.size());
 		be.crc = static_cast<std::uint32_t>(
-			crc32(0L, reinterpret_cast<const Bytef *>(raw.data()),
-			      static_cast<uInt>(raw.size())));
+			crc32(0L, reinterpret_cast<const Bytef *>(raw.data()), static_cast<uInt>(raw.size())));
 		be.local_offset = static_cast<std::uint32_t>(archive.size());
 
 		std::string payload;
 		if (use_deflate) {
 			z_stream zs{};
-			if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8,
-					Z_DEFAULT_STRATEGY) == Z_OK) {
+			if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) ==
+			    Z_OK) {
 				zs.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(raw.data()));
 				zs.avail_in = static_cast<uInt>(raw.size());
 				char buf[16384];
@@ -131,13 +128,13 @@ std::string build_zip_archive(const std::vector<std::pair<std::string, std::stri
 		write_le16(archive, 20); // version needed
 		write_le16(archive, 0);  // flags
 		write_le16(archive, be.method);
-		write_le16(archive, 0);  // mod time
-		write_le16(archive, 0);  // mod date
+		write_le16(archive, 0); // mod time
+		write_le16(archive, 0); // mod date
 		write_le32(archive, be.crc);
 		write_le32(archive, be.comp_size);
 		write_le32(archive, be.uncomp_size);
 		write_le16(archive, static_cast<std::uint16_t>(be.name.size()));
-		write_le16(archive, 0);  // extra len
+		write_le16(archive, 0); // extra len
 		archive.append(be.name);
 		archive.append(payload);
 
@@ -152,17 +149,17 @@ std::string build_zip_archive(const std::vector<std::pair<std::string, std::stri
 		write_le16(archive, 20); // version needed
 		write_le16(archive, 0);  // flags
 		write_le16(archive, be.method);
-		write_le16(archive, 0);  // mod time
-		write_le16(archive, 0);  // mod date
+		write_le16(archive, 0); // mod time
+		write_le16(archive, 0); // mod date
 		write_le32(archive, be.crc);
 		write_le32(archive, be.comp_size);
 		write_le32(archive, be.uncomp_size);
 		write_le16(archive, static_cast<std::uint16_t>(be.name.size()));
-		write_le16(archive, 0);  // extra len
-		write_le16(archive, 0);  // comment len
-		write_le16(archive, 0);  // disk number
-		write_le16(archive, 0);  // internal attrs
-		write_le32(archive, 0);  // external attrs
+		write_le16(archive, 0); // extra len
+		write_le16(archive, 0); // comment len
+		write_le16(archive, 0); // disk number
+		write_le16(archive, 0); // internal attrs
+		write_le32(archive, 0); // external attrs
 		write_le32(archive, be.local_offset);
 		archive.append(be.name);
 	}
@@ -190,8 +187,7 @@ int main()
 	// 1. normalize_header("  Block 1  –  Nr ") == "Block 1 - Nr"
 	{
 		const std::string got = normalize_header("  Block 1   \xE2\x80\x93   Nr ");
-		check(got == "Block 1 - Nr",
-		      "1. normalize_header mit Spaces und Gedankenstrich", got);
+		check(got == "Block 1 - Nr", "1. normalize_header mit Spaces und Gedankenstrich", got);
 	}
 
 	// 2. normalize_header("Woche\u2013Tag") == "Woche-Tag"
@@ -217,36 +213,27 @@ int main()
 		const auto k_forms_7_zl = header_key("7. Gabenbereitung \xE2\x80\x93 Verse");
 		const auto k_forms_12_t = header_key("12. Schlusslied \xE2\x80\x93 Liedtitel");
 
-		const bool ok = (k_zs && *k_zs == "zeitstempel") &&
-				(k_ts && *k_ts == "zeitstempel") &&
-				(k_wo && *k_wo == "woche") &&
-				(k_tg && *k_tg == "tag") &&
-				(k_va && *k_va == "verantwortlich") &&
-				(k_b1_nr && *k_b1_nr == "1.nr") &&
-				(k_b1_z && *k_b1_z == "1.zeilen") &&
-				(k_b1_t && *k_b1_t == "1.titel") &&
-				(k_b12_t && *k_b12_t == "12.titel") &&
-				(k_forms_1_nr && *k_forms_1_nr == "1.nr") &&
+		const bool ok = (k_zs && *k_zs == "zeitstempel") && (k_ts && *k_ts == "zeitstempel") &&
+				(k_wo && *k_wo == "woche") && (k_tg && *k_tg == "tag") &&
+				(k_va && *k_va == "verantwortlich") && (k_b1_nr && *k_b1_nr == "1.nr") &&
+				(k_b1_z && *k_b1_z == "1.zeilen") && (k_b1_t && *k_b1_t == "1.titel") &&
+				(k_b12_t && *k_b12_t == "12.titel") && (k_forms_1_nr && *k_forms_1_nr == "1.nr") &&
 				(k_forms_7_zl && *k_forms_7_zl == "7.zeilen") &&
-				(k_forms_12_t && *k_forms_12_t == "12.titel") &&
-				(!k_unk.has_value());
+				(k_forms_12_t && *k_forms_12_t == "12.titel") && (!k_unk.has_value());
 		check(ok, "3. header_key Simple-Keys, Blöcke 1..12, Google-Forms-Item-Titel und Unbekannte Spalte");
 	}
 
 	// 4. antwort_comma.csv
 	{
-		const std::filesystem::path p =
-			std::filesystem::u8path(std::string(kSamplesDir) + "antwort_comma.csv");
+		const std::filesystem::path p = std::filesystem::u8path(std::string(kSamplesDir) + "antwort_comma.csv");
 		TextboxImportResult res;
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_csv_file(p, res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 1) &&
-				(res.tag == "Montag") && (res.verantwortlich == "A. Muster") &&
-				(res.punkte.size() == 12) && (res.punkte[0].nr == "101") &&
-				(res.punkte[0].zeilen == "1-3") &&
-				(res.punkte[0].titel == "Kickoff") &&
-				(res.punkte[1].titel == "Review, Sprint 1");
+		const bool ok = (err == ImportError::None) && (count == 1) && (res.tag == "Montag") &&
+				(res.verantwortlich == "A. Muster") && (res.punkte.size() == 12) &&
+				(res.punkte[0].nr == "101") && (res.punkte[0].zeilen == "1-3") &&
+				(res.punkte[0].titel == "Kickoff") && (res.punkte[1].titel == "Review, Sprint 1");
 		check(ok, "4. antwort_comma.csv inkl. Komma im quoteden Titel", err_msg);
 	}
 
@@ -258,64 +245,58 @@ int main()
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_csv_file(p, res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 1) &&
-				(res.tag == "Montag") && (res.punkte.size() == 12) &&
-				(res.punkte[0].nr == "101");
+		const bool ok = (err == ImportError::None) && (count == 1) && (res.tag == "Montag") &&
+				(res.punkte.size() == 12) && (res.punkte[0].nr == "101");
 		check(ok, "5. antwort_semicolon.csv Block1.nr == 101", err_msg);
 	}
 
 	// 6. antwort_bom.csv
 	{
-		const std::filesystem::path p =
-			std::filesystem::u8path(std::string(kSamplesDir) + "antwort_bom.csv");
+		const std::filesystem::path p = std::filesystem::u8path(std::string(kSamplesDir) + "antwort_bom.csv");
 		TextboxImportResult res;
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_csv_file(p, res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 1) &&
-				(res.punkte.size() == 12) && (res.punkte[0].nr == "101");
+		const bool ok = (err == ImportError::None) && (count == 1) && (res.punkte.size() == 12) &&
+				(res.punkte[0].nr == "101");
 		check(ok, "6. antwort_bom.csv Block1.nr == 101", err_msg);
 	}
 
 	// 7. antwort_timestamp_en.csv
 	{
-		const std::filesystem::path p = std::filesystem::u8path(
-			std::string(kSamplesDir) + "antwort_timestamp_en.csv");
+		const std::filesystem::path p =
+			std::filesystem::u8path(std::string(kSamplesDir) + "antwort_timestamp_en.csv");
 		TextboxImportResult res;
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_csv_file(p, res, &count, &err_msg);
 		const bool ok = (err == ImportError::None) && (count == 1) &&
 				(res.zeitstempel == "20.10.2026 09:15:32");
-		check(ok, "7. antwort_timestamp_en.csv zeitstempel == 20.10.2026 09:15:32",
-		      err_msg);
+		check(ok, "7. antwort_timestamp_en.csv zeitstempel == 20.10.2026 09:15:32", err_msg);
 	}
 
 	// 8. Extra: Inline-CSV mit ""-Escapes ("He""llo" -> He"llo) und leeren Zeilen zwischen Daten
 	{
-		const std::string csv_text =
-			"Woche,Block 1 – Nr,Block 1 – Titel\r\n"
-			"\r\n"
-			"KW 1,100,Erster Eintrag\r\n"
-			"   ,   ,   \r\n"
-			"KW 2,200,\"He\"\"llo\"\r\n"
-			"\n";
+		const std::string csv_text = "Woche,Block 1 – Nr,Block 1 – Titel\r\n"
+					     "\r\n"
+					     "KW 1,100,Erster Eintrag\r\n"
+					     "   ,   ,   \r\n"
+					     "KW 2,200,\"He\"\"llo\"\r\n"
+					     "\n";
 		TextboxImportResult res;
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_csv_string(csv_text, res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 2) &&
-				(res.woche == "KW 2") && (res.punkte.size() == 12) &&
-				(res.punkte[0].nr == "200") && (res.punkte[0].titel == "He\"llo");
-		check(ok, "8. Inline-CSV mit \"\"-Escapes und leeren Zeilen zwischen Daten",
-		      err_msg);
+		const bool ok = (err == ImportError::None) && (count == 2) && (res.woche == "KW 2") &&
+				(res.punkte.size() == 12) && (res.punkte[0].nr == "200") &&
+				(res.punkte[0].titel == "He\"llo");
+		check(ok, "8. Inline-CSV mit \"\"-Escapes und leeren Zeilen zwischen Daten", err_msg);
 	}
 
 	// 9. Extra: Header ohne Block-Spalten -> Fehler Format
 	{
-		const std::string csv_text =
-			"Zeitstempel,Woche,Tag,Verantwortlich,Unbekannt\n"
-			"20.10.2026,KW 42,Montag,M. Muster,Wert\n";
+		const std::string csv_text = "Zeitstempel,Woche,Tag,Verantwortlich,Unbekannt\n"
+					     "20.10.2026,KW 42,Montag,M. Muster,Wert\n";
 		TextboxImportResult res;
 		std::string err_msg;
 		const ImportError err = parse_csv_string(csv_text, res, nullptr, &err_msg);
@@ -325,8 +306,7 @@ int main()
 
 	// 10. Extra: nur Kopfzeile -> Fehler NoResponses
 	{
-		const std::string csv_text =
-			"Zeitstempel,Woche,Tag,Verantwortlich,Block 1 – Nr\n";
+		const std::string csv_text = "Zeitstempel,Woche,Tag,Verantwortlich,Block 1 – Nr\n";
 		TextboxImportResult res;
 		std::string err_msg;
 		const ImportError err = parse_csv_string(csv_text, res, nullptr, &err_msg);
@@ -350,34 +330,22 @@ int main()
 			{"lastSubmittedTime", "2026-10-20T09:15:32Z"},
 			{"answers",
 			 {
-				 {"q_woche",
-				  {{"textAnswers",
-				    {{"answers", {{{"value", "KW 42"}}}}}}}},
-				 {"q_tag",
-				  {{"textAnswers", {{"answers", {{{"value", "Montag"}}}}}}}},
-				 {"q_verantwortlich",
-				  {{"textAnswers", {{"answers", {{{"value", "A. Muster"}}}}}}}},
-				 {"q_b1_nr",
-				  {{"textAnswers", {{"answers", {{{"value", "101"}}}}}}}},
-				 {"q_b1_zeilen",
-				  {{"textAnswers", {{"answers", {{{"value", "1-3"}}}}}}}},
-				 {"q_b1_titel",
-				  {{"textAnswers",
-				    {{"answers", {{{"value", "Kickoff"}}}}}}}},
-				 {"q_unbekannt",
-				  {{"textAnswers", {{"answers", {{{"value", "Ignorieren"}}}}}}}},
+				 {"q_woche", {{"textAnswers", {{"answers", {{{"value", "KW 42"}}}}}}}},
+				 {"q_tag", {{"textAnswers", {{"answers", {{{"value", "Montag"}}}}}}}},
+				 {"q_verantwortlich", {{"textAnswers", {{"answers", {{{"value", "A. Muster"}}}}}}}},
+				 {"q_b1_nr", {{"textAnswers", {{"answers", {{{"value", "101"}}}}}}}},
+				 {"q_b1_zeilen", {{"textAnswers", {{"answers", {{{"value", "1-3"}}}}}}}},
+				 {"q_b1_titel", {{"textAnswers", {{"answers", {{{"value", "Kickoff"}}}}}}}},
+				 {"q_unbekannt", {{"textAnswers", {{"answers", {{{"value", "Ignorieren"}}}}}}}},
 			 }},
 		};
 
 		const Record rec = api_response_to_record(response, title_map);
-		const bool ok = (rec.at("zeitstempel") == "2026-10-20T09:15:32Z") &&
-				(rec.at("woche") == "KW 42") &&
-				(rec.at("tag") == "Montag") &&
-				(rec.at("verantwortlich") == "A. Muster") &&
-				(rec.at("1.nr") == "101") &&
-				(rec.at("1.zeilen") == "1-3") &&
-				(rec.at("1.titel") == "Kickoff") &&
-				(rec.find("q_unbekannt") == rec.end()) && (rec.size() == 7);
+		const bool ok = (rec.at("zeitstempel") == "2026-10-20T09:15:32Z") && (rec.at("woche") == "KW 42") &&
+				(rec.at("tag") == "Montag") && (rec.at("verantwortlich") == "A. Muster") &&
+				(rec.at("1.nr") == "101") && (rec.at("1.zeilen") == "1-3") &&
+				(rec.at("1.titel") == "Kickoff") && (rec.find("q_unbekannt") == rec.end()) &&
+				(rec.size() == 7);
 		check(ok, "11. API-Fixture (offline): Mapping + q_unbekannt ignoriert");
 	}
 
@@ -390,9 +358,7 @@ int main()
 			{"lastSubmittedTime", "2026-10-20T09:15:32Z"},
 			{"answers",
 			 {
-				 {"q_b1_zeilen",
-				  {{"textAnswers",
-				    {{"answers", {{{"value", "a"}}, {{"value", "b"}}}}}}}},
+				 {"q_b1_zeilen", {{"textAnswers", {{"answers", {{{"value", "a"}}, {{"value", "b"}}}}}}}},
 			 }},
 		};
 
@@ -402,8 +368,7 @@ int main()
 	}
 
 	// Temporäres Verzeichnis für ZIP/XLSX-Tests: wird pro Suite gelöscht und neu angelegt.
-	const std::filesystem::path temp_dir =
-		std::filesystem::temp_directory_path() / "textbox_m4_import_tests";
+	const std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "textbox_m4_import_tests";
 	{
 		std::error_code ec;
 		std::filesystem::remove_all(temp_dir, ec);
@@ -432,62 +397,52 @@ int main()
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_xlsx_file(xlsx_path, xlsx_res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 1) &&
-				(xlsx_res == ref_csv_res) && (xlsx_res.punkte.size() == 12) &&
-				(xlsx_res.punkte[0].nr == "101") &&
-				(xlsx_res.punkte[0].zeilen == "1-3") &&
-				(xlsx_res.punkte[0].titel == "Kickoff") &&
-				(xlsx_res.punkte[4].nr == "520") &&
-				(xlsx_res.punkte[4].titel == "Pause");
-		check(ok, "13. XLSX: antwort.xlsx == antwort_comma.csv (inkl. Block 1 & Block 5 Pause)",
-		      err_msg);
+		const bool ok = (err == ImportError::None) && (count == 1) && (xlsx_res == ref_csv_res) &&
+				(xlsx_res.punkte.size() == 12) && (xlsx_res.punkte[0].nr == "101") &&
+				(xlsx_res.punkte[0].zeilen == "1-3") && (xlsx_res.punkte[0].titel == "Kickoff") &&
+				(xlsx_res.punkte[4].nr == "520") && (xlsx_res.punkte[4].titel == "Pause");
+		check(ok, "13. XLSX: antwort.xlsx == antwort_comma.csv (inkl. Block 1 & Block 5 Pause)", err_msg);
 	}
 
 	// 14. (M4 #2) ZIP-Deflate: antwort.zip (Deflate) -> parse_zip_file == antwort_comma.csv
 	{
-		const std::string zip_deflate_bytes = build_zip_archive(
-			{{"._ignored.csv", "muss ignoriert werden"},
-			 {"__ignored.csv", "muss ebenfalls ignoriert werden"},
-			 {"antwort.csv", ref_csv_bytes}},
-			true);
+		const std::string zip_deflate_bytes =
+			build_zip_archive({{"._ignored.csv", "muss ignoriert werden"},
+					   {"__ignored.csv", "muss ebenfalls ignoriert werden"},
+					   {"antwort.csv", ref_csv_bytes}},
+					  true);
 		const std::filesystem::path zip_path = temp_dir / "antwort.zip";
 		{
 			std::ofstream out(zip_path, std::ios::binary | std::ios::trunc);
-			out.write(zip_deflate_bytes.data(),
-				  static_cast<std::streamsize>(zip_deflate_bytes.size()));
+			out.write(zip_deflate_bytes.data(), static_cast<std::streamsize>(zip_deflate_bytes.size()));
 		}
 		TextboxImportResult zip_res;
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_zip_file(zip_path, zip_res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 1) &&
-				(zip_res == ref_csv_res);
+		const bool ok = (err == ImportError::None) && (count == 1) && (zip_res == ref_csv_res);
 		check(ok, "14. ZIP-Deflate: antwort.zip == antwort_comma.csv", err_msg);
 	}
 
 	// 15. (M4 #3) ZIP-Store: antwort_store.zip (Store/unkomprimiert) -> parse_zip_file == antwort_comma.csv
 	{
-		const std::string zip_store_bytes =
-			build_zip_archive({{"antwort.csv", ref_csv_bytes}}, false);
+		const std::string zip_store_bytes = build_zip_archive({{"antwort.csv", ref_csv_bytes}}, false);
 		const std::filesystem::path zip_path = temp_dir / "antwort_store.zip";
 		{
 			std::ofstream out(zip_path, std::ios::binary | std::ios::trunc);
-			out.write(zip_store_bytes.data(),
-				  static_cast<std::streamsize>(zip_store_bytes.size()));
+			out.write(zip_store_bytes.data(), static_cast<std::streamsize>(zip_store_bytes.size()));
 		}
 		TextboxImportResult zip_res;
 		std::size_t count = 0;
 		std::string err_msg;
 		const ImportError err = parse_zip_file(zip_path, zip_res, &count, &err_msg);
-		const bool ok = (err == ImportError::None) && (count == 1) &&
-				(zip_res == ref_csv_res);
+		const bool ok = (err == ImportError::None) && (count == 1) && (zip_res == ref_csv_res);
 		check(ok, "15. ZIP-Store: unkomprimiertes ZIP == antwort_comma.csv", err_msg);
 	}
 
 	// 16. (M4 #4) ZIP ohne CSV: ZIP mit nur foo.txt -> ImportError::Format
 	{
-		const std::string zip_no_csv =
-			build_zip_archive({{"foo.txt", "Kein CSV hier"}}, true);
+		const std::string zip_no_csv = build_zip_archive({{"foo.txt", "Kein CSV hier"}}, true);
 		TextboxImportResult res;
 		std::string err_msg;
 		const ImportError err = parse_zip_bytes(zip_no_csv, res, nullptr, &err_msg);
@@ -497,20 +452,18 @@ int main()
 
 	// 17. (M4 #5) XLSX leer (nur Header): -> ImportError::NoResponses
 	{
-		const std::string sheet_only_header =
-			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-			"<worksheet><sheetData>"
-			"<row r=\"1\">"
-			"<c r=\"A1\" t=\"inlineStr\"><is><t>Woche</t></is></c>"
-			"<c r=\"B1\" t=\"inlineStr\"><is><t>Block 1 – Nr</t></is></c>"
-			"</row>"
-			"</sheetData></worksheet>";
-		const std::string xlsx_header_only = build_zip_archive(
-			{{"xl/worksheets/sheet1.xml", sheet_only_header}}, true);
+		const std::string sheet_only_header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+						      "<worksheet><sheetData>"
+						      "<row r=\"1\">"
+						      "<c r=\"A1\" t=\"inlineStr\"><is><t>Woche</t></is></c>"
+						      "<c r=\"B1\" t=\"inlineStr\"><is><t>Block 1 – Nr</t></is></c>"
+						      "</row>"
+						      "</sheetData></worksheet>";
+		const std::string xlsx_header_only =
+			build_zip_archive({{"xl/worksheets/sheet1.xml", sheet_only_header}}, true);
 		TextboxImportResult res;
 		std::string err_msg;
-		const ImportError err =
-			parse_xlsx_bytes(xlsx_header_only, res, nullptr, &err_msg);
+		const ImportError err = parse_xlsx_bytes(xlsx_header_only, res, nullptr, &err_msg);
 		const bool ok = (err == ImportError::NoResponses) && !err_msg.empty();
 		check(ok, "17. XLSX leer (nur Header) liefert ImportError::NoResponses", err_msg);
 	}
@@ -519,15 +472,12 @@ int main()
 	{
 		TextboxImportResult res;
 		std::string err_msg;
-		const ImportError err1 =
-			parse_answers("beliebiger inhalt", "notizen.txt", res, nullptr, &err_msg);
+		const ImportError err1 = parse_answers("beliebiger inhalt", "notizen.txt", res, nullptr, &err_msg);
 		std::string err_msg2;
-		const ImportError err2 = parse_answers_file(
-			temp_dir / "notizen.txt", res, nullptr, &err_msg2);
-		const bool ok = (err1 == ImportError::Format) && !err_msg.empty() &&
-				(err2 == ImportError::Format) && !err_msg2.empty();
-		check(ok, "18. Falsche Endung (.txt) bei parse_answers liefert ImportError::Format",
-		      err_msg);
+		const ImportError err2 = parse_answers_file(temp_dir / "notizen.txt", res, nullptr, &err_msg2);
+		const bool ok = (err1 == ImportError::Format) && !err_msg.empty() && (err2 == ImportError::Format) &&
+				!err_msg2.empty();
+		check(ok, "18. Falsche Endung (.txt) bei parse_answers liefert ImportError::Format", err_msg);
 	}
 
 	// 19. (M4 #7) Shared-Strings-Entity: hand-konstruiertes XLSX mit sharedStrings.xml (&amp;, &#x41;, &lt;, &gt;, &quot;, &apos;)
@@ -541,32 +491,29 @@ int main()
 			"<si><t xml:space=\"preserve\">Text &amp; &#x41;nfang &lt;Markierung&gt; &quot;1&quot; &apos;A&apos;</t></si>"
 			"<si><t>KW 42 &amp; &#x42;</t></si>"
 			"</sst>";
-		const std::string sheet_xml =
-			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-			"<worksheet><sheetData>"
-			"<row r=\"1\">"
-			"<c r=\"A1\" t=\"s\"><v>0</v></c>"
-			"<c r=\"B1\" t=\"s\"><v>1</v></c>"
-			"<c r=\"C1\" t=\"s\"><v>2</v></c>"
-			"</row>"
-			"<row r=\"2\">"
-			"<c r=\"A2\" t=\"s\"><v>4</v></c>"
-			"<c r=\"B2\"><v>101</v></c>"
-			"<c r=\"C2\" t=\"s\"><v>3</v></c>"
-			"</row>"
-			"</sheetData></worksheet>";
+		const std::string sheet_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+					      "<worksheet><sheetData>"
+					      "<row r=\"1\">"
+					      "<c r=\"A1\" t=\"s\"><v>0</v></c>"
+					      "<c r=\"B1\" t=\"s\"><v>1</v></c>"
+					      "<c r=\"C1\" t=\"s\"><v>2</v></c>"
+					      "</row>"
+					      "<row r=\"2\">"
+					      "<c r=\"A2\" t=\"s\"><v>4</v></c>"
+					      "<c r=\"B2\"><v>101</v></c>"
+					      "<c r=\"C2\" t=\"s\"><v>3</v></c>"
+					      "</row>"
+					      "</sheetData></worksheet>";
 		const std::string xlsx_bytes = build_zip_archive(
-			{{"xl/sharedStrings.xml", sst_xml},
-			 {"xl/worksheets/sheet1.xml", sheet_xml}},
-			true);
+			{{"xl/sharedStrings.xml", sst_xml}, {"xl/worksheets/sheet1.xml", sheet_xml}}, true);
 		TextboxImportResult res;
 		std::string err_msg;
 		const ImportError err = parse_xlsx_bytes(xlsx_bytes, res, nullptr, &err_msg);
-		const bool ok =
-			(err == ImportError::None) && (res.woche == "KW 42 & B") &&
-			(res.punkte.size() == 12) && (res.punkte[0].nr == "101") &&
-			(res.punkte[0].titel == "Text & Anfang <Markierung> \"1\" 'A'");
-		check(ok, "19. Shared-Strings-Entity (&amp;, &#x41;, &lt;, &gt;, &quot;, &apos;) in XLSX korrekt dekodiert",
+		const bool ok = (err == ImportError::None) && (res.woche == "KW 42 & B") && (res.punkte.size() == 12) &&
+				(res.punkte[0].nr == "101") &&
+				(res.punkte[0].titel == "Text & Anfang <Markierung> \"1\" 'A'");
+		check(ok,
+		      "19. Shared-Strings-Entity (&amp;, &#x41;, &lt;, &gt;, &quot;, &apos;) in XLSX korrekt dekodiert",
 		      err_msg);
 	}
 
@@ -580,48 +527,40 @@ int main()
 					  reinterpret_cast<const Bytef *>(raw_zeros.data()),
 					  static_cast<uLong>(kBombSize), Z_BEST_COMPRESSION);
 		compressed.resize(static_cast<std::size_t>(comp_len));
-		std::optional<std::string> inflated =
-			inflate_data(compressed, kBombSize, MAX_WBITS);
+		std::optional<std::string> inflated = inflate_data(compressed, kBombSize, MAX_WBITS);
 		const bool ok = (zrc == Z_OK) && !inflated.has_value();
 		check(ok, "20. Zip-Bomb-Cap: ~100 MB Null-Bytes via compress2 -> inflate_data == std::nullopt");
 	}
 
 	// 21. Mehrere Einreichungen (#1): CSV und ZIP mit 2 Services liefern services.size()==2, newest first, service == neuester
 	{
-		const std::string multi_csv =
-			"Zeitstempel,Woche,Tag,Verantwortlich,Block 1 – Nr,Block 1 – Titel\n"
-			"19.10.2026 18:00:00,KW 42,Montag,A. Muster,100,Erster Block\n"
-			"20.10.2026 09:15:32,KW 42,Dienstag,E. Beispiel,101,Zweiter Block\n";
+		const std::string multi_csv = "Zeitstempel,Woche,Tag,Verantwortlich,Block 1 – Nr,Block 1 – Titel\n"
+					      "19.10.2026 18:00:00,KW 42,Montag,A. Muster,100,Erster Block\n"
+					      "20.10.2026 09:15:32,KW 42,Dienstag,E. Beispiel,101,Zweiter Block\n";
 
 		ImportResult csv_res;
 		std::size_t csv_count = 0;
 		std::string csv_err;
 		const ImportError err1 = parse_csv_string(multi_csv, csv_res, &csv_count, &csv_err);
 
-		const std::string zip_bytes =
-			build_zip_archive({{"antworten.csv", multi_csv}}, true);
+		const std::string zip_bytes = build_zip_archive({{"antworten.csv", multi_csv}}, true);
 		ImportResult zip_res;
 		std::size_t zip_count = 0;
 		std::string zip_err;
 		const ImportError err2 = parse_zip_bytes(zip_bytes, zip_res, &zip_count, &zip_err);
 
 		const bool ok =
-			(err1 == ImportError::None) && (csv_count == 2) &&
-			(csv_res.services.size() == 2) &&
+			(err1 == ImportError::None) && (csv_count == 2) && (csv_res.services.size() == 2) &&
 			(csv_res.services[0].zeitstempel == "20.10.2026 09:15:32") &&
-			(csv_res.services[0].tag == "Dienstag") &&
-			(csv_res.services[0].punkte[0].nr == "101") &&
+			(csv_res.services[0].tag == "Dienstag") && (csv_res.services[0].punkte[0].nr == "101") &&
 			(csv_res.services[1].zeitstempel == "19.10.2026 18:00:00") &&
-			(csv_res.services[1].tag == "Montag") &&
-			(csv_res.services[1].punkte[0].nr == "100") &&
-			(csv_res.service == csv_res.services[0]) &&
-			(csv_res.tag == "Dienstag") &&
-			(err2 == ImportError::None) && (zip_count == 2) &&
-			(zip_res.services.size() == 2) &&
-			(zip_res.services[0] == csv_res.services[0]) &&
-			(zip_res.services[1] == csv_res.services[1]) &&
+			(csv_res.services[1].tag == "Montag") && (csv_res.services[1].punkte[0].nr == "100") &&
+			(csv_res.service == csv_res.services[0]) && (csv_res.tag == "Dienstag") &&
+			(err2 == ImportError::None) && (zip_count == 2) && (zip_res.services.size() == 2) &&
+			(zip_res.services[0] == csv_res.services[0]) && (zip_res.services[1] == csv_res.services[1]) &&
 			(zip_res.service == zip_res.services[0]);
-		check(ok, "21. Mehrere Einreichungen: CSV und ZIP mit 2 Services liefern services.size()==2, newest first, service == neuester",
+		check(ok,
+		      "21. Mehrere Einreichungen: CSV und ZIP mit 2 Services liefern services.size()==2, newest first, service == neuester",
 		      csv_err + " " + zip_err);
 	}
 
@@ -635,18 +574,14 @@ int main()
 		std::string gen_err;
 		const ImportError err = parse_csv_string(csv_gen, gen_res, &gen_count, &gen_err);
 		const std::vector<std::pair<std::string, std::string>> expected_fields = {
-			{"Zeitstempel", "20.10.2026 09:15:32"},
-			{"Woche", "KW 42"},
-			{"Tag", "Montag"},
-			{"Verantwortlich", "A. Muster"},
-			{"Raum", "Halle A"},
-			{"Technik", "Licht"},
+			{"Zeitstempel", "20.10.2026 09:15:32"}, {"Woche", "KW 42"},  {"Tag", "Montag"},
+			{"Verantwortlich", "A. Muster"},        {"Raum", "Halle A"}, {"Technik", "Licht"},
 		};
 		const bool ok = (err == ImportError::None) && (gen_count == 1) &&
-				(gen_res.service.fields == expected_fields) &&
-				(gen_res.services.size() == 1) &&
+				(gen_res.service.fields == expected_fields) && (gen_res.services.size() == 1) &&
 				(gen_res.services[0].fields == expected_fields);
-		check(ok, "22. IMP-X4 CSV fields: Quellreihenfolge inkl. generischer Spalten, ohne Block-/Leerspalten", gen_err);
+		check(ok, "22. IMP-X4 CSV fields: Quellreihenfolge inkl. generischer Spalten, ohne Block-/Leerspalten",
+		      gen_err);
 	}
 
 	// 23. (IMP-X4) API-Response fields: Zeitstempel + Fragetitel inkl. generischer Frage, ohne Block-Fragen
@@ -690,8 +625,7 @@ int main()
 			std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx");
 		ImportResult xlsx_res;
 		const ImportError xerr = parse_xlsx_file(xlsx_path, xlsx_res);
-		const std::string zip_bytes =
-			build_zip_archive({{"antwort.csv", ref_csv_bytes}}, true);
+		const std::string zip_bytes = build_zip_archive({{"antwort.csv", ref_csv_bytes}}, true);
 		ImportResult zip_res;
 		const ImportError zerr = parse_zip_bytes(zip_bytes, zip_res);
 
@@ -699,8 +633,7 @@ int main()
 		const auto api_opt = import_from_api(&api_err, temp_dir, temp_dir, "");
 #ifdef _WIN32
 		// WinHTTP-Aufruf (Windows). Der Pflichtfeld-Check greift vor dem Netzwerkzugriff.
-		const bool api_ok = !api_opt.has_value() &&
-				    (api_err == "Bitte zuerst eine FORM-ID eintragen");
+		const bool api_ok = !api_opt.has_value() && (api_err == "Bitte zuerst eine FORM-ID eintragen");
 #else
 		// WinHTTP ist nur unter Windows verfügbar; der Pflichtfeld-Check läuft trotzdem.
 		std::cout << "[SKIP] 24. import_from_api (WinHTTP nur unter Windows)\n";
@@ -710,8 +643,7 @@ int main()
 
 		const bool ok = (xerr == ImportError::None) && !xlsx_res.service.fields.empty() &&
 				(xlsx_res.service.fields == ref_csv_res.service.fields) &&
-				(zerr == ImportError::None) &&
-				(zip_res.service.fields == ref_csv_res.service.fields) &&
+				(zerr == ImportError::None) && (zip_res.service.fields == ref_csv_res.service.fields) &&
 				api_ok;
 		check(ok, "24. IMP-X4/X2 fields in XLSX/ZIP identisch + leere FORM-ID Fehlermeldung", api_err);
 	}

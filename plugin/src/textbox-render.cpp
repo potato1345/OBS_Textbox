@@ -59,9 +59,8 @@ QImage render_card(const TextboxCard &card, int width, int height, qreal time_se
 	if (box_color.alpha() > 0) {
 		painter.setPen(Qt::NoPen);
 		painter.setBrush(box_color);
-		painter.drawRoundedRect(
-			QRectF(0.0, 0.0, static_cast<qreal>(width), static_cast<qreal>(height)),
-			kCornerRadiusPx, kCornerRadiusPx);
+		painter.drawRoundedRect(QRectF(0.0, 0.0, static_cast<qreal>(width), static_cast<qreal>(height)),
+					kCornerRadiusPx, kCornerRadiusPx);
 	}
 
 	const QColor text_color = make_qcolor(card.text_color, 0x000000u, card.text_opacity);

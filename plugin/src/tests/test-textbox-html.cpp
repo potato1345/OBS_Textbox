@@ -94,9 +94,9 @@ int main()
 			      css.find("/* OBS_TEXTBOX_INJECT_END */") != std::string::npos,
 		      "1a. build_inject_css: enthält INJECT_START und INJECT_END Marker");
 		check(css.find("--zeile-1: \"Beginn\";") != std::string::npos &&
-			css.find("--zeile-2: \"144, 1+4+6\";") != std::string::npos &&
-			css.find("--zeile-3: \"Kickoff\";") != std::string::npos,
-		    "1b. build_inject_css: enthält alle 3 Textzeilen");
+			      css.find("--zeile-2: \"144, 1+4+6\";") != std::string::npos &&
+			      css.find("--zeile-3: \"Kickoff\";") != std::string::npos,
+		      "1b. build_inject_css: enthält alle 3 Textzeilen");
 		// 1b2. Zeilen-Labels als CSS-Variablen-Namen: "--"-Label wird Variablenname,
 		// sonst Fallback --zeile-N.
 		TextboxCard rc;
@@ -104,9 +104,9 @@ int main()
 		rc.rows = {{"--tb-gl", "GL 12"}, {"Alt", "text alt"}, {"--sauber 1", "clean"}};
 		const std::string css2 = textbox_html::build_inject_css(rc);
 		check(css2.find("--tb-gl: \"GL 12\";") != std::string::npos &&
-			css2.find("--zeile-2: \"text alt\";") != std::string::npos &&
-			css2.find("--sauber1: \"clean\";") != std::string::npos,
-		    "1b2. Zeilen-Labels: -- Präfix => Variablenname (sanisiert), sonst --zeile-N");
+			      css2.find("--zeile-2: \"text alt\";") != std::string::npos &&
+			      css2.find("--sauber1: \"clean\";") != std::string::npos,
+		      "1b2. Zeilen-Labels: -- Präfix => Variablenname (sanisiert), sonst --zeile-N");
 		check(css.find("--box-bg: rgba(60,64,77,0.501961);") != std::string::npos &&
 			      css.find("--box-opacity: 1;") != std::string::npos,
 		      "1c. build_inject_css (#7): --box-bg trägt Alpha aus box_opacity (128), --box-opacity ist 1 bei Text");
@@ -138,13 +138,12 @@ int main()
 
 		const std::string html_empty = textbox_html::card_html(c_empty);
 		const std::string expected_empty_box =
-			"<div id=\"box\" style=\"background:" +
-			textbox_html::hex_to_rgba("#ffffff", 191) +
+			"<div id=\"box\" style=\"background:" + textbox_html::hex_to_rgba("#ffffff", 191) +
 			";opacity:0; pointer-events:none;\"></div>";
 		check(html_empty.find(expected_empty_box) != std::string::npos &&
 			      html_empty.find("<div id=\"box\" style=\"background:" +
-					      textbox_html::hex_to_rgba("#ffffff", 191) +
-					      ";display:none;\">") == std::string::npos,
+					      textbox_html::hex_to_rgba("#ffffff", 191) + ";display:none;\">") ==
+				      std::string::npos,
 		      "2a. card_html (#7): leere Karte nutzt opacity:0; pointer-events:none; statt display:none auf #box");
 
 		// Karte MIT Text, aber box_opacity = 0 (transparenter Box-Hintergrund, Text & Ecken sichtbar)
@@ -163,8 +162,7 @@ int main()
 				      std::string::npos,
 		      "2b. card_html (#7): Karte mit Text und box_opacity=0 hat rgba(...,0) ohne opacity:0/display:none auf <div id=\"box\">");
 		check(html_trans.find("class=\"anim-wrapper\" id=\"anim-wrapper\"") != std::string::npos &&
-			      html_trans.find("window.addEventListener(\"textbox_card_update\"") !=
-				      std::string::npos,
+			      html_trans.find("window.addEventListener(\"textbox_card_update\"") != std::string::npos,
 		      "2c. card_html: enthält .anim-wrapper und textbox_card_update Event-Listener");
 	}
 
@@ -199,9 +197,9 @@ int main()
 		check(pos_container != std::string::npos && pos_padding != std::string::npos &&
 			      pos_container < pos_padding,
 		      "3b. render_card_html: geschützte Zeile '.textbox-container { ... padding: 15px 60px 20px 50px; }' bleibt vollständig erhalten");
-		check(pos_inject != std::string::npos && pos_head != std::string::npos &&
-			      pos_inject < pos_head && pos_listener != std::string::npos &&
-			      pos_body != std::string::npos && pos_listener < pos_body,
+		check(pos_inject != std::string::npos && pos_head != std::string::npos && pos_inject < pos_head &&
+			      pos_listener != std::string::npos && pos_body != std::string::npos &&
+			      pos_listener < pos_body,
 		      "3c. render_card_html: CSS-Injektion vor </head>, Live-Update-Listener vor </body>");
 		check(rendered.find("@keyframes rainbow-rotate") != std::string::npos,
 		      "3d. render_card_html: rainbow_corners=true injiziert @keyframes rainbow-rotate");
@@ -235,21 +233,15 @@ int main()
 		const nlohmann::json j = nlohmann::json::parse(json_normal, nullptr, false);
 
 		const bool shape_ok =
-			!j.is_discarded() && j.is_object() &&
-			j.value("zeile1", "") == "Punkt" &&
-			j.value("zeile2", "") == "169, 1-3" &&
-			j.value("zeile3", "") == "Review, Sprint 1" &&
+			!j.is_discarded() && j.is_object() && j.value("zeile1", "") == "Punkt" &&
+			j.value("zeile2", "") == "169, 1-3" && j.value("zeile3", "") == "Review, Sprint 1" &&
 			j.value("box_bg", "") == textbox_html::hex_to_rgba("#252d3a", 200) &&
-			j.value("text_color", "") == "rgba(201,209,217,1)" &&
-			j.value("box_opacity", -1) == 1 &&
+			j.value("text_color", "") == "rgba(201,209,217,1)" && j.value("box_opacity", -1) == 1 &&
 			j.value("triangle_color_a", "") == "rgba(18,52,86,1)" &&
 			j.value("triangle_color_b", "") == textbox_html::hex_to_rgba("#654321", 128) &&
-			j.value("rainbow", -1) == 1 &&
-			j.value("anim_file", "") == "https://example.com/loop.webm" &&
-			j.value("show_anim", -1) == 1 &&
-			j.value("anim_scale", -1) == 4 &&
-			j.value("anim_x", 0) == -25 &&
-			j.value("anim_y", 0) == 40;
+			j.value("rainbow", -1) == 1 && j.value("anim_file", "") == "https://example.com/loop.webm" &&
+			j.value("show_anim", -1) == 1 && j.value("anim_scale", -1) == 4 &&
+			j.value("anim_x", 0) == -25 && j.value("anim_y", 0) == 40;
 		check(shape_ok, "4a. push_update(clear=false): JSON-Shape mit allen 14 erwarteten Schlüsseln und Typen",
 		      json_normal);
 
@@ -257,54 +249,44 @@ int main()
 		textbox_html::push_update(dummy_src, c, true);
 		const std::string json_clear = textbox_html::last_push_update_json();
 		const nlohmann::json jc = nlohmann::json::parse(json_clear, nullptr, false);
-		const bool clear_ok =
-			!jc.is_discarded() && jc.is_object() &&
-			jc.value("zeile1", "x").empty() &&
-			jc.value("zeile2", "x").empty() &&
-			jc.value("zeile3", "x").empty() &&
-			jc.value("box_opacity", -1) == 0 &&
-			jc.value("box_bg", "") == textbox_html::hex_to_rgba("#252d3a", 200);
+		const bool clear_ok = !jc.is_discarded() && jc.is_object() && jc.value("zeile1", "x").empty() &&
+				      jc.value("zeile2", "x").empty() && jc.value("zeile3", "x").empty() &&
+				      jc.value("box_opacity", -1) == 0 &&
+				      jc.value("box_bg", "") == textbox_html::hex_to_rgba("#252d3a", 200);
 		check(clear_ok, "4b. push_update(clear=true): Zeilen geleert, box_opacity=0, box_bg unverändert",
 		      json_clear);
 
 		// nullptr-Guard: push_update(nullptr, ...) überschreibt nichts
 		textbox_html::push_update(nullptr, c, false);
-		check(textbox_html::last_push_update_json() == json_clear,
-		      "4c. push_update(nullptr): sicherer No-Op");
+		check(textbox_html::last_push_update_json() == json_clear, "4c. push_update(nullptr): sicherer No-Op");
 
 		// 4d. F2a: template_id im Push-JSON (15 Keys insgesamt; bleibt auch bei clear=true erhalten)
 		c.template_id = "rounded";
 		textbox_html::push_update(dummy_src, c, false);
-		const nlohmann::json jt1 =
-			nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
+		const nlohmann::json jt1 = nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
 		textbox_html::push_update(dummy_src, c, true);
-		const nlohmann::json jt2 =
-			nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
-		check(jt1.is_object() && jt1.size() == 21 &&
-			jt1.value("template_id", "") == "rounded" &&
-			jt1.contains("vn") &&
-			jt1.value("vn", nlohmann::json::array()).size() >= 1 &&
-			jt1.value("vn", nlohmann::json::array())[0].get<std::string>() == "--zeile-1" && jt2.is_object() &&
-			jt2.size() == 21 && jt2.value("template_id", "") == "rounded",
-			"4d. push_update (IMP-G): JSON hat 21 Schlüssel (inkl. box_x/box_y/box_scale) + template_id + zeilen/style/vn (auch bei clear=true)");
+		const nlohmann::json jt2 = nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
+		check(jt1.is_object() && jt1.size() == 21 && jt1.value("template_id", "") == "rounded" &&
+			      jt1.contains("vn") && jt1.value("vn", nlohmann::json::array()).size() >= 1 &&
+			      jt1.value("vn", nlohmann::json::array())[0].get<std::string>() == "--zeile-1" &&
+			      jt2.is_object() && jt2.size() == 21 && jt2.value("template_id", "") == "rounded",
+		      "4d. push_update (IMP-G): JSON hat 21 Schlüssel (inkl. box_x/box_y/box_scale) + template_id + zeilen/style/vn (auch bei clear=true)");
 
 		// 4e. persistentes "Leeren": card.cleared pusht leer, auch mit clear=false
 		TextboxCard c_clr = c;
 		c_clr.cleared = true;
 		textbox_html::push_update(dummy_src, c_clr, false);
-		const nlohmann::json jcl =
-			nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
-		check(jcl.is_object() && jcl.value("zeile1", "x").empty() &&
-			      jcl.value("zeile3", "x").empty() && jcl.value("box_opacity", -1) == 0,
+		const nlohmann::json jcl = nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
+		check(jcl.is_object() && jcl.value("zeile1", "x").empty() && jcl.value("zeile3", "x").empty() &&
+			      jcl.value("box_opacity", -1) == 0,
 		      "4e. push_update: card.cleared=true pusht leere Zeilen und box_opacity=0");
 	}
 
 	// 5. normalize_anim_src: Data-URI, relativ + Traversal-Guard, http/https, portable Absolutpfade
 	{
 		// Temporäres Verzeichnis für normalize_anim_src-Tests: Unterverzeichnisse anim/ und cards/
-	// dienen als Fixture für relative Pfade, Path-Traversal und write_card-Override.
-	const std::filesystem::path tmp_dir =
-			std::filesystem::temp_directory_path() / "textbox_html_suite7";
+		// dienen als Fixture für relative Pfade, Path-Traversal und write_card-Override.
+		const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "textbox_html_suite7";
 		std::error_code ec;
 		std::filesystem::remove_all(tmp_dir, ec);
 		std::filesystem::create_directories(tmp_dir / "anim", ec);
@@ -319,31 +301,25 @@ int main()
 		// 5a: Relativer Pfad innerhalb animation_dir -> Data-URI
 		const std::string rel_uri = textbox_html::normalize_anim_src("candle.gif", st);
 		check(rel_uri == "data:image/gif;base64,R0lGODlh",
-		      "5a. normalize_anim_src: relativer Bildpfad in animation_dir -> base64 Data-URI",
-		      rel_uri);
+		      "5a. normalize_anim_src: relativer Bildpfad in animation_dir -> base64 Data-URI", rel_uri);
 
 		// 5b: Path-Traversal außerhalb animation_dir -> "" (abgelehnt)
 		const std::string trav_uri = textbox_html::normalize_anim_src("../outside.gif", st);
-		check(trav_uri.empty(),
-		      "5b. normalize_anim_src: Path-Traversal '../outside.gif' wird abgelehnt",
+		check(trav_uri.empty(), "5b. normalize_anim_src: Path-Traversal '../outside.gif' wird abgelehnt",
 		      trav_uri);
 
 		// 5c: HTTP/HTTPS/file-URLs unverändert
 		check(textbox_html::normalize_anim_src("https://cdn.example.org/a.gif", st) ==
-			      "https://cdn.example.org/a.gif" &&
+				      "https://cdn.example.org/a.gif" &&
 			      textbox_html::normalize_anim_src("http://localhost:8080/a.webm", st) ==
 				      "http://localhost:8080/a.webm" &&
-			      textbox_html::normalize_anim_src("file:///C:/anim/a.gif", st) ==
-				      "file:///C:/anim/a.gif",
+			      textbox_html::normalize_anim_src("file:///C:/anim/a.gif", st) == "file:///C:/anim/a.gif",
 		      "5c. normalize_anim_src: http/https/file-URLs bleiben unverändert");
 
 		// 5d: Portable Absolutpfad-Erkennung (Windows-Laufwerk, UNC, POSIX-Pfad)
-		const std::string win_abs =
-			textbox_html::normalize_anim_src("C:\\nicht_da\\test.gif", st);
-		const std::string unc_abs =
-			textbox_html::normalize_anim_src("\\\\server\\share\\test.gif", st);
-		const std::string posix_abs =
-			textbox_html::normalize_anim_src("/opt/obs/anim/test.gif", st);
+		const std::string win_abs = textbox_html::normalize_anim_src("C:\\nicht_da\\test.gif", st);
+		const std::string unc_abs = textbox_html::normalize_anim_src("\\\\server\\share\\test.gif", st);
+		const std::string posix_abs = textbox_html::normalize_anim_src("/opt/obs/anim/test.gif", st);
 		check(win_abs.empty() && unc_abs.empty() && posix_abs.empty(),
 		      "5d. normalize_anim_src (#5): Windows-, UNC- und POSIX-Absolutpfade (fehlend) geben \"\" zurück (Regel wird übersprungen)",
 		      win_abs + " | " + unc_abs + " | " + posix_abs);
@@ -361,10 +337,9 @@ int main()
 		c_wr.zeile1 = "GL 400";
 		std::string out_html_path;
 		const bool wrote = textbox_html::write_card(c_wr, out_html_path, st);
-		const std::string written_html =
-			wrote ? read_file_utf8(std::filesystem::u8path(out_html_path)) : "";
+		const std::string written_html = wrote ? read_file_utf8(std::filesystem::u8path(out_html_path)) : "";
 		check(wrote && written_html.find("custom-template-marker") != std::string::npos &&
-		      written_html.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
+			      written_html.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "5e. write_card (#5): nutzt settings.textbox_path Override vor Dev-Fallback");
 
 		// 5g: persistentes "Leeren" — card.cleared schreibt eine HTML ohne Zeilentext
@@ -373,8 +348,7 @@ int main()
 			c_clr.cleared = true;
 			std::string clr_path;
 			const bool wrote_clr = textbox_html::write_card(c_clr, clr_path, st);
-			const std::string clr_html =
-				wrote_clr ? read_file_utf8(std::filesystem::u8path(clr_path)) : "";
+			const std::string clr_html = wrote_clr ? read_file_utf8(std::filesystem::u8path(clr_path)) : "";
 			check(written_html.find("GL 400") != std::string::npos && wrote_clr &&
 				      clr_html.find("custom-template-marker") != std::string::npos &&
 				      clr_html.find("GL 400") == std::string::npos,
@@ -396,12 +370,10 @@ int main()
 			c_evil.zeile1 = "X";
 			std::string evil_path;
 			const bool wrote_evil = textbox_html::write_card(c_evil, evil_path, st);
-			const std::filesystem::path cards =
-				std::filesystem::u8path(textbox_html::cards_dir());
+			const std::filesystem::path cards = std::filesystem::u8path(textbox_html::cards_dir());
 			const std::string evil_rel = "______outside.html";
-			const bool inside = wrote_evil &&
-				std::filesystem::exists(cards / evil_rel) &&
-				evil_path.find("..") == std::string::npos;
+			const bool inside = wrote_evil && std::filesystem::exists(cards / evil_rel) &&
+					    evil_path.find("..") == std::string::npos;
 			check(ok && inside,
 			      "5f. IMP-P: sanitize_card_id reinigt ID; write_card schreibt nur in cards/");
 
@@ -413,19 +385,17 @@ int main()
 
 	// 6. build_inject_css: card.style mit anim_file (type "file") -> data-URI statt Rohpfad
 	{
-		const std::filesystem::path tmp_dir =
-			std::filesystem::temp_directory_path() / "textbox_html_suite7";
+		const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "textbox_html_suite7";
 		std::error_code ec;
 		std::filesystem::remove_all(tmp_dir, ec);
 		std::filesystem::create_directories(tmp_dir / "anim", ec);
 
 		// Minimales 1x1 transparentes GIF
 		// (GIF89a + Logical Screen Descriptor mit 1x1 + Image Descriptor + terminator)
-		const std::string tiny_gif =
-			"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00"
-			"\x21\xf9\x04\x00\x00\x00\x00\x00"
-			"\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00"
-			"\x3b";
+		const std::string tiny_gif = "GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00"
+					     "\x21\xf9\x04\x00\x00\x00\x00\x00"
+					     "\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00"
+					     "\x3b";
 		write_file_bytes(tmp_dir / "anim" / "anim_test.gif", tiny_gif);
 
 		TextboxSettings st;
@@ -446,9 +416,9 @@ int main()
 		// Letztes Vorkommen von --anim-file im CSS extrahieren (User-Regeln stehen nach den festen)
 		const std::size_t last_pos = css.rfind("--anim-file:");
 		const bool last_is_data = last_pos != std::string::npos &&
-			css.find("data:image/gif;base64,", last_pos) != std::string::npos;
+					  css.find("data:image/gif;base64,", last_pos) != std::string::npos;
 		const bool raw_not_last = last_pos == std::string::npos ||
-			css.find(raw_path, last_pos) == std::string::npos;
+					  css.find(raw_path, last_pos) == std::string::npos;
 		check(last_is_data && raw_not_last,
 		      "6a. build_inject_css mit card.style --anim-file/file: letzter Wert ist data:image/gif;base64, nicht Rohpfad",
 		      css.substr(last_pos != std::string::npos ? last_pos : 0, 120));
@@ -467,22 +437,16 @@ int main()
 
 		// 6c: normalize_anim_src mit absolutem Pfad zu fehlendem .gif gibt "" zurück
 		{
-			const std::string missing_gif =
-				(tmp_dir / "never_written.gif").u8string();
+			const std::string missing_gif = (tmp_dir / "never_written.gif").u8string();
 			const std::string norm = textbox_html::normalize_anim_src(missing_gif, st);
-			check(norm.empty(),
-			      "6c. normalize_anim_src: fehlende .gif (absolut) gibt \"\" zurück",
-			      norm);
+			check(norm.empty(), "6c. normalize_anim_src: fehlende .gif (absolut) gibt \"\" zurück", norm);
 		}
 
 		// 6d: normalize_anim_src mit absolutem Pfad zu fehlendem .webm gibt "" zurück
 		{
-			const std::string missing_webm =
-				(tmp_dir / "never_written.webm").u8string();
+			const std::string missing_webm = (tmp_dir / "never_written.webm").u8string();
 			const std::string norm = textbox_html::normalize_anim_src(missing_webm, st);
-			check(norm.empty(),
-			      "6d. normalize_anim_src: fehlende .webm (absolut) gibt \"\" zurück",
-			      norm);
+			check(norm.empty(), "6d. normalize_anim_src: fehlende .webm (absolut) gibt \"\" zurück", norm);
 		}
 
 		// 6e: build_inject_css mit card.anim_file = fehlendem .gif -> kein file:/// und kein Rohpfad im CSS
@@ -528,12 +492,13 @@ int main()
 	{
 		const std::string script = textbox_html::build_repo_listener_script();
 		bool has_old_bug = script.find("if (d.vn && d.vn[i]) setVar(d.vn[i]") != std::string::npos;
-		bool has_separate_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)") != std::string::npos;
+		bool has_separate_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)") !=
+					    std::string::npos;
 		// Find index of first positional setVar and vn-loop
 		std::size_t pos_first_setvar = script.find("setVar(\"--zeile-\" + (i + 1)");
 		std::size_t pos_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)");
-		bool positional_before_vn = pos_first_setvar != std::string::npos &&
-			pos_vn_loop != std::string::npos && pos_first_setvar < pos_vn_loop;
+		bool positional_before_vn = pos_first_setvar != std::string::npos && pos_vn_loop != std::string::npos &&
+					    pos_first_setvar < pos_vn_loop;
 		check(!has_old_bug,
 		      "7a. repo_listener_two_pass: alter Bug-Anker 'if (d.vn && d.vn[i]) setVar(d.vn[i]' NICHT enthalten");
 		check(has_separate_vn_loop,
@@ -541,7 +506,7 @@ int main()
 		check(positional_before_vn,
 		      "7c. repo_listener_two_pass: positionelles setVar vor vn-Loop (erster Durchlauf vor zweitem)",
 		      "pos_first_setvar=" + std::to_string(pos_first_setvar) +
-		      " pos_vn_loop=" + std::to_string(pos_vn_loop));
+			      " pos_vn_loop=" + std::to_string(pos_vn_loop));
 	}
 
 	// 8. css_with_reload_nonce: höchstens ein tb_reload-Kommentar, alte (auch doppelte) entfernt
@@ -557,7 +522,8 @@ int main()
 		const std::string r2 = textbox_html::css_with_reload_nonce(r1, 2);
 		const std::string legacy = base + "/* tb_reload 1 *//* tb_reload 1 */";
 		const std::string r3 = textbox_html::css_with_reload_nonce(legacy, 7);
-		check(r1 == base + "/* tb_reload 1 */", "8a. css_with_reload_nonce: hängt genau einen Kommentar an", r1);
+		check(r1 == base + "/* tb_reload 1 */", "8a. css_with_reload_nonce: hängt genau einen Kommentar an",
+		      r1);
 		check(r2 == base + "/* tb_reload 2 */" && count(r2) == 1,
 		      "8b. css_with_reload_nonce: zweiter Reload ersetzt den alten Kommentar", r2);
 		check(r3 == base + "/* tb_reload 7 */" && count(r3) == 1,

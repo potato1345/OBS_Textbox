@@ -56,11 +56,9 @@ using textbox_text::WinHttpHandle;
 
 constexpr const char *kFormatErrorMsg =
 	"Unbekanntes Dateiformat: keine Datenspalten gefunden (erwartet Tabellen-Columns mit Antworten).";
-constexpr const char *kNoResponsesCsvMsg =
-	"Die Datei enthält keine Antworten (nur die Kopfzeile).";
+constexpr const char *kNoResponsesCsvMsg = "Die Datei enthält keine Antworten (nur die Kopfzeile).";
 constexpr const char *kEmptyCsvMsg = "Die CSV-Datei ist leer.";
-constexpr const char *kNoResponsesApiMsg =
-	"Die JSON-Quelle liefert noch keine Antworten.";
+constexpr const char *kNoResponsesApiMsg = "Die JSON-Quelle liefert noch keine Antworten.";
 
 bool row_has_content(const std::vector<std::string> &row)
 {
@@ -98,8 +96,7 @@ std::string sortable_timestamp_key(std::string_view raw_ts)
 		++p;
 		int month = 0;
 		int month_digits = 0;
-		while (p < ts.size() && std::isdigit(static_cast<unsigned char>(ts[p])) &&
-		       month_digits < 2) {
+		while (p < ts.size() && std::isdigit(static_cast<unsigned char>(ts[p])) && month_digits < 2) {
 			month = month * 10 + (ts[p] - '0');
 			++p;
 			++month_digits;
@@ -108,8 +105,7 @@ std::string sortable_timestamp_key(std::string_view raw_ts)
 			++p;
 			int year = 0;
 			int year_digits = 0;
-			while (p < ts.size() && std::isdigit(static_cast<unsigned char>(ts[p])) &&
-			       year_digits < 4) {
+			while (p < ts.size() && std::isdigit(static_cast<unsigned char>(ts[p])) && year_digits < 4) {
 				year = year * 10 + (ts[p] - '0');
 				++p;
 				++year_digits;
@@ -118,13 +114,11 @@ std::string sortable_timestamp_key(std::string_view raw_ts)
 				char buf[16]{};
 				std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, day);
 				std::string rest = trim_str(std::string_view(ts).substr(p));
-				if (rest.size() >= 2 &&
-				    std::isdigit(static_cast<unsigned char>(rest[0])) &&
+				if (rest.size() >= 2 && std::isdigit(static_cast<unsigned char>(rest[0])) &&
 				    rest[1] == ':') {
 					rest.insert(rest.begin(), '0');
 				}
-				return rest.empty() ? std::string(buf)
-						    : (std::string(buf) + " " + rest);
+				return rest.empty() ? std::string(buf) : (std::string(buf) + " " + rest);
 			}
 		}
 	}
@@ -139,8 +133,8 @@ std::string url_encode(std::string_view sv)
 	out.reserve(sv.size() * 3);
 	constexpr const char *hex = "0123456789ABCDEF";
 	for (unsigned char c : sv) {
-		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-		    c == '-' || c == '_' || c == '.' || c == '~') {
+		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+		    c == '_' || c == '.' || c == '~') {
 			out.push_back(static_cast<char>(c));
 		} else {
 			out.push_back('%');
@@ -172,12 +166,9 @@ struct HttpResponse {
 	std::string body;
 };
 
-std::optional<HttpResponse> winhttp_request(const std::string &method,
-					    const std::string &url,
-					    const std::wstring &headers,
-					    const std::string &req_body,
-					    std::string *out_error,
-					    bool require_https = false)
+std::optional<HttpResponse> winhttp_request(const std::string &method, const std::string &url,
+					    const std::wstring &headers, const std::string &req_body,
+					    std::string *out_error, bool require_https = false)
 {
 	const std::wstring wurl = utf8_to_wide(url);
 	URL_COMPONENTS uc{};
@@ -195,9 +186,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 		return std::nullopt;
 	}
 
-	WinHttpHandle session(WinHttpOpen(L"OBS-Textbox/1.0",
-					  WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-					  WINHTTP_NO_PROXY_NAME,
+	WinHttpHandle session(WinHttpOpen(L"OBS-Textbox/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
 					  WINHTTP_NO_PROXY_BYPASS, 0));
 	if (!session) {
 		if (out_error)
@@ -213,9 +202,8 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 	WinHttpHandle connect(WinHttpConnect(session, host.c_str(), uc.nPort, 0));
 	if (!connect) {
 		if (out_error)
-			*out_error = "Netzwerkfehler: Verbindung zu " + url +
-				     " fehlgeschlagen (Fehler " + std::to_string(GetLastError()) +
-				     ").";
+			*out_error = "Netzwerkfehler: Verbindung zu " + url + " fehlgeschlagen (Fehler " +
+				     std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
 
@@ -228,9 +216,8 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 	}
 	const DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
 	const std::wstring wmethod = utf8_to_wide(method);
-	WinHttpHandle request(WinHttpOpenRequest(connect, wmethod.c_str(), path.c_str(), nullptr,
-						 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-						 flags));
+	WinHttpHandle request(WinHttpOpenRequest(connect, wmethod.c_str(), path.c_str(), nullptr, WINHTTP_NO_REFERER,
+						 WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
 	if (!request) {
 		if (out_error)
 			*out_error = "Netzwerkfehler: WinHttpOpenRequest fehlgeschlagen (Fehler " +
@@ -247,25 +234,24 @@ std::optional<HttpResponse> winhttp_request(const std::string &method,
 
 	LPCWSTR hdr_ptr = headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str();
 	DWORD hdr_len = headers.empty() ? 0 : static_cast<DWORD>(headers.size());
-	LPVOID body_ptr =
-		req_body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(req_body.data());
+	LPVOID body_ptr = req_body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(req_body.data());
 	DWORD body_len = static_cast<DWORD>(req_body.size());
 
 	if (!WinHttpSendRequest(request, hdr_ptr, hdr_len, body_ptr, body_len, body_len, 0) ||
 	    !WinHttpReceiveResponse(request, nullptr)) {
 		if (out_error)
-			*out_error = cancel_watch.cancelled()
-					     ? std::string("Import abgebrochen.")
-					     : "Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler " +
-						       std::to_string(GetLastError()) + ").";
+			*out_error =
+				cancel_watch.cancelled()
+					? std::string("Import abgebrochen.")
+					: "Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler " +
+						  std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
 
 	DWORD status_code = 0;
 	DWORD status_size = sizeof(status_code);
 	WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-			    WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size,
-			    WINHTTP_NO_HEADER_INDEX);
+			    WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
 
 	std::string resp_body;
 	while (true) {
@@ -302,15 +288,13 @@ std::string normalize_header(std::string_view raw)
 	for (std::size_t i = 0; i < raw.size();) {
 		const unsigned char b0 = static_cast<unsigned char>(raw[i]);
 		// U+FEFF BOM: EF BB BF -> entfernen
-		if (b0 == 0xEF && i + 2 < raw.size() &&
-		    static_cast<unsigned char>(raw[i + 1]) == 0xBB &&
+		if (b0 == 0xEF && i + 2 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xBB &&
 		    static_cast<unsigned char>(raw[i + 2]) == 0xBF) {
 			i += 3;
 			continue;
 		}
 		// U+2012..U+2015: E2 80 92..95 -> '-'
-		if (b0 == 0xE2 && i + 2 < raw.size() &&
-		    static_cast<unsigned char>(raw[i + 1]) == 0x80) {
+		if (b0 == 0xE2 && i + 2 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x80) {
 			const unsigned char b2 = static_cast<unsigned char>(raw[i + 2]);
 			if (b2 >= 0x92 && b2 <= 0x95) {
 				temp.push_back('-');
@@ -319,16 +303,14 @@ std::string normalize_header(std::string_view raw)
 			}
 		}
 		// U+2212 (Minus Sign): E2 88 92 -> '-'
-		if (b0 == 0xE2 && i + 2 < raw.size() &&
-		    static_cast<unsigned char>(raw[i + 1]) == 0x88 &&
+		if (b0 == 0xE2 && i + 2 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0x88 &&
 		    static_cast<unsigned char>(raw[i + 2]) == 0x92) {
 			temp.push_back('-');
 			i += 3;
 			continue;
 		}
 		// U+00A0 (NBSP): C2 A0 -> ' '
-		if (b0 == 0xC2 && i + 1 < raw.size() &&
-		    static_cast<unsigned char>(raw[i + 1]) == 0xA0) {
+		if (b0 == 0xC2 && i + 1 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xA0) {
 			temp.push_back(' ');
 			i += 2;
 			continue;
@@ -400,8 +382,7 @@ std::optional<std::string> header_key(std::string_view raw)
 	}
 	// (b) Falls kein Block-Match: Digit-Prefix "^\d{1,2}\." erkennen
 	//     (z. B. "1. Eröffnung" -> index=1)
-	if (index == 0 && !name.empty() &&
-	    std::isdigit(static_cast<unsigned char>(name[0]))) {
+	if (index == 0 && !name.empty() && std::isdigit(static_cast<unsigned char>(name[0]))) {
 		const std::size_t dot_pos = name.find('.');
 		if (dot_pos != std::string::npos && dot_pos >= 1 && dot_pos <= 2) {
 			bool all_digits = true;
@@ -424,8 +405,8 @@ std::optional<std::string> header_key(std::string_view raw)
 
 	const std::string field_lower = utf8_casefold(field);
 	std::string_view field_key;
-	if (field_lower == "nr" || field_lower == "nummer" ||
-	    field_lower == "gl-nummer" || field_lower == "gl nummer") {
+	if (field_lower == "nr" || field_lower == "nummer" || field_lower == "gl-nummer" ||
+	    field_lower == "gl nummer") {
 		field_key = "nr";
 	} else if (field_lower == "zeilen" || field_lower == "verse" || field_lower == "vers") {
 		field_key = "zeilen";
@@ -442,9 +423,7 @@ std::vector<std::vector<std::string>> parse_csv(const std::string &text)
 {
 	std::string_view sv(text);
 	// Optionaler UTF-8 BOM am Dateianfang entfernen
-	if (sv.size() >= 3 &&
-	    static_cast<unsigned char>(sv[0]) == 0xEF &&
-	    static_cast<unsigned char>(sv[1]) == 0xBB &&
+	if (sv.size() >= 3 && static_cast<unsigned char>(sv[0]) == 0xEF && static_cast<unsigned char>(sv[1]) == 0xBB &&
 	    static_cast<unsigned char>(sv[2]) == 0xBF) {
 		sv.remove_prefix(3);
 	}
@@ -541,10 +520,8 @@ std::vector<std::vector<std::string>> parse_csv(const std::string &text)
 	return table;
 }
 
-ImportError parse_records(const std::vector<std::string> &header,
-			  const std::vector<std::vector<std::string>> &rows,
-			  std::vector<Record> &out_records,
-			  std::string *out_error)
+ImportError parse_records(const std::vector<std::string> &header, const std::vector<std::vector<std::string>> &rows,
+			  std::vector<Record> &out_records, std::string *out_error)
 {
 	out_records.clear();
 	std::map<std::string, std::size_t> columns;
@@ -580,21 +557,18 @@ ImportError parse_records(const std::vector<std::string> &header,
 		}
 		for (std::size_t pos = 0; pos < header.size(); ++pos) {
 			const auto key = header_key(header[pos]);
-			const bool is_point =
-				key.has_value() && !key->empty() &&
-				std::isdigit(static_cast<unsigned char>(key->front()));
+			const bool is_point = key.has_value() && !key->empty() &&
+					      std::isdigit(static_cast<unsigned char>(key->front()));
 			if (is_point)
 				continue;
 			std::string_view hdr_sv(header[pos]);
-			if (hdr_sv.size() >= 3 &&
-			    static_cast<unsigned char>(hdr_sv[0]) == 0xEF &&
+			if (hdr_sv.size() >= 3 && static_cast<unsigned char>(hdr_sv[0]) == 0xEF &&
 			    static_cast<unsigned char>(hdr_sv[1]) == 0xBB &&
 			    static_cast<unsigned char>(hdr_sv[2]) == 0xBF) {
 				hdr_sv.remove_prefix(3);
 			}
 			const std::string col_name = trim_str(hdr_sv);
-			const std::string val =
-				(pos < row.size()) ? trim_str(row[pos]) : std::string{};
+			const std::string val = (pos < row.size()) ? trim_str(row[pos]) : std::string{};
 			if (!col_name.empty() && !val.empty())
 				rec.fields.emplace_back(col_name, val);
 		}
@@ -672,11 +646,9 @@ TextboxImportResult to_import_result(const std::vector<Record> &records)
 	for (auto it = records.rbegin(); it != records.rend(); ++it) {
 		services.push_back(to_service(*it));
 	}
-	std::stable_sort(services.begin(), services.end(),
-			 [](const TextboxService &a, const TextboxService &b) {
-				 return sortable_timestamp_key(a.zeitstempel) >
-					sortable_timestamp_key(b.zeitstempel);
-			 });
+	std::stable_sort(services.begin(), services.end(), [](const TextboxService &a, const TextboxService &b) {
+		return sortable_timestamp_key(a.zeitstempel) > sortable_timestamp_key(b.zeitstempel);
+	});
 
 	TextboxImportResult res;
 	res.services = std::move(services);
@@ -689,9 +661,7 @@ TextboxImportResult to_import_result(const std::vector<Record> &records)
 	return res;
 }
 
-ImportError parse_csv_string(const std::string &text,
-			     TextboxImportResult &out_result,
-			     std::size_t *out_count,
+ImportError parse_csv_string(const std::string &text, TextboxImportResult &out_result, std::size_t *out_count,
 			     std::string *out_error)
 {
 	if (out_count)
@@ -718,9 +688,7 @@ ImportError parse_csv_string(const std::string &text,
 	return ImportError::None;
 }
 
-ImportError parse_csv_file(const std::filesystem::path &path,
-			   TextboxImportResult &out_result,
-			   std::size_t *out_count,
+ImportError parse_csv_file(const std::filesystem::path &path, TextboxImportResult &out_result, std::size_t *out_count,
 			   std::string *out_error)
 {
 	if (out_count)
@@ -846,10 +814,8 @@ bool parse_zip_directory(std::string_view data, std::vector<ZipMember> &out_memb
 // Hartes Decompress-Cap (64 MB) gegen Zip-Bomben pro Eintrag und über das gesamte Archiv.
 constexpr size_t kMaxInflateBytes = 64 * 1024 * 1024;
 
-std::optional<std::string> inflate_data_impl(std::string_view compressed,
-					     std::size_t uncompressed_hint,
-					     int window_bits,
-					     bool *out_limit_exceeded)
+std::optional<std::string> inflate_data_impl(std::string_view compressed, std::size_t uncompressed_hint,
+					     int window_bits, bool *out_limit_exceeded)
 {
 	if (out_limit_exceeded)
 		*out_limit_exceeded = false;
@@ -890,17 +856,14 @@ std::optional<std::string> inflate_data_impl(std::string_view compressed,
 
 } // namespace
 
-std::optional<std::string> inflate_data(std::string_view compressed,
-					std::size_t uncompressed_hint,
-					int window_bits)
+std::optional<std::string> inflate_data(std::string_view compressed, std::size_t uncompressed_hint, int window_bits)
 {
 	return inflate_data_impl(compressed, uncompressed_hint, window_bits, nullptr);
 }
 
 namespace {
 
-std::optional<std::string> extract_zip_member(std::string_view data,
-					      const ZipMember &m,
+std::optional<std::string> extract_zip_member(std::string_view data, const ZipMember &m,
 					      bool *out_limit_exceeded = nullptr)
 {
 	if (out_limit_exceeded)
@@ -924,8 +887,7 @@ std::optional<std::string> extract_zip_member(std::string_view data,
 	if (data_offset + m.compressed_size > data.size())
 		return std::nullopt;
 
-	const std::string_view comp_slice =
-		data.substr(static_cast<std::size_t>(data_offset), m.compressed_size);
+	const std::string_view comp_slice = data.substr(static_cast<std::size_t>(data_offset), m.compressed_size);
 
 	if (m.compression_method == 0) {
 		if (comp_slice.size() > kMaxInflateBytes) {
@@ -939,25 +901,21 @@ std::optional<std::string> extract_zip_member(std::string_view data,
 		if (comp_slice.empty() && m.uncompressed_size == 0)
 			return std::string{};
 		bool limit_raw = false;
-		if (auto res = inflate_data_impl(comp_slice, m.uncompressed_size, -MAX_WBITS,
-						 &limit_raw))
+		if (auto res = inflate_data_impl(comp_slice, m.uncompressed_size, -MAX_WBITS, &limit_raw))
 			return res;
 		if (limit_raw) {
 			if (out_limit_exceeded)
 				*out_limit_exceeded = true;
 			return std::nullopt;
 		}
-		return inflate_data_impl(comp_slice, m.uncompressed_size, MAX_WBITS,
-					 out_limit_exceeded);
+		return inflate_data_impl(comp_slice, m.uncompressed_size, MAX_WBITS, out_limit_exceeded);
 	}
 	return std::nullopt;
 }
 
 // Entpackt alle ZIP-Einträge unter Einhaltung eines gemeinsamen 64-MB-Gesamtbudgets.
-bool extract_zip_entries(std::string_view data,
-			 const std::vector<ZipMember> &members,
-			 std::unordered_map<std::string, std::string> &out_entries,
-			 std::string *out_error)
+bool extract_zip_entries(std::string_view data, const std::vector<ZipMember> &members,
+			 std::unordered_map<std::string, std::string> &out_entries, std::string *out_error)
 {
 	out_entries.clear();
 	std::size_t total_uncompressed = 0;
@@ -1048,19 +1006,16 @@ std::string extract_xml_attr(std::string_view tag_header, std::string_view attr_
 		pos = tag_header.find(attr_name, pos);
 		if (pos == std::string_view::npos)
 			return {};
-		const bool valid_before =
-			(pos == 0) || is_ascii_space(static_cast<unsigned char>(tag_header[pos - 1]));
+		const bool valid_before = (pos == 0) || is_ascii_space(static_cast<unsigned char>(tag_header[pos - 1]));
 		std::size_t eq_pos = pos + attr_name.size();
-		while (eq_pos < tag_header.size() &&
-		       is_ascii_space(static_cast<unsigned char>(tag_header[eq_pos])))
+		while (eq_pos < tag_header.size() && is_ascii_space(static_cast<unsigned char>(tag_header[eq_pos])))
 			++eq_pos;
 		if (valid_before && eq_pos < tag_header.size() && tag_header[eq_pos] == '=') {
 			std::size_t q_pos = eq_pos + 1;
 			while (q_pos < tag_header.size() &&
 			       is_ascii_space(static_cast<unsigned char>(tag_header[q_pos])))
 				++q_pos;
-			if (q_pos < tag_header.size() &&
-			    (tag_header[q_pos] == '"' || tag_header[q_pos] == '\'')) {
+			if (q_pos < tag_header.size() && (tag_header[q_pos] == '"' || tag_header[q_pos] == '\'')) {
 				const char quote = tag_header[q_pos];
 				const std::size_t end_q = tag_header.find(quote, q_pos + 1);
 				if (end_q != std::string_view::npos)
@@ -1163,9 +1118,8 @@ int parse_col_index_from_ref(std::string_view r_attr)
 	return col - 1;
 }
 
-std::vector<std::vector<std::string>> parse_sheet_xml(
-	std::string_view xml,
-	const std::vector<std::string> &shared_strings)
+std::vector<std::vector<std::string>> parse_sheet_xml(std::string_view xml,
+						      const std::vector<std::string> &shared_strings)
 {
 	std::vector<std::vector<std::string>> rows;
 	std::size_t pos = 0;
@@ -1213,8 +1167,7 @@ std::vector<std::vector<std::string>> parse_sheet_xml(
 				const std::size_t c_close = row_inner.find("</c>", c_gt + 1);
 				if (c_close == std::string_view::npos)
 					break;
-				const std::string_view c_inner =
-					row_inner.substr(c_gt + 1, c_close - (c_gt + 1));
+				const std::string_view c_inner = row_inner.substr(c_gt + 1, c_close - (c_gt + 1));
 
 				if (t_attr == "s") {
 					const std::string idx_str = trim_str(extract_first_v_element(c_inner));
@@ -1230,7 +1183,8 @@ std::vector<std::vector<std::string>> parse_sheet_xml(
 					cell_val = extract_all_t_elements(c_inner);
 				} else {
 					cell_val = extract_first_v_element(c_inner);
-					if (cell_val.empty() && find_xml_tag(c_inner, "is", 0) != std::string_view::npos) {
+					if (cell_val.empty() &&
+					    find_xml_tag(c_inner, "is", 0) != std::string_view::npos) {
 						cell_val = extract_all_t_elements(c_inner);
 					}
 				}
@@ -1298,9 +1252,11 @@ std::string decode_xml_entities(std::string_view raw)
 							if (hc >= '0' && hc <= '9')
 								cp = (cp << 4) | static_cast<std::uint32_t>(hc - '0');
 							else if (hc >= 'a' && hc <= 'f')
-								cp = (cp << 4) | static_cast<std::uint32_t>(hc - 'a' + 10);
+								cp = (cp << 4) |
+								     static_cast<std::uint32_t>(hc - 'a' + 10);
 							else if (hc >= 'A' && hc <= 'F')
-								cp = (cp << 4) | static_cast<std::uint32_t>(hc - 'A' + 10);
+								cp = (cp << 4) |
+								     static_cast<std::uint32_t>(hc - 'A' + 10);
 							else {
 								valid = false;
 								break;
@@ -1331,9 +1287,7 @@ std::string decode_xml_entities(std::string_view raw)
 	return out;
 }
 
-ImportError parse_xlsx_bytes(std::string_view data,
-			     TextboxImportResult &out_result,
-			     std::size_t *out_count,
+ImportError parse_xlsx_bytes(std::string_view data, TextboxImportResult &out_result, std::size_t *out_count,
 			     std::string *out_error)
 {
 	if (out_count)
@@ -1366,9 +1320,7 @@ ImportError parse_xlsx_bytes(std::string_view data,
 	std::string zip_err;
 	if (!extract_zip_entries(data, members, extracted_entries, &zip_err)) {
 		if (out_error) {
-			*out_error = !zip_err.empty()
-					     ? zip_err
-					     : "Die XLSX-Datei konnte nicht entpackt werden.";
+			*out_error = !zip_err.empty() ? zip_err : "Die XLSX-Datei konnte nicht entpackt werden.";
 		}
 		return ImportError::Format;
 	}
@@ -1412,9 +1364,7 @@ ImportError parse_xlsx_bytes(std::string_view data,
 	return ImportError::None;
 }
 
-ImportError parse_xlsx_file(const std::filesystem::path &path,
-			    TextboxImportResult &out_result,
-			    std::size_t *out_count,
+ImportError parse_xlsx_file(const std::filesystem::path &path, TextboxImportResult &out_result, std::size_t *out_count,
 			    std::string *out_error)
 {
 	if (out_count)
@@ -1442,9 +1392,7 @@ ImportError parse_xlsx_file(const std::filesystem::path &path,
 	return parse_xlsx_bytes(bytes, out_result, out_count, out_error);
 }
 
-ImportError parse_zip_bytes(std::string_view data,
-			    TextboxImportResult &out_result,
-			    std::size_t *out_count,
+ImportError parse_zip_bytes(std::string_view data, TextboxImportResult &out_result, std::size_t *out_count,
 			    std::string *out_error)
 {
 	if (out_count)
@@ -1460,8 +1408,7 @@ ImportError parse_zip_bytes(std::string_view data,
 	std::vector<std::string> candidate_names;
 	for (const auto &m : members) {
 		const std::string lower_name = utf8_casefold(m.name);
-		if (lower_name.size() < 4 ||
-		    lower_name.substr(lower_name.size() - 4) != ".csv") {
+		if (lower_name.size() < 4 || lower_name.substr(lower_name.size() - 4) != ".csv") {
 			continue;
 		}
 		std::string basename = m.name;
@@ -1499,9 +1446,8 @@ ImportError parse_zip_bytes(std::string_view data,
 	std::string zip_err;
 	if (!extract_zip_entries(data, members, extracted_entries, &zip_err)) {
 		if (out_error) {
-			*out_error = !zip_err.empty()
-					     ? zip_err
-					     : "Die CSV-Datei im ZIP-Archiv konnte nicht entpackt werden.";
+			*out_error = !zip_err.empty() ? zip_err
+						      : "Die CSV-Datei im ZIP-Archiv konnte nicht entpackt werden.";
 		}
 		return ImportError::Format;
 	}
@@ -1516,9 +1462,7 @@ ImportError parse_zip_bytes(std::string_view data,
 	return parse_csv_string(csv_it->second, out_result, out_count, out_error);
 }
 
-ImportError parse_zip_file(const std::filesystem::path &path,
-			   TextboxImportResult &out_result,
-			   std::size_t *out_count,
+ImportError parse_zip_file(const std::filesystem::path &path, TextboxImportResult &out_result, std::size_t *out_count,
 			   std::string *out_error)
 {
 	if (out_count)
@@ -1546,11 +1490,8 @@ ImportError parse_zip_file(const std::filesystem::path &path,
 	return parse_zip_bytes(bytes, out_result, out_count, out_error);
 }
 
-ImportError parse_answers(std::string_view data,
-			  std::string_view filename,
-			  TextboxImportResult &out_result,
-			  std::size_t *out_count,
-			  std::string *out_error)
+ImportError parse_answers(std::string_view data, std::string_view filename, TextboxImportResult &out_result,
+			  std::size_t *out_count, std::string *out_error)
 {
 	if (out_count)
 		*out_count = 0;
@@ -1566,17 +1507,14 @@ ImportError parse_answers(std::string_view data,
 		return parse_zip_bytes(data, out_result, out_count, out_error);
 
 	if (out_error) {
-		*out_error = "Nicht unterstütztes Format „" +
-			     (ext.empty() ? std::string("?") : ext) +
+		*out_error = "Nicht unterstütztes Format „" + (ext.empty() ? std::string("?") : ext) +
 			     "“. Bitte CSV, XLSX oder ZIP hochladen.";
 	}
 	return ImportError::Format;
 }
 
-ImportError parse_answers_file(const std::filesystem::path &path,
-			       TextboxImportResult &out_result,
-			       std::size_t *out_count,
-			       std::string *out_error)
+ImportError parse_answers_file(const std::filesystem::path &path, TextboxImportResult &out_result,
+			       std::size_t *out_count, std::string *out_error)
 {
 	if (out_count)
 		*out_count = 0;
@@ -1590,26 +1528,21 @@ ImportError parse_answers_file(const std::filesystem::path &path,
 		return parse_zip_file(path, out_result, out_count, out_error);
 
 	if (out_error) {
-		*out_error = "Nicht unterstütztes Format „" +
-			     (ext.empty() ? std::string("?") : ext) +
+		*out_error = "Nicht unterstütztes Format „" + (ext.empty() ? std::string("?") : ext) +
 			     "“. Bitte CSV, XLSX oder ZIP hochladen.";
 	}
 	return ImportError::Format;
 }
 
-
-Record api_response_to_record(const nlohmann::json &response,
-			      const nlohmann::json &title_map)
+Record api_response_to_record(const nlohmann::json &response, const nlohmann::json &title_map)
 {
 	Record record;
 	std::string ts;
 	if (response.is_object()) {
-		if (response.contains("lastSubmittedTime") &&
-		    response["lastSubmittedTime"].is_string()) {
+		if (response.contains("lastSubmittedTime") && response["lastSubmittedTime"].is_string()) {
 			ts = response["lastSubmittedTime"].get<std::string>();
 		}
-		if (ts.empty() && response.contains("createTime") &&
-		    response["createTime"].is_string()) {
+		if (ts.empty() && response.contains("createTime") && response["createTime"].is_string()) {
 			ts = response["createTime"].get<std::string>();
 		}
 	}
@@ -1618,8 +1551,7 @@ Record api_response_to_record(const nlohmann::json &response,
 	if (!trimmed_ts.empty())
 		record.fields.emplace_back("Zeitstempel", trimmed_ts);
 
-	if (!response.is_object() || !response.contains("answers") ||
-	    !response["answers"].is_object()) {
+	if (!response.is_object() || !response.contains("answers") || !response["answers"].is_object()) {
 		return record;
 	}
 
@@ -1628,22 +1560,18 @@ Record api_response_to_record(const nlohmann::json &response,
 		const nlohmann::json &answer = it.value();
 
 		std::string raw_title;
-		if (title_map.is_object() && title_map.contains(question_id) &&
-		    title_map[question_id].is_string()) {
+		if (title_map.is_object() && title_map.contains(question_id) && title_map[question_id].is_string()) {
 			raw_title = title_map[question_id].get<std::string>();
 		}
 		const auto key = header_key(raw_title);
 
 		std::string joined;
-		if (answer.is_object() && answer.contains("textAnswers") &&
-		    answer["textAnswers"].is_object()) {
+		if (answer.is_object() && answer.contains("textAnswers") && answer["textAnswers"].is_object()) {
 			const auto &ta = answer["textAnswers"];
 			if (ta.contains("answers") && ta["answers"].is_array()) {
 				for (const auto &a : ta["answers"]) {
-					if (a.is_object() && a.contains("value") &&
-					    a["value"].is_string()) {
-						const std::string val =
-							a["value"].get<std::string>();
+					if (a.is_object() && a.contains("value") && a["value"].is_string()) {
+						const std::string val = a["value"].get<std::string>();
 						if (!val.empty()) {
 							if (!joined.empty())
 								joined += ", ";
@@ -1669,8 +1597,7 @@ Record api_response_to_record(const nlohmann::json &response,
 }
 
 std::optional<std::string> get_access_token(const std::filesystem::path &token_path,
-					    const std::filesystem::path &cache_path,
-					    std::string *out_error)
+					    const std::filesystem::path &cache_path, std::string *out_error)
 {
 #ifndef _WIN32
 	(void)token_path;
@@ -1679,9 +1606,9 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
 	return std::nullopt;
 #else
-	const auto now_epoch = std::chrono::duration_cast<std::chrono::seconds>(
-				       std::chrono::system_clock::now().time_since_epoch())
-				       .count();
+	const auto now_epoch =
+		std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+			.count();
 
 	// 1. Access-Token-Cache prüfen (nur wiederverwenden, wenn expiry_unix - 60 > now())
 	if (!cache_path.empty()) {
@@ -1691,8 +1618,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 			if (cache_in) {
 				nlohmann::json cj = nlohmann::json::parse(cache_in, nullptr, false);
 				if (cj.is_object()) {
-					const std::string cached_tok =
-						cj.value("token", std::string{});
+					const std::string cached_tok = cj.value("token", std::string{});
 					const long long expiry = cj.value("expiry_unix", 0LL);
 					if (!cached_tok.empty() && (expiry - 60 > now_epoch)) {
 						return cached_tok;
@@ -1713,16 +1639,14 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 	std::ifstream in(token_path, std::ios::binary);
 	if (!in) {
 		if (out_error)
-			*out_error = "Google-Token-Datei konnte nicht gelesen werden: " +
-				     token_path.u8string();
+			*out_error = "Google-Token-Datei konnte nicht gelesen werden: " + token_path.u8string();
 		return std::nullopt;
 	}
 
 	const nlohmann::json tj = nlohmann::json::parse(in, nullptr, false);
 	if (!tj.is_object()) {
 		if (out_error)
-			*out_error = "Google-Token-Datei enthält ungültiges JSON: " +
-				     token_path.u8string();
+			*out_error = "Google-Token-Datei enthält ungültiges JSON: " + token_path.u8string();
 		return std::nullopt;
 	}
 
@@ -1739,8 +1663,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 		std::ifstream fb_in(fb_path, std::ios::binary);
 		if (fb_in) {
 			const nlohmann::json fbj = nlohmann::json::parse(fb_in, nullptr, false);
-			if (fbj.is_object() && fbj.contains("installed") &&
-			    fbj["installed"].is_object()) {
+			if (fbj.is_object() && fbj.contains("installed") && fbj["installed"].is_object()) {
 				const auto &inst = fbj["installed"];
 				if (client_id.empty())
 					client_id = inst.value("client_id", std::string{});
@@ -1752,13 +1675,11 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 
 	if (refresh_token.empty() || client_id.empty() || client_secret.empty()) {
 		if (out_error)
-			*out_error =
-				"Google-Token unvollständig (refresh_token, client_id oder client_secret fehlt).";
+			*out_error = "Google-Token unvollständig (refresh_token, client_id oder client_secret fehlt).";
 		return std::nullopt;
 	}
 
-	const std::string post_body = "grant_type=refresh_token&refresh_token=" +
-				      url_encode(refresh_token) +
+	const std::string post_body = "grant_type=refresh_token&refresh_token=" + url_encode(refresh_token) +
 				      "&client_id=" + url_encode(client_id) +
 				      "&client_secret=" + url_encode(client_secret);
 
@@ -1813,10 +1734,8 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 #endif
 }
 
-std::optional<nlohmann::json> fetch_titles(const std::string &form_id,
-					   const std::string &access_token,
-					   std::string *out_error,
-					   std::string *out_sheet_id /* = nullptr */)
+std::optional<nlohmann::json> fetch_titles(const std::string &form_id, const std::string &access_token,
+					   std::string *out_error, std::string *out_sheet_id /* = nullptr */)
 {
 #ifndef _WIN32
 	(void)form_id;
@@ -1827,8 +1746,7 @@ std::optional<nlohmann::json> fetch_titles(const std::string &form_id,
 	return std::nullopt;
 #else
 	const std::string url = "https://forms.googleapis.com/v1/forms/" + url_encode(form_id);
-	const std::wstring headers =
-		L"Authorization: Bearer " + utf8_to_wide(access_token) + L"\r\n";
+	const std::wstring headers = L"Authorization: Bearer " + utf8_to_wide(access_token) + L"\r\n";
 
 	auto resp = winhttp_request("GET", url, headers, {}, out_error, true);
 	if (!resp)
@@ -1859,8 +1777,7 @@ std::optional<nlohmann::json> fetch_titles(const std::string &form_id,
 			if (!qi.is_object() || !qi.contains("question"))
 				continue;
 			const auto &q = qi["question"];
-			if (!q.is_object() || !q.contains("questionId") ||
-			    !q["questionId"].is_string())
+			if (!q.is_object() || !q.contains("questionId") || !q["questionId"].is_string())
 				continue;
 			const std::string qid = q["questionId"].get<std::string>();
 			const std::string title = item.value("title", std::string{});
@@ -1872,8 +1789,7 @@ std::optional<nlohmann::json> fetch_titles(const std::string &form_id,
 #endif
 }
 
-std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &form_id,
-							   const std::string &access_token,
+std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &form_id, const std::string &access_token,
 							   std::string *out_error)
 {
 #ifndef _WIN32
@@ -1885,12 +1801,11 @@ std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &fo
 #else
 	std::vector<nlohmann::json> all_responses;
 	std::string page_token;
-	const std::wstring headers =
-		L"Authorization: Bearer " + utf8_to_wide(access_token) + L"\r\n";
+	const std::wstring headers = L"Authorization: Bearer " + utf8_to_wide(access_token) + L"\r\n";
 
 	while (true) {
-		std::string url = "https://forms.googleapis.com/v1/forms/" + url_encode(form_id) +
-				  "/responses?pageSize=100";
+		std::string url =
+			"https://forms.googleapis.com/v1/forms/" + url_encode(form_id) + "/responses?pageSize=100";
 		if (!page_token.empty())
 			url += "&pageToken=" + url_encode(page_token);
 
@@ -1929,11 +1844,10 @@ std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &fo
 // Fallback-Route: Formular-Antworten ueber verknuepftes Google Sheets abrufen,
 // wenn die Forms-Responses-API 403 zurueckgibt (Cloud-Projekt ohne Forms-API-Zugriff).
 // Baut pro Tabellenzeile ein JSON im Shape der Forms-API fuer api_response_to_record.
-std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(
-	const std::string &sheet_id,
-	const std::string &access_token,
-	const nlohmann::json &title_map,
-	std::string *out_error)
+std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::string &sheet_id,
+								     const std::string &access_token,
+								     const nlohmann::json &title_map,
+								     std::string *out_error)
 {
 #ifndef _WIN32
 	(void)sheet_id;
@@ -1943,10 +1857,9 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(
 		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
 	return std::nullopt;
 #else
-	const std::string url = "https://sheets.googleapis.com/v4/spreadsheets/" +
-				url_encode(sheet_id) + "/values/A1:ZZ10000";
-	const std::wstring headers =
-		L"Authorization: Bearer " + utf8_to_wide(access_token) + L"\r\n";
+	const std::string url =
+		"https://sheets.googleapis.com/v4/spreadsheets/" + url_encode(sheet_id) + "/values/A1:ZZ10000";
+	const std::wstring headers = L"Authorization: Bearer " + utf8_to_wide(access_token) + L"\r\n";
 
 	auto resp = winhttp_request("GET", url, headers, {}, out_error, true);
 	if (!resp)
@@ -2007,8 +1920,8 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(
 			header_qids.push_back({});
 			continue;
 		}
-		if (lower == "emailadresse" || lower == "email address" ||
-		    lower == "e-mail address" || lower == "e-mail") {
+		if (lower == "emailadresse" || lower == "email address" || lower == "e-mail address" ||
+		    lower == "e-mail") {
 			header_qids.push_back({});
 			continue;
 		}
@@ -2085,10 +1998,8 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(
 #endif
 }
 
-std::optional<TextboxImportResult> import_from_api(std::string *out_error,
-						    const std::filesystem::path &cache_path,
-						    const std::filesystem::path &token_path,
-						    const std::string &form_id)
+std::optional<TextboxImportResult> import_from_api(std::string *out_error, const std::filesystem::path &cache_path,
+						   const std::filesystem::path &token_path, const std::string &form_id)
 {
 	if (trim_str(form_id).empty()) {
 		if (out_error)
@@ -2116,7 +2027,8 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error,
 	}
 	if (!responses) {
 		if (out_error)
-			*out_error = "Keine Antwortquelle: Forms-API blockiert und kein Google-Sheets verknuepft — in Google Forms unter Antworten ein Sheets verknuepfen.";
+			*out_error =
+				"Keine Antwortquelle: Forms-API blockiert und kein Google-Sheets verknuepft — in Google Forms unter Antworten ein Sheets verknuepfen.";
 		return std::nullopt;
 	}
 
@@ -2139,10 +2051,9 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error,
 		return {};
 	};
 
-	std::sort(responses->begin(), responses->end(),
-		  [&](const nlohmann::json &a, const nlohmann::json &b) {
-			  return response_time_key(a) > response_time_key(b);
-		  });
+	std::sort(responses->begin(), responses->end(), [&](const nlohmann::json &a, const nlohmann::json &b) {
+		return response_time_key(a) > response_time_key(b);
+	});
 
 	// Alle Antworten aus dem Formular in services übernehmen (neueste zuerst).
 	TextboxImportResult res;

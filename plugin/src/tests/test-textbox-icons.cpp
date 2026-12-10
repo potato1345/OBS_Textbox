@@ -43,8 +43,7 @@ std::string read_file(const std::filesystem::path &p)
 int main()
 {
 	const auto icons = textbox_icons::icons();
-	check(icons.size() >= 12, "icon-list non-trivial size",
-	      "size=" + std::to_string(icons.size()));
+	check(icons.size() >= 12, "icon-list non-trivial size", "size=" + std::to_string(icons.size()));
 
 	// Namen: ASCII, leer-frei, .svg-Endung (CP1252-Pitfall s. HPP-Kommentar)
 	bool names_ok = true;
@@ -56,16 +55,14 @@ int main()
 	}
 	check(names_ok, "icon names ASCII/non-empty, content non-empty");
 
-	std::filesystem::path dir =
-		std::filesystem::temp_directory_path() / "textbox_icon_tests";
+	std::filesystem::path dir = std::filesystem::temp_directory_path() / "textbox_icon_tests";
 	std::error_code ec;
 	std::filesystem::remove_all(dir, ec);
 	std::filesystem::create_directories(dir / "icons", ec);
 
 	// 1. Fresh-Write (force) — alle Dateien + Version
 	std::string err;
-	check(textbox_icons::write_icons(dir / "icons", true, &err),
-	      "force write succeeds", err);
+	check(textbox_icons::write_icons(dir / "icons", true, &err), "force write succeeds", err);
 	bool all_present = true;
 	for (const auto &item : icons) {
 		std::error_code fec;
@@ -76,11 +73,9 @@ int main()
 		}
 	}
 	check(all_present, "all icon files present, >=1 byte");
-	check(read_file(dir / "icons" / "icons-version.txt") ==
-		      std::to_string(textbox_icons::kVersion),
+	check(read_file(dir / "icons" / "icons-version.txt") == std::to_string(textbox_icons::kVersion),
 	      "version file matches kVersion");
-	check(read_file(dir / "icons" / "plus.svg").find("<svg") != std::string::npos,
-	      "plus.svg contains <svg");
+	check(read_file(dir / "icons" / "plus.svg").find("<svg") != std::string::npos, "plus.svg contains <svg");
 	const std::string chev_r = read_file(dir / "icons" / "chevron_right.svg");
 	check(chev_r.find("<svg") != std::string::npos && chev_r.find("</svg>") != std::string::npos,
 	      "chevron_right.svg present and SVG well-formed");
@@ -90,26 +85,20 @@ int main()
 
 	// 2. No-Op: zweiter Call ohne force -> true, Inhalte unveraendert
 	const std::string plus_before = read_file(dir / "icons" / "plus.svg");
-	check(textbox_icons::write_icons(dir / "icons", false, &err),
-	      "no-op on current version", err);
-	check(read_file(dir / "icons" / "plus.svg") == plus_before,
-	      "no-op leaves content unchanged");
+	check(textbox_icons::write_icons(dir / "icons", false, &err), "no-op on current version", err);
+	check(read_file(dir / "icons" / "plus.svg") == plus_before, "no-op leaves content unchanged");
 
 	// 3. BeschaeDIGte Datei (0 Byte) -> Rewrite
 	std::ofstream trunc(dir / "icons" / "close.svg", std::ios::binary | std::ios::trunc);
 	trunc.close();
-	check(textbox_icons::write_icons(dir / "icons", false, &err),
-	      "rewrite after corruption", err);
+	check(textbox_icons::write_icons(dir / "icons", false, &err), "rewrite after corruption", err);
 	std::error_code cec;
-	check(std::filesystem::file_size(dir / "icons" / "close.svg", cec) > 0,
-	      "corrupted file rewritten non-empty");
+	check(std::filesystem::file_size(dir / "icons" / "close.svg", cec) > 0, "corrupted file rewritten non-empty");
 
 	// 4. Fehlende Versions-Datei -> Rewrite
 	std::filesystem::remove(dir / "icons" / "icons-version.txt");
-	check(textbox_icons::write_icons(dir / "icons", false, &err),
-	      "rewrite after missing version file", err);
-	check(std::filesystem::exists(dir / "icons" / "icons-version.txt"),
-	      "version file recreated");
+	check(textbox_icons::write_icons(dir / "icons", false, &err), "rewrite after missing version file", err);
+	check(std::filesystem::exists(dir / "icons" / "icons-version.txt"), "version file recreated");
 
 	std::filesystem::remove_all(dir, ec);
 

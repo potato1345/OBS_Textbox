@@ -66,8 +66,7 @@ std::string strip_leading_commas_spaces(std::string_view sv)
 		const unsigned char c = static_cast<unsigned char>(sv[pos]);
 		if (c == ',' || is_ascii_space(c)) {
 			++pos;
-		} else if (pos + 1 < sv.size() && c == 0xC2 &&
-			   static_cast<unsigned char>(sv[pos + 1]) == 0xA0) {
+		} else if (pos + 1 < sv.size() && c == 0xC2 && static_cast<unsigned char>(sv[pos + 1]) == 0xA0) {
 			pos += 2;
 		} else {
 			break;
@@ -83,8 +82,7 @@ std::string strip_trailing_commas_spaces(std::string_view sv)
 		const unsigned char c = static_cast<unsigned char>(sv[end - 1]);
 		if (c == ',' || is_ascii_space(c)) {
 			--end;
-		} else if (end >= 2 && static_cast<unsigned char>(sv[end - 2]) == 0xC2 &&
-			   c == 0xA0) {
+		} else if (end >= 2 && static_cast<unsigned char>(sv[end - 2]) == 0xC2 && c == 0xA0) {
 			end -= 2;
 		} else {
 			break;
@@ -145,8 +143,8 @@ struct HttpResp {
 	std::string net_err;
 };
 
-HttpResp winhttp_call(const std::string &method, const std::string &url,
-		      const std::wstring &headers, const std::string &req_body, int timeout_ms)
+HttpResp winhttp_call(const std::string &method, const std::string &url, const std::wstring &headers,
+		      const std::string &req_body, int timeout_ms)
 {
 	HttpResp result;
 	const std::wstring wurl = utf8_to_wide(url);
@@ -164,8 +162,8 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 		return result;
 	}
 
-	WinHttpHandle session(WinHttpOpen(L"OBS-Textbox/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-					  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+	WinHttpHandle session(WinHttpOpen(L"OBS-Textbox/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+					  WINHTTP_NO_PROXY_BYPASS, 0));
 	if (!session) {
 		result.net_err = "WinHttpOpen fehlgeschlagen (" + std::to_string(GetLastError()) + ")";
 		return result;
@@ -183,9 +181,8 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 
 	const DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
 	const std::wstring wmethod = utf8_to_wide(method);
-	WinHttpHandle request(WinHttpOpenRequest(connect, wmethod.c_str(), path.c_str(), nullptr,
-						 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-						 flags));
+	WinHttpHandle request(WinHttpOpenRequest(connect, wmethod.c_str(), path.c_str(), nullptr, WINHTTP_NO_REFERER,
+						 WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
 	if (!request) {
 		result.net_err = "WinHttpOpenRequest fehlgeschlagen (" + std::to_string(GetLastError()) + ")";
 		return result;
@@ -199,8 +196,7 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 
 	LPCWSTR hdr_ptr = headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str();
 	DWORD hdr_len = headers.empty() ? 0 : static_cast<DWORD>(headers.size());
-	LPVOID body_ptr =
-		req_body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(req_body.data());
+	LPVOID body_ptr = req_body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char *>(req_body.data());
 	DWORD body_len = static_cast<DWORD>(req_body.size());
 
 	if (!WinHttpSendRequest(request, hdr_ptr, hdr_len, body_ptr, body_len, body_len, 0) ||
@@ -218,8 +214,7 @@ HttpResp winhttp_call(const std::string &method, const std::string &url,
 	DWORD status_code = 0;
 	DWORD status_size = sizeof(status_code);
 	WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-			    WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size,
-			    WINHTTP_NO_HEADER_INDEX);
+			    WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
 	result.status = status_code;
 
 	while (true) {
@@ -265,8 +260,7 @@ std::string detect_python_exe()
 		wchar_t buf[MAX_PATH];
 		DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
 		if (len > 0 && len < MAX_PATH) {
-			const std::filesystem::path p =
-				std::wstring(buf) + L"\\Microsoft\\WindowsApps\\py.exe";
+			const std::filesystem::path p = std::wstring(buf) + L"\\Microsoft\\WindowsApps\\py.exe";
 			std::error_code ec;
 			if (std::filesystem::exists(p, ec))
 				return p.string();
@@ -284,8 +278,7 @@ std::string detect_python_exe()
 			const std::wstring ver_str = std::to_wstring(ver);
 			// Program Files
 			{
-				const std::filesystem::path p =
-					L"C:/Program Files/Python" + ver_str + L"/python.exe";
+				const std::filesystem::path p = L"C:/Program Files/Python" + ver_str + L"/python.exe";
 				std::error_code ec;
 				if (std::filesystem::exists(p, ec))
 					return p.string();
@@ -293,8 +286,7 @@ std::string detect_python_exe()
 			// LOCALAPPDATA
 			if (!lappd.empty()) {
 				const std::filesystem::path p =
-					lappd + L"\\Programs\\Python\\Python" + ver_str +
-					L"\\python.exe";
+					lappd + L"\\Programs\\Python\\Python" + ver_str + L"\\python.exe";
 				std::error_code ec;
 				if (std::filesystem::exists(p, ec))
 					return p.string();
@@ -343,8 +335,7 @@ std::string read_env_key(const std::string &env_file_path, std::string &err)
 
 	std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 	std::string_view sv(content);
-	if (sv.size() >= 3 && static_cast<unsigned char>(sv[0]) == 0xEF &&
-	    static_cast<unsigned char>(sv[1]) == 0xBB &&
+	if (sv.size() >= 3 && static_cast<unsigned char>(sv[0]) == 0xEF && static_cast<unsigned char>(sv[1]) == 0xBB &&
 	    static_cast<unsigned char>(sv[2]) == 0xBF) {
 		sv.remove_prefix(3);
 	}
@@ -361,8 +352,7 @@ std::string read_env_key(const std::string &env_file_path, std::string &err)
 		const std::string key = trim_str(std::string_view(line).substr(0, eq_pos));
 		std::string val = trim_str(std::string_view(line).substr(eq_pos + 1));
 		while (val.size() >= 2 &&
-		       ((val.front() == '"' && val.back() == '"') ||
-			(val.front() == '\'' && val.back() == '\''))) {
+		       ((val.front() == '"' && val.back() == '"') || (val.front() == '\'' && val.back() == '\''))) {
 			val = trim_str(std::string_view(val).substr(1, val.size() - 2));
 		}
 
@@ -375,8 +365,7 @@ std::string read_env_key(const std::string &env_file_path, std::string &err)
 	return "";
 }
 
-std::string extract_document_text(const std::string &file_path, const std::string &python_exe,
-				  std::string &err,
+std::string extract_document_text(const std::string &file_path, const std::string &python_exe, std::string &err,
 				  std::shared_ptr<std::atomic<bool>> cancel)
 {
 	err.clear();
@@ -385,19 +374,19 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 
 	// Feldwerte können Leerzeichen/Zeilenumbrüche enthalten (Paste) -> trimmen
 	std::string path_arg = file_path;
-	while (!path_arg.empty() &&
-	       (path_arg.back() == ' ' || path_arg.back() == '\n' || path_arg.back() == '\r' || path_arg.back() == '	'))
+	while (!path_arg.empty() && (path_arg.back() == ' ' || path_arg.back() == '\n' || path_arg.back() == '\r' ||
+				     path_arg.back() == '	'))
 		path_arg.pop_back();
-	while (!path_arg.empty() &&
-	       (path_arg.front() == ' ' || path_arg.front() == '\n' || path_arg.front() == '\r' || path_arg.front() == '	'))
+	while (!path_arg.empty() && (path_arg.front() == ' ' || path_arg.front() == '\n' || path_arg.front() == '\r' ||
+				     path_arg.front() == '	'))
 		path_arg.erase(0, 1);
 
 	std::string resolved_python = python_exe;
 	{
 		// Wenn python_exe leer oder nicht existent: Auto-Detect versuchen
 		std::error_code ec;
-		if (resolved_python.empty() ||
-		    !std::filesystem::exists(std::filesystem::u8path(resolved_python), ec) || ec) {
+		if (resolved_python.empty() || !std::filesystem::exists(std::filesystem::u8path(resolved_python), ec) ||
+		    ec) {
 			const std::string detected = detect_python_exe();
 			if (!detected.empty()) {
 				resolved_python = detected;
@@ -440,8 +429,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 		SetHandleInformation(stderr_read, HANDLE_FLAG_INHERIT, 0);
 	}
 
-	std::wstring cmd = quote_win32_arg(utf8_to_wide(resolved_python)) +
-			   L" -X utf8 -m markitdown " +
+	std::wstring cmd = quote_win32_arg(utf8_to_wide(resolved_python)) + L" -X utf8 -m markitdown " +
 			   quote_win32_arg(utf8_to_wide(path_arg));
 	std::vector<wchar_t> cmd_buf(cmd.begin(), cmd.end());
 	cmd_buf.push_back(L'\0');
@@ -454,8 +442,8 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 	si.hStdError = stderr_write ? stderr_write : stdout_write;
 
 	PROCESS_INFORMATION pi{};
-	const BOOL created = CreateProcessW(nullptr, cmd_buf.data(), nullptr, nullptr, TRUE,
-					    CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+	const BOOL created = CreateProcessW(nullptr, cmd_buf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+					    nullptr, &si, &pi);
 
 	CloseHandle(stdout_write);
 	if (stderr_write)
@@ -481,8 +469,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 	std::thread reader([stdout_read, &out_bytes]() {
 		char buf[4096];
 		DWORD bytes_read = 0;
-		while (ReadFile(stdout_read, buf, sizeof(buf), &bytes_read, nullptr) &&
-		       bytes_read > 0) {
+		while (ReadFile(stdout_read, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
 			out_bytes.append(buf, bytes_read);
 		}
 	});
@@ -493,8 +480,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 			return;
 		char buf[4096];
 		DWORD bytes_read = 0;
-		while (ReadFile(stderr_read, buf, sizeof(buf), &bytes_read, nullptr) &&
-		       bytes_read > 0) {
+		while (ReadFile(stderr_read, buf, sizeof(buf), &bytes_read, nullptr) && bytes_read > 0) {
 			err_bytes.append(buf, bytes_read);
 		}
 	});
@@ -554,8 +540,8 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 
 	if (exit_code != 0) {
 		if (err_bytes.find("No module named markitdown") != std::string::npos) {
-			err = "markitdown fehlt im gefundenen Python: ausfuehren: " +
-			      resolved_python + " -m pip install markitdown";
+			err = "markitdown fehlt im gefundenen Python: ausfuehren: " + resolved_python +
+			      " -m pip install markitdown";
 		} else {
 			std::string stderr_preview;
 			const std::string trimmed = trim_str(err_bytes);
@@ -567,8 +553,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 						ch = ' ';
 				stderr_preview = trim_str(stderr_preview);
 			}
-			err = "Dokument-Extraktion fehlgeschlagen (Exit " +
-			      std::to_string(exit_code) + ")";
+			err = "Dokument-Extraktion fehlgeschlagen (Exit " + std::to_string(exit_code) + ")";
 			if (!stderr_preview.empty())
 				err += " (" + stderr_preview + ")";
 		}
@@ -589,8 +574,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 #endif
 }
 
-std::string extract_document_text(const std::string &file_path, const std::string &python_exe,
-				  std::string &err)
+std::string extract_document_text(const std::string &file_path, const std::string &python_exe, std::string &err)
 {
 	return extract_document_text(file_path, python_exe, err, nullptr);
 }
@@ -635,8 +619,7 @@ nlohmann::json parse_json_clean(const std::string &raw)
 
 std::vector<std::string> discover_free_models(const nlohmann::json &models_json)
 {
-	if (!models_json.is_object() || !models_json.contains("data") ||
-	    !models_json["data"].is_array()) {
+	if (!models_json.is_object() || !models_json.contains("data") || !models_json["data"].is_array()) {
 		return {};
 	}
 
@@ -647,8 +630,7 @@ std::vector<std::string> discover_free_models(const nlohmann::json &models_json)
 	};
 
 	auto is_excluded = [](const std::string &id) -> bool {
-		return id.find("-vl") != std::string::npos ||
-		       id.find("content-safety") != std::string::npos ||
+		return id.find("-vl") != std::string::npos || id.find("content-safety") != std::string::npos ||
 		       id.find("2.6b") != std::string::npos;
 	};
 
@@ -678,12 +660,11 @@ std::vector<std::string> discover_free_models(const nlohmann::json &models_json)
 		list.push_back(Candidate{id, calc_score(id), ctx});
 	}
 
-	std::stable_sort(list.begin(), list.end(),
-			 [](const Candidate &a, const Candidate &b) {
-				 if (a.score != b.score)
-					 return a.score > b.score;
-				 return a.context_length > b.context_length;
-			 });
+	std::stable_sort(list.begin(), list.end(), [](const Candidate &a, const Candidate &b) {
+		if (a.score != b.score)
+			return a.score > b.score;
+		return a.context_length > b.context_length;
+	});
 
 	std::vector<std::string> ids;
 	ids.reserve(list.size());
@@ -692,8 +673,7 @@ std::vector<std::string> discover_free_models(const nlohmann::json &models_json)
 	return ids;
 }
 
-std::map<std::string, std::pair<std::string, std::string>>
-parse_reference_table(const std::string &md)
+std::map<std::string, std::pair<std::string, std::string>> parse_reference_table(const std::string &md)
 {
 	std::map<std::string, std::pair<std::string, std::string>> ref_table;
 	if (md.empty())
@@ -743,17 +723,14 @@ parse_reference_table(const std::string &md)
 				if (open_pos != std::string::npos && open_pos + 1 < title.size() - 1) {
 					bool all_alpha = true;
 					for (std::size_t k = open_pos + 1; k < title.size() - 1; ++k) {
-						const unsigned char ch =
-							static_cast<unsigned char>(title[k]);
-						if (!((ch >= 'A' && ch <= 'Z') ||
-						      (ch >= 'a' && ch <= 'z'))) {
+						const unsigned char ch = static_cast<unsigned char>(title[k]);
+						if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'))) {
 							all_alpha = false;
 							break;
 						}
 					}
 					if (all_alpha) {
-						title = trim_str(
-							std::string_view(title).substr(0, open_pos));
+						title = trim_str(std::string_view(title).substr(0, open_pos));
 					}
 				}
 			}
@@ -768,9 +745,8 @@ parse_reference_table(const std::string &md)
 	return ref_table;
 }
 
-void enrich_titles_from_reference(
-	std::vector<AiPoint> &items,
-	const std::map<std::string, std::pair<std::string, std::string>> &ref)
+void enrich_titles_from_reference(std::vector<AiPoint> &items,
+				  const std::map<std::string, std::pair<std::string, std::string>> &ref)
 {
 	if (items.empty() || ref.empty())
 		return;
@@ -780,9 +756,8 @@ void enrich_titles_from_reference(
 		const std::string &key = kv.first;
 		const std::string &title = kv.second.first;
 		const std::size_t comma = key.find(',');
-		const std::string base =
-			trim_str(comma == std::string::npos ? std::string_view(key)
-							    : std::string_view(key).substr(0, comma));
+		const std::string base = trim_str(comma == std::string::npos ? std::string_view(key)
+									     : std::string_view(key).substr(0, comma));
 		if (!base.empty() && !title.empty() && base_lookup.find(base) == base_lookup.end()) {
 			base_lookup[base] = title;
 		}
@@ -827,21 +802,18 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 		on_progress("Ermittle verfügbare freie Modelle...");
 
 	const std::wstring auth_hdr = L"Authorization: Bearer " + utf8_to_wide(api_key) + L"\r\n";
-	const HttpResp models_resp = winhttp_call(
-		"GET", "https://openrouter.ai/api/v1/models", auth_hdr, "", 30000);
+	const HttpResp models_resp = winhttp_call("GET", "https://openrouter.ai/api/v1/models", auth_hdr, "", 30000);
 	if (cancel && cancel->load())
 		return {};
 	if (!models_resp.net_err.empty()) {
-		throw std::runtime_error("Konnte Modellliste nicht abrufen (" + models_resp.net_err +
-					 ")");
+		throw std::runtime_error("Konnte Modellliste nicht abrufen (" + models_resp.net_err + ")");
 	}
 	if (models_resp.status != 200) {
 		throw std::runtime_error("Konnte Modellliste nicht abrufen (HTTP " +
 					 std::to_string(models_resp.status) + ")");
 	}
 
-	const nlohmann::json models_json =
-		nlohmann::json::parse(models_resp.body, nullptr, false);
+	const nlohmann::json models_json = nlohmann::json::parse(models_resp.body, nullptr, false);
 	std::vector<std::string> free_models = discover_free_models(models_json);
 	if (free_models.empty()) {
 		throw std::runtime_error("Keine kostenlosen Modelle auf OpenRouter verfügbar.");
@@ -849,8 +821,8 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 	if (free_models.size() > 6)
 		free_models.resize(6);
 
-	const std::string sys_prompt =
-		trim_str(system_prompt).empty() ? std::string(kDefaultSystemPrompt) : system_prompt;
+	const std::string sys_prompt = trim_str(system_prompt).empty() ? std::string(kDefaultSystemPrompt)
+								       : system_prompt;
 	const std::string user_text = "Daten:\n" + document_text;
 	const std::wstring post_hdrs =
 		L"Authorization: Bearer " + utf8_to_wide(api_key) +
@@ -865,8 +837,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				return {};
 
 			if (on_progress) {
-				on_progress("Modell " + model + " (Versuch " +
-					    std::to_string(attempt) + "/2)...");
+				on_progress("Modell " + model + " (Versuch " + std::to_string(attempt) + "/2)...");
 			}
 
 			bool retryable = false;
@@ -875,18 +846,17 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 			try {
 				nlohmann::json req_json = {
 					{"model", model},
-					{"messages",
-					 nlohmann::json::array({
-						 {{"role", "system"}, {"content", sys_prompt}},
-						 {{"role", "user"}, {"content", user_text}},
-					 })},
+					{"messages", nlohmann::json::array({
+							     {{"role", "system"}, {"content", sys_prompt}},
+							     {{"role", "user"}, {"content", user_text}},
+						     })},
 					{"temperature", 0},
 					{"max_tokens", 3500},
 				};
 
-				const HttpResp resp = winhttp_call(
-					"POST", "https://openrouter.ai/api/v1/chat/completions",
-					post_hdrs, req_json.dump(), 70000);
+				const HttpResp resp = winhttp_call("POST",
+								   "https://openrouter.ai/api/v1/chat/completions",
+								   post_hdrs, req_json.dump(), 70000);
 				if (cancel && cancel->load())
 					return {};
 
@@ -897,25 +867,21 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 
 				if (resp.status != 200) {
 					const DWORD st = resp.status;
-					retryable = (st == 429 || st == 502 || st == 503 ||
-						     st == 504 || st == 524 || st == 529);
+					retryable = (st == 429 || st == 502 || st == 503 || st == 504 || st == 524 ||
+						     st == 529);
 					std::string msg = "HTTP " + std::to_string(st);
-					const nlohmann::json err_j =
-						nlohmann::json::parse(resp.body, nullptr, false);
+					const nlohmann::json err_j = nlohmann::json::parse(resp.body, nullptr, false);
 					if (err_j.is_object() && err_j.contains("error") &&
-					    err_j["error"].is_object() &&
-					    err_j["error"].contains("message") &&
+					    err_j["error"].is_object() && err_j["error"].contains("message") &&
 					    err_j["error"]["message"].is_string()) {
-						const std::string m =
-							err_j["error"]["message"].get<std::string>();
+						const std::string m = err_j["error"]["message"].get<std::string>();
 						if (!m.empty())
 							msg = m;
 					}
 					throw std::runtime_error(msg);
 				}
 
-				const nlohmann::json data =
-					nlohmann::json::parse(resp.body, nullptr, false);
+				const nlohmann::json data = nlohmann::json::parse(resp.body, nullptr, false);
 				if (!data.is_object()) {
 					retryable = true;
 					throw std::runtime_error("Ungültige Server-Antwort.");
@@ -925,10 +891,8 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				if (data.contains("choices") && data["choices"].is_array() &&
 				    !data["choices"].empty()) {
 					const auto &c0 = data["choices"][0];
-					if (c0.is_object() && c0.contains("message") &&
-					    c0["message"].is_object() &&
-					    c0["message"].contains("content") &&
-					    c0["message"]["content"].is_string()) {
+					if (c0.is_object() && c0.contains("message") && c0["message"].is_object() &&
+					    c0["message"].contains("content") && c0["message"]["content"].is_string()) {
 						content = c0["message"]["content"].get<std::string>();
 					}
 				}
@@ -947,10 +911,9 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				}
 
 				const nlohmann::json parsed = parse_json_clean(content);
-				if (!parsed.is_object() || !parsed.contains("items") ||
-				    !parsed["items"].is_array() || parsed["items"].empty()) {
-					throw std::runtime_error(
-						"Antwort enthielt keine Einträge (items).");
+				if (!parsed.is_object() || !parsed.contains("items") || !parsed["items"].is_array() ||
+				    parsed["items"].empty()) {
+					throw std::runtime_error("Antwort enthielt keine Einträge (items).");
 				}
 
 				std::vector<AiPoint> items;
@@ -968,8 +931,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				}
 
 				if (items.empty()) {
-					throw std::runtime_error(
-						"Antwort enthielt keine Einträge (items).");
+					throw std::runtime_error("Antwort enthielt keine Einträge (items).");
 				}
 
 				const std::string referenz_md = read_file_utf8(referenz_path);
@@ -983,8 +945,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				attempt_err = ex.what();
 			}
 
-			errors.push_back(model + " [" + std::to_string(attempt) + "]: " +
-					 attempt_err);
+			errors.push_back(model + " [" + std::to_string(attempt) + "]: " + attempt_err);
 			if (!retryable)
 				break;
 
@@ -997,8 +958,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				for (int w = 0; w < 30; ++w) {
 					if (cancel && cancel->load())
 						return {};
-					std::this_thread::sleep_for(
-						std::chrono::milliseconds(100));
+					std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				}
 			}
 		}
@@ -1019,18 +979,15 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 			  const std::string &system_prompt, const std::string &referenz_path,
 			  std::function<void(const std::string &)> on_progress)
 {
-	return process_with_llm(api_key, document_text, system_prompt, referenz_path,
-				std::move(on_progress), nullptr);
+	return process_with_llm(api_key, document_text, system_prompt, referenz_path, std::move(on_progress), nullptr);
 }
 
 namespace {
 
 constexpr const char *kPpKeywords[] = {
-	"beginn",             "start",        "einführung",   "vorstellung",
-	"agenda",             "tagesordnung", "punkt",        "block",
-	"besprechung",        "review",       "abstimmung",   "pause",
-	"zusammenfassung",    "ergebnis",     "ergebnisse",   "ausblick",
-	"nächste schritte",   "abschluss",    "ende",         "auszug",
+	"beginn",     "start",       "einführung",       "vorstellung", "agenda", "tagesordnung",    "punkt",
+	"block",      "besprechung", "review",           "abstimmung",  "pause",  "zusammenfassung", "ergebnis",
+	"ergebnisse", "ausblick",    "nächste schritte", "abschluss",   "ende",   "auszug",
 };
 
 bool is_header_line(std::string_view line)
@@ -1043,8 +1000,7 @@ bool is_header_line(std::string_view line)
 	if (std::regex_search(l, kHdrWordsRe))
 		return true;
 
-	static const std::regex kDayPrefixRe(
-		R"(^\s*(dienstag|donnerstag|sonntag|samstag|montag|freitag)\b)");
+	static const std::regex kDayPrefixRe(R"(^\s*(dienstag|donnerstag|sonntag|samstag|montag|freitag)\b)");
 	if (std::regex_search(l, kDayPrefixRe))
 		return true;
 
@@ -1066,8 +1022,7 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 	}
 
 	std::vector<AiPoint> items;
-	static const std::regex kGlNumRe(
-		R"(\b\d{1,3}\b(?:(?:[.,;]\s*(?:[\d+\- ]|\xE2\x80\x93)*[\d]))?)");
+	static const std::regex kGlNumRe(R"(\b\d{1,3}\b(?:(?:[.,;]\s*(?:[\d+\- ]|\xE2\x80\x93)*[\d]))?)");
 
 	for (const std::string &line : lines) {
 		if (is_header_line(line))
@@ -1076,12 +1031,10 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 		std::smatch num_match;
 		if (std::regex_search(line, num_match, kGlNumRe)) {
 			const std::string num = num_match[0].str();
-			const std::size_t idx =
-				static_cast<std::size_t>(num_match.position(0));
-			const std::string before = strip_trailing_commas_spaces(
-				std::string_view(line).substr(0, idx));
-			const std::string after = strip_leading_commas_spaces(
-				std::string_view(line).substr(idx + num.size()));
+			const std::size_t idx = static_cast<std::size_t>(num_match.position(0));
+			const std::string before = strip_trailing_commas_spaces(std::string_view(line).substr(0, idx));
+			const std::string after =
+				strip_leading_commas_spaces(std::string_view(line).substr(idx + num.size()));
 
 			if (before.empty() && !items.empty() && items.back().zeile2.empty()) {
 				items.back().zeile2 = num;
@@ -1098,8 +1051,7 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 		for (const char *kw : kPpKeywords) {
 			const std::string_view kw_sv(kw);
 			if (lower == kw_sv ||
-			    (lower.size() > kw_sv.size() &&
-			     lower.compare(0, kw_sv.size(), kw_sv) == 0 &&
+			    (lower.size() > kw_sv.size() && lower.compare(0, kw_sv.size(), kw_sv) == 0 &&
 			     lower[kw_sv.size()] == ' ')) {
 				matched_kw = kw;
 				break;
@@ -1109,8 +1061,7 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 		if (matched_kw) {
 			const std::size_t kw_len = std::strlen(matched_kw);
 			const std::string label = line.substr(0, kw_len);
-			const std::string rest = strip_leading_commas_spaces(
-				std::string_view(line).substr(kw_len));
+			const std::string rest = strip_leading_commas_spaces(std::string_view(line).substr(kw_len));
 			items.push_back(AiPoint{label, "", rest});
 			continue;
 		}

@@ -35,23 +35,19 @@ struct SourcePlacement {
 /** Legt die Text-Quelle in der aktuellen Szene an oder aktualisiert sie dort.
  * make_visible=true (nur expliziter "Zu Szene"-Klick) blendet ein vorhandenes,
  * ausgeblendetes Item ein; neu angelegte Items sind immer sichtbar. */
-void send_to_current_scene(const TextboxCard &card,
-			   const TextboxSettings &settings = TextboxSettings(),
+void send_to_current_scene(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings(),
 			   bool make_visible = false);
 
 /** Aktualisiert alle bereits platzierten Kopien dieser Karte in allen Szenen. */
-void update_everywhere(const TextboxCard &card, bool clear,
-                       const TextboxSettings &settings = TextboxSettings());
+void update_everywhere(const TextboxCard &card, bool clear, const TextboxSettings &settings = TextboxSettings());
 
 /** Pushed Karten-Updates per javascript_event in alle Browser-Quellen aller
  * Szenen (Live-Text/Farbe ohne Reload). */
-void push_all_scenes(const TextboxCard &card,
-                     const TextboxSettings &settings);
+void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings);
 
 /** Schreibt die Karten-HTML neu und reloadt alle Browser-Quellen dieser Karte
  * in allen Szenen (Template-Wechsel, Spec F2b — Document-Neuerstellung). */
-void reload_everywhere(const TextboxCard &card,
-		       const TextboxSettings &settings = TextboxSettings());
+void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings());
 
 /** Entfernt alle Szenen-Items dieser Karte aus allen Szenen und gibt die Source frei.
  * Liefert die bisherigen Platzierungen (Szene/Transform/Crop/Sichtbarkeit/Ebene). */
@@ -65,8 +61,7 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 /** Benennt die Source "Textbox <old_id>" in "Textbox <card.id>" um und stellt sie
  * auf die neue HTML-Datei um; alle Szenen-Items (Transform, Filter, Crop) bleiben.
  * false, wenn keine Source existiert oder der neue Name belegt ist. */
-bool rename_source(const std::string &old_id, const TextboxCard &card,
-		   const TextboxSettings &settings);
+bool rename_source(const std::string &old_id, const TextboxCard &card, const TextboxSettings &settings);
 
 /** True, wenn mindestens eine Browser-Quelle "Textbox <card_id>" in irgendeiner Szene existiert. */
 bool source_exists(const std::string &card_id);

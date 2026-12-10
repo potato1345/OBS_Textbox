@@ -60,10 +60,8 @@ std::string templates_dir();
 // Ein Token, das im Template gar nicht vorkommt, ist irrelevant.
 // Hex-Validierung: Farb-Felder laufen über parse_hex_color mit denselben Fallbacks wie
 // heute (invalid/leer -> Default-Farbe), Output immer gültiges rgba(...).
-std::string substitute_tokens(const TextboxCard &card, const std::string &template_html,
-			      bool clear = false,
-			      const TextboxSettings &settings = TextboxSettings(),
-			      const std::string &copy_dir = "");
+std::string substitute_tokens(const TextboxCard &card, const std::string &template_html, bool clear = false,
+			      const TextboxSettings &settings = TextboxSettings(), const std::string &copy_dir = "");
 
 // Verzeichnis der mitinstallierten Beispiel-Vorlagen (Plugin-Data-Verzeichnis,
 // Basis obs_module_file("templates/standard.html")). Im Test-Modus: repo
@@ -74,10 +72,8 @@ std::string builtin_templates_dir();
 // (user-editierbar, überschreibt builtin), dann builtin_templates_dir() —
 // und substituiert.
 // Rückgabe "" wenn: id empty, Datei fehlt/leer/unlesbar. Kein Log hier (Caller loggt).
-std::string render_template_html(const TextboxCard &card, const std::string &template_id,
-				 bool clear = false,
-				 const TextboxSettings &settings = TextboxSettings(),
-				 const std::string &copy_dir = "");
+std::string render_template_html(const TextboxCard &card, const std::string &template_id, bool clear = false,
+				 const TextboxSettings &settings = TextboxSettings(), const std::string &copy_dir = "");
 
 // Vorlagen-IDs beider Suchverzeichnisse (user-Dir + builtin), Dedup, sortiert.
 // "classic" ist hier nicht enthalten (leere template_id = klassischer Weg).
@@ -99,8 +95,7 @@ std::string css_with_reload_nonce(const std::string &css, int nonce);
 // Erzeugt das self-contained HTML der Karte (Template unten) und schreibt es nach
 // cards_dir() + "/" + card.id + ".html" (UTF-8, via std::filesystem::u8path).
 // true bei Erfolg. path_out = voller Pfad der Datei (UTF-8).
-bool write_card(const TextboxCard &card, std::string &path_out,
-		const TextboxSettings &settings = TextboxSettings());
+bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSettings &settings = TextboxSettings());
 
 // Löscht Orphan-HTML in cards_dir(): cards/<id>.html, deren ID nicht in live_ids
 // steht (z.B. Reste gelöschter Karten). Anzahl gelöschter Dateien; Fehler ignoriert.
@@ -134,8 +129,7 @@ std::string sanitize_css_value(const std::string &raw);
 // - Datei/Name nicht auflösbar → unverändert (relativ zur Card-HTML, Best-Effort).
 // file-URLs: Forward-Slashes, '%' -Encoding für alles außer Unreserved/':'/'/'
 // (u. a. Spaces → %20, Umlaute → %C3%BC, M5-1).
-std::string normalize_anim_src(const std::string &raw,
-			       const TextboxSettings &settings = TextboxSettings(),
+std::string normalize_anim_src(const std::string &raw, const TextboxSettings &settings = TextboxSettings(),
 			       const std::string &copy_dir = "");
 
 // 15.11: Der mit dem Plugin geshiped Animation-Ordner (Plugin-Data/animations).
@@ -145,8 +139,7 @@ std::string shipped_animations_dir();
 // Erzeugt den CSS-Injektionsblock (:root mit --zeile-1/2/3, --box-bg, --triangle-color-a/b,
 // --text-color, --box-opacity usw.) aus den State-Feldern der Karte.
 // copy_dir wird an normalize_anim_src durchgereicht (Video-Kopien; s. o.).
-std::string build_inject_css(const TextboxCard &card,
-			     const TextboxSettings &settings = TextboxSettings(),
+std::string build_inject_css(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings(),
 			     const std::string &copy_dir = "");
 
 // Rendert die komplette HTML-Datei der Karte (reines String, testbar):
@@ -158,8 +151,7 @@ std::string build_inject_css(const TextboxCard &card,
 //    b) vor dem LETZTEN "</body>": Listener-Script für textbox_card_update.
 // 3. Fehlt ein Marker (</head> oder </body>) im repo_html → Fallback card_html(card).
 std::string render_card_html(const TextboxCard &card, const std::string &repo_html,
-			     const TextboxSettings &settings = TextboxSettings(),
-			     const std::string &copy_dir = "");
+			     const TextboxSettings &settings = TextboxSettings(), const std::string &copy_dir = "");
 
 // Schickt das Kartenevent an eine BESTEHENDE Browser-Source (ohne Reload):
 // proc-Handler "javascript_event" mit eventName="textbox_card_update",
@@ -168,7 +160,6 @@ std::string render_card_html(const TextboxCard &card, const std::string &repo_ht
 // (clear=true → alle Zeilen "" und box_opacity = 0). JSON über Qt (QJsonObject/QJsonDocument::toJson(Compact)).
 // src==nullptr → no-op. copy_dir s. normalize_anim_src.
 void push_update(obs_source_t *src, const TextboxCard &card, bool clear,
-		 const TextboxSettings &settings = TextboxSettings(),
-		 const std::string &copy_dir = "");
+		 const TextboxSettings &settings = TextboxSettings(), const std::string &copy_dir = "");
 
 } // namespace textbox_html

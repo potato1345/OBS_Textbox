@@ -84,9 +84,7 @@ class SearchCombo;
 class CardListWidget : public QListWidget {
 	Q_OBJECT
 public:
-	explicit CardListWidget(QWidget *parent = nullptr) : QListWidget(parent)
-	{
-	}
+	explicit CardListWidget(QWidget *parent = nullptr) : QListWidget(parent) {}
 	void set_viewport_margins(int l, int t, int r, int b) { setViewportMargins(l, t, r, b); }
 
 	// Johann 03.12: ausgeklappte Karten-Inhalte durften via viewportSizeHint die
@@ -168,8 +166,6 @@ public:
 	explicit TextboxDock(const std::string &state_path, QWidget *parent = nullptr);
 	~TextboxDock() override;
 
-
-
 	// Start-Heal (einmal bei FINISHED_LOADING / nach Sammlungswechsel): Karten-HTML
 	// neu schreiben und vorhandene Browser-Quellen neu laden; legt nichts an.
 	void ensure_card_sources();
@@ -210,9 +206,9 @@ private:
 	// gepolishten Font, resize alle IconSquareButtons/Combos/Edits und baut
 	// die Karten neu. showEvent ruft sie; refreshTheme ebenso.
 	void refresh_icon_sizes();
-	void apply_top_row_margins(); // Johann 02.12: Top-Row-Margins/Combo-Breite nach finaler Groesse
+	void apply_top_row_margins();   // Johann 02.12: Top-Row-Margins/Combo-Breite nach finaler Groesse
 	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
-	void rebuild_deferred(); // Johann 03.12: Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
+	void rebuild_deferred();        // Johann 03.12: Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
 	// Kartenliste: Mindesthoehe = Summe der Item-Hoehen (Qt-6.8-Scroll-Workaround,
 	// dock_scroll_ scrollt nur darueber). Nach JEDER Item-Hoehen-Aenderung rufen.
 	void update_card_list_height();
@@ -224,6 +220,7 @@ private:
 	void hide_search_popup(const char *why);
 	bool dock_signals_connected_ = false;
 	int m_icon_sz_applied = -1;
+
 protected:
 	void showEvent(QShowEvent *event) override;
 	void hideEvent(QHideEvent *event) override; // Such-Popup mit dem Dock schliessen
@@ -274,8 +271,8 @@ protected:
 	TextboxState state_;
 	QComboBox *profil_select_ = nullptr;
 	QWidget *tb_top_row_ = nullptr; // Johann 02.12: Top-Leiste fuer symmetrische Rand-Margins
-	QFrame *panel_ = nullptr; // Runde 10: Kartenflaeche (CardFramePanel), Rahmen in Card-Flucht
-	QFrame *header_bar_ = nullptr; // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
+	QFrame *panel_ = nullptr;       // Runde 10: Kartenflaeche (CardFramePanel), Rahmen in Card-Flucht
+	QFrame *header_bar_ = nullptr;  // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;
 	SearchPopup *search_popup_ = nullptr;
@@ -308,7 +305,6 @@ protected:
 	// Johann 03.12: per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
 	int m_split_rows_px = -1;
 	int m_split_css_px = -1;
-
 };
 
 // Einheitliche Icon-Button-Größe: Kopiert aus obs-ptz refreshTheme() — exakte
@@ -320,10 +316,22 @@ static int tb_icon_sz(const QWidget *w)
 	int font_off = 8;
 	if (config_t *cfg = obs_frontend_get_user_config()) {
 		switch ((int)config_get_int(cfg, "Appearance", "Density")) {
-		case -2: floor_sz = 18; font_off = 2; break;   /* Classic */
-		case -3: floor_sz = 22; font_off = 4; break;   /* Compact */
-		case -5: floor_sz = 36; font_off = 10; break;  /* Comfortable */
-		default: floor_sz = 30; font_off = 8; break;   /* Normal */
+		case -2:
+			floor_sz = 18;
+			font_off = 2;
+			break; /* Classic */
+		case -3:
+			floor_sz = 22;
+			font_off = 4;
+			break; /* Compact */
+		case -5:
+			floor_sz = 36;
+			font_off = 10;
+			break; /* Comfortable */
+		default:
+			floor_sz = 30;
+			font_off = 8;
+			break; /* Normal */
 		}
 	}
 	QLabel probe;
@@ -337,14 +345,13 @@ static int tb_icon_sz(const QWidget *w)
 			continue;
 		const QString an = b->accessibleName().isEmpty() ? b->text() : b->accessibleName();
 		if (b->objectName() == QLatin1String("propertiesButton") ||
-		    b->objectName() == QLatin1String("filterButton") ||
-		    an.startsWith(QLatin1String("Eigenschaften")) ||
+		    b->objectName() == QLatin1String("filterButton") || an.startsWith(QLatin1String("Eigenschaften")) ||
 		    an == QLatin1String("Filter")) {
-		// Johann 03.12: Text-Knopfe sind breit; unsere Quadrat-Buttons brauchen
-		// deren VISUELLE Hoehe. OBS malt propertiesButton/filterButton mit ~3px
-		// Margin oben/unten (gemessen: Widget 36px, sichtbar 30px in Density
-		// Normal). Also Widget-Hoehe minus Margin, nie unter dem Density-Floor.
-		return qMax(floor_sz, b->height() - 6);
+			// Johann 03.12: Text-Knopfe sind breit; unsere Quadrat-Buttons brauchen
+			// deren VISUELLE Hoehe. OBS malt propertiesButton/filterButton mit ~3px
+			// Margin oben/unten (gemessen: Widget 36px, sichtbar 30px in Density
+			// Normal). Also Widget-Hoehe minus Margin, nie unter dem Density-Floor.
+			return qMax(floor_sz, b->height() - 6);
 		}
 	}
 	for (QWidget *t : QApplication::allWidgets()) {

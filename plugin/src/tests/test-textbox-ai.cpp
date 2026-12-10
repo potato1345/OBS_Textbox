@@ -70,8 +70,7 @@ Punkt 310
 Abschluss Protokoll
 )";
 		const std::vector<AiPoint> items = parse_textbox_locally(sampleText);
-		const bool ok = items.size() >= 4 &&
-				items[0] == AiPoint{"Beginn", "101, 1-3", "Kickoff"};
+		const bool ok = items.size() >= 4 && items[0] == AiPoint{"Beginn", "101, 1-3", "Kickoff"};
 		check(ok, "1. parse_textbox_locally(sampleText): >=4 Einträge und items[0] exakt",
 		      "size=" + std::to_string(items.size()));
 	}
@@ -90,10 +89,8 @@ Abschluss Protokoll
 		const bool ok = refTable.size() == 2 && refTable.find("Nr") == refTable.end() &&
 				refTable.count("31,1") == 1 && refTable.count("101") == 1 &&
 				refTable["31,1"].first == "Eintrag Alpha (Nr 1)" &&
-				refTable["31,1"].second == "Übersicht" &&
-				refTable["101"].first == "Kickoff und Start";
-		check(ok,
-		      "2. parse_reference_table(referenzSample): exakt 2 Keys (31,1 / 101), kein Key 'Nr'");
+				refTable["31,1"].second == "Übersicht" && refTable["101"].first == "Kickoff und Start";
+		check(ok, "2. parse_reference_table(referenzSample): exakt 2 Keys (31,1 / 101), kein Key 'Nr'");
 	}
 
 	// 3. parse_reference_table(referenzNoHeader) (JS-Fixtur ohne Header)
@@ -104,12 +101,9 @@ Abschluss Protokoll
 | 6 | Eintrag Beta |  | Kategorie A |  |  |
 )";
 		const auto refTable2 = parse_reference_table(referenzNoHeader);
-		const bool ok = refTable2.size() == 2 && refTable2.count("5") == 1 &&
-				refTable2.count("6") == 1 &&
-				refTable2.at("5").first == "Eintrag Alpha" &&
-				refTable2.at("6").first == "Eintrag Beta";
-		check(ok,
-		      "3. parse_reference_table(referenzNoHeader): 2 Keys (5 / 6), Separator übersprungen");
+		const bool ok = refTable2.size() == 2 && refTable2.count("5") == 1 && refTable2.count("6") == 1 &&
+				refTable2.at("5").first == "Eintrag Alpha" && refTable2.at("6").first == "Eintrag Beta";
+		check(ok, "3. parse_reference_table(referenzNoHeader): 2 Keys (5 / 6), Separator übersprungen");
 	}
 
 	// 4. enrich_titles_from_reference
@@ -120,9 +114,8 @@ Abschluss Protokoll
 			{"Punkt", "101", "Bereits gesetzt"},
 		};
 		enrich_titles_from_reference(items, refTable);
-		const bool ok =
-			items[0].zeile3 == "Kickoff und Start" &&
-			items[1].zeile3.empty() && items[2].zeile3 == "Bereits gesetzt";
+		const bool ok = items[0].zeile3 == "Kickoff und Start" && items[1].zeile3.empty() &&
+				items[2].zeile3 == "Bereits gesetzt";
 		check(ok,
 		      "4. enrich_titles_from_reference: bekannter Eintrag ergänzt, unbekannter leer, vorhandener unverändert",
 		      items[0].zeile3);
@@ -140,9 +133,8 @@ Abschluss Protokoll
 		} catch (const std::exception &) {
 			threw_c = true;
 		}
-		const bool ok = j_a.is_object() && j_a["items"].is_array() &&
-				j_a["items"].size() == 1 && j_b.is_object() &&
-				j_b["items"].is_array() && j_b["items"].size() == 1 && threw_c;
+		const bool ok = j_a.is_object() && j_a["items"].is_array() && j_a["items"].size() == 1 &&
+				j_b.is_object() && j_b["items"].is_array() && j_b["items"].size() == 1 && threw_c;
 		check(ok, "5. parse_json_clean: (a) Code-Fence, (b) Präfix/Suffix, (c) kein JSON -> throw");
 	}
 
@@ -162,18 +154,14 @@ Abschluss Protokoll
 		const std::vector<std::string> models = discover_free_models(fixture);
 		bool has_excluded = false;
 		for (const auto &m : models) {
-			if (m.find("-vl") != std::string::npos ||
-			    m.find("content-safety") != std::string::npos ||
+			if (m.find("-vl") != std::string::npos || m.find("content-safety") != std::string::npos ||
 			    m.find("2.6b") != std::string::npos) {
 				has_excluded = true;
 			}
 		}
-		const bool ok = !has_excluded && models.size() == 3 &&
-				models[0] == "google/gemma-4-31b-it:free" &&
-				models[1] == "nvidia/nemotron-3-super-120b:free" &&
-				models[2] == "mistralai/m:free";
-		check(ok,
-		      "6. discover_free_models: Ausschlüsse (-vl/content-safety/2.6b) und Prioritätsreihung");
+		const bool ok = !has_excluded && models.size() == 3 && models[0] == "google/gemma-4-31b-it:free" &&
+				models[1] == "nvidia/nemotron-3-super-120b:free" && models[2] == "mistralai/m:free";
+		check(ok, "6. discover_free_models: Ausschlüsse (-vl/content-safety/2.6b) und Prioritätsreihung");
 	}
 
 	// 7. read_env_key
@@ -187,8 +175,7 @@ Abschluss Protokoll
 		const std::string key1 = read_env_key(env_ok.u8string(), err1);
 
 		std::string err2;
-		const std::string key2 =
-			read_env_key((temp_dir / "nicht_vorhanden.env").u8string(), err2);
+		const std::string key2 = read_env_key((temp_dir / "nicht_vorhanden.env").u8string(), err2);
 
 		const std::filesystem::path env_empty = temp_dir / "no_key.env";
 		{
@@ -198,17 +185,15 @@ Abschluss Protokoll
 		std::string err3;
 		const std::string key3 = read_env_key(env_empty.u8string(), err3);
 
-		const bool ok = (key1 == "sk-or-dummy-test-123" && err1.empty()) &&
-				(key2.empty() && !err2.empty()) && key3.empty();
-		check(ok,
-		      "7. read_env_key: Dummy-Key gelesen, fehlende Datei -> err, Datei ohne Key -> leer");
+		const bool ok = (key1 == "sk-or-dummy-test-123" && err1.empty()) && (key2.empty() && !err2.empty()) &&
+				key3.empty();
+		check(ok, "7. read_env_key: Dummy-Key gelesen, fehlende Datei -> err, Datei ohne Key -> leer");
 	}
 
 	// 8. parse_textbox_locally("") und nur Kopfzeilen -> leer
 	{
 		const auto empty1 = parse_textbox_locally("");
-		const auto empty2 =
-			parse_textbox_locally("Textbox X\nWoche Y\nMontag\nVerantwortlich Z");
+		const auto empty2 = parse_textbox_locally("Textbox X\nWoche Y\nMontag\nVerantwortlich Z");
 		check(empty1.empty() && empty2.empty(),
 		      "8. parse_textbox_locally: leerer String und reine Kopfzeilen liefern leere Liste");
 	}
@@ -222,13 +207,10 @@ Abschluss Protokoll
 		      "9a. parse_textbox_locally(\"Punkt\\n310, 1-2\"): 1 Punkt zeile1=Punkt, zeile2=310, 1-2",
 		      "size=" + std::to_string(multi.size()));
 
-		const std::vector<AiPoint> single =
-			parse_textbox_locally("Beginn 101, 1-3 Kickoff");
+		const std::vector<AiPoint> single = parse_textbox_locally("Beginn 101, 1-3 Kickoff");
 		const bool ok_single = single.size() == 1 && single[0].zeile1 == "Beginn" &&
-				       single[0].zeile2 == "101, 1-3" &&
-				       single[0].zeile3 == "Kickoff";
-		check(ok_single,
-		      "9b. parse_textbox_locally(\"Beginn 101, 1-3 Kickoff\"): zeile3=\"Kickoff\"",
+				       single[0].zeile2 == "101, 1-3" && single[0].zeile3 == "Kickoff";
+		check(ok_single, "9b. parse_textbox_locally(\"Beginn 101, 1-3 Kickoff\"): zeile3=\"Kickoff\"",
 		      "size=" + std::to_string(single.size()));
 	}
 
@@ -251,16 +233,15 @@ Abschluss Protokoll
 	{
 #ifdef TEXTBOX_REPO_ROOT
 		const std::filesystem::path py_exe =
-			std::filesystem::u8path(TEXTBOX_REPO_ROOT) / ".venv" / "Scripts" /
-			"python.exe";
+			std::filesystem::u8path(TEXTBOX_REPO_ROOT) / ".venv" / "Scripts" / "python.exe";
 #else
 		const std::filesystem::path py_exe =
 			"C:/Users/Johann/Desktop/GitHub/OBS_Textbox/.venv/Scripts/python.exe";
 #endif
 		// M5-2: ohne Repo-Venv (markitdown installiert) ist 12a maschinenabhängig
 		// -> sauber übersprungen statt rot. 12b (fehlende Exe -> Fehler) läuft immer.
-		const bool venv_present =
-			std::filesystem::exists(py_exe) && std::filesystem::exists(py_exe.parent_path());
+		const bool venv_present = std::filesystem::exists(py_exe) &&
+					  std::filesystem::exists(py_exe.parent_path());
 		if (!venv_present)
 			std::cout << "[SKIP] 12a. extract_document_text (Repo-Venv nicht vorhanden)\n";
 		const std::filesystem::path doc_txt = temp_dir / "test_doc.txt";
@@ -274,22 +255,19 @@ Abschluss Protokoll
 			const std::string extracted =
 				extract_document_text(doc_txt.u8string(), py_exe.u8string(), err_ok);
 			check(err_ok.empty() && extracted.find("101") != std::string::npos,
-			      "12a. extract_document_text mit Repo-Venv: extrahiert '101' aus test_doc.txt",
-			      err_ok);
+			      "12a. extract_document_text mit Repo-Venv: extrahiert '101' aus test_doc.txt", err_ok);
 		}
 
 		std::string err_missing;
 		const std::string ext_missing = extract_document_text(
-			doc_txt.u8string(), (temp_dir / "no_such_python.exe").u8string(),
-			err_missing);
+			doc_txt.u8string(), (temp_dir / "no_such_python.exe").u8string(), err_missing);
 		// Ungueltiger Gear-Pfad -> Auto-Detect: entweder Extraktion erfolgreich
 		// (Python + markitdown gefunden) oder deutscher Fehler
 		// ("nicht gefunden" ohne Python, "markitdown fehlt" ohne Modul).
 		check((ext_missing.find("101") != std::string::npos) ||
-		      (ext_missing.empty() &&
-		       (err_missing.find("MarkItDown-Python nicht gefunden") !=
-			        std::string::npos ||
-		        err_missing.find("markitdown fehlt") != std::string::npos)),
+			      (ext_missing.empty() &&
+			       (err_missing.find("MarkItDown-Python nicht gefunden") != std::string::npos ||
+				err_missing.find("markitdown fehlt") != std::string::npos)),
 		      "12b. extract_document_text mit nicht existenter Python-Exe: Auto-Detect oder deutscher Fehler",
 		      err_missing);
 
@@ -297,13 +275,10 @@ Abschluss Protokoll
 		// Diese Variante testet den Pfad, dass detect_python_exe aufgerufen wird.
 		// Wenn gar kein Python am System ist, erwarten wir den neuen auto-detect Fehlertext.
 		std::string err_empty;
-		const std::string ext_empty =
-			extract_document_text(doc_txt.u8string(), "", err_empty);
-		if (err_empty.find("MarkItDown-Python nicht gefunden. Python installieren") !=
-		    std::string::npos) {
+		const std::string ext_empty = extract_document_text(doc_txt.u8string(), "", err_empty);
+		if (err_empty.find("MarkItDown-Python nicht gefunden. Python installieren") != std::string::npos) {
 			check(ext_empty.empty(),
-			      "12c. extract_document_text mit leerem python_exe: Auto-Detect-Fehlermeldung",
-			      "");
+			      "12c. extract_document_text mit leerem python_exe: Auto-Detect-Fehlermeldung", "");
 		} else {
 			// Wenn Python gefunden wurde und das Dokument existiert, kann es auch
 			// einen anderen Fehler geben (z.B. markitdown nicht installiert) — das ist OK

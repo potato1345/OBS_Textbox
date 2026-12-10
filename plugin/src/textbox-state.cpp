@@ -144,8 +144,6 @@ TextboxCard card_from_json(const nlohmann::json &item)
 	return c;
 }
 
-
-
 nlohmann::json card_to_json(const TextboxCard &c)
 {
 	// Legacy-Key zeile1..3 = Mirror der ersten drei Zeilen-Werte (Kompatibilität).
@@ -228,7 +226,7 @@ nlohmann::json state_to_json(const TextboxState &s)
 
 	nlohmann::json cp_json = nlohmann::json::array();
 	for (const auto &cp : s.color_profiles) {
-			// IMP-H5: Profil-Stilregeln typisiert persistieren (wie Karten-Regeln).
+		// IMP-H5: Profil-Stilregeln typisiert persistieren (wie Karten-Regeln).
 		nlohmann::json cp_style = nlohmann::json::array();
 		for (const auto &sr : cp.style)
 			cp_style.push_back({{"name", sr.name}, {"value", sr.value}, {"type", sr.type}});
@@ -287,8 +285,7 @@ std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 
 	std::string loaded_active_profile = "Karte Dunkel";
 	if (root.contains("active_profile") && root["active_profile"].is_string()) {
-		loaded_active_profile =
-			profile_name_canonical(root["active_profile"].get<std::string>());
+		loaded_active_profile = profile_name_canonical(root["active_profile"].get<std::string>());
 	}
 
 	TextboxSettings loaded_settings;
@@ -451,8 +448,7 @@ std::string unquote(const std::string &s)
 	std::string out;
 	out.reserve(res.size());
 	for (std::size_t i = 0; i < res.size(); ++i) {
-		if (res[i] == '\\' && i + 1 < res.size() &&
-		    (res[i + 1] == '"' || res[i + 1] == '\\')) {
+		if (res[i] == '\\' && i + 1 < res.size() && (res[i + 1] == '"' || res[i + 1] == '\\')) {
 			out.push_back(res[i + 1]);
 			++i;
 		} else {
@@ -816,8 +812,7 @@ TextboxCard &TextboxState::add_card()
 // entfernt die Karte mit id; false wenn nicht vorhanden.
 bool TextboxState::remove_card(const std::string &id)
 {
-	auto it = std::find_if(cards.begin(), cards.end(),
-			       [&id](const TextboxCard &c) { return c.id == id; });
+	auto it = std::find_if(cards.begin(), cards.end(), [&id](const TextboxCard &c) { return c.id == id; });
 	if (it == cards.end())
 		return false;
 	cards.erase(it);
@@ -827,9 +822,7 @@ bool TextboxState::remove_card(const std::string &id)
 // snapshotpt den aktuellen State als Schnell-Profil unter name.
 void TextboxState::save_quick_profile(const std::string &name)
 {
-	const std::string clean_name = name.empty()
-					       ? ("Profil " + std::to_string(quick_profiles.size() + 1))
-					       : name;
+	const std::string clean_name = name.empty() ? ("Profil " + std::to_string(quick_profiles.size() + 1)) : name;
 	for (auto &qp : quick_profiles) {
 		if (qp.name == clean_name) {
 			qp.cards = cards;
@@ -996,8 +989,7 @@ bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::
 			const auto colon_idx = line.find(':');
 			if (colon_idx != std::string::npos) {
 				const std::string key = trim_ws(line.substr(0, colon_idx));
-				const std::string val =
-					strip_quotes(trim_ws(line.substr(colon_idx + 1)));
+				const std::string val = strip_quotes(trim_ws(line.substr(colon_idx + 1)));
 				if (key == "textColor") {
 					has_text_color = true;
 					raw_text_color = val;

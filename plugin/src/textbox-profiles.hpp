@@ -25,10 +25,7 @@ struct TextboxRow {
 	std::string label;
 	std::string value;
 
-	bool operator==(const TextboxRow &other) const
-	{
-		return label == other.label && value == other.value;
-	}
+	bool operator==(const TextboxRow &other) const { return label == other.label && value == other.value; }
 };
 
 /**
@@ -39,10 +36,7 @@ struct TextboxStyleRule {
 	std::string value;
 	std::string type; // "text" | "num" | "hex" | "px" | "bool" ("" = infer aus value)
 
-	bool operator==(const TextboxStyleRule &other) const
-	{
-		return name == other.name && value == other.value;
-	}
+	bool operator==(const TextboxStyleRule &other) const { return name == other.name && value == other.value; }
 };
 
 inline constexpr size_t kMaxCardRows = 8;
@@ -68,30 +62,21 @@ struct TextboxProfile {
 
 	bool operator==(const TextboxProfile &other) const
 	{
-		return name == other.name && text_color == other.text_color &&
-		       box_color == other.box_color && corner_a == other.corner_a &&
-		       corner_b == other.corner_b && corner_op_a == other.corner_op_a &&
-		       corner_op_b == other.corner_op_b &&
-		       text_opacity == other.text_opacity &&
-		       box_opacity == other.box_opacity && rainbow == other.rainbow &&
-		       style == other.style;
+		return name == other.name && text_color == other.text_color && box_color == other.box_color &&
+		       corner_a == other.corner_a && corner_b == other.corner_b && corner_op_a == other.corner_op_a &&
+		       corner_op_b == other.corner_op_b && text_opacity == other.text_opacity &&
+		       box_opacity == other.box_opacity && rainbow == other.rainbow && style == other.style;
 	}
 
-	bool operator!=(const TextboxProfile &other) const
-	{
-		return !(*this == other);
-	}
+	bool operator!=(const TextboxProfile &other) const { return !(*this == other); }
 };
 
 inline const std::vector<TextboxProfile> &textbox_profiles()
 {
 	static const std::vector<TextboxProfile> profiles = {
-		{"Karte Dunkel", "#eff0f1", "#3C404D"},
-		{"Karte Hell", "#1a1a1a", "#d5d5d5"},
-		{"Karte Mitternacht", "#c9d1d9", "#252d3a"},
-		{"Karte Wald", "#d4e0d0", "#344530"},
-		{"Karte Sonne", "#f0ddd0", "#3d2a20"},
-		{"Karte Kontrast", "#ffffff", "#222222"},
+		{"Karte Dunkel", "#eff0f1", "#3C404D"},      {"Karte Hell", "#1a1a1a", "#d5d5d5"},
+		{"Karte Mitternacht", "#c9d1d9", "#252d3a"}, {"Karte Wald", "#d4e0d0", "#344530"},
+		{"Karte Sonne", "#f0ddd0", "#3d2a20"},       {"Karte Kontrast", "#ffffff", "#222222"},
 	};
 	return profiles;
 }
@@ -101,8 +86,7 @@ inline bool textbox_iequals(const std::string &a, const std::string &b)
 	if (a.size() != b.size())
 		return false;
 	for (std::size_t i = 0; i < a.size(); ++i) {
-		if (std::tolower(static_cast<unsigned char>(a[i])) !=
-		    std::tolower(static_cast<unsigned char>(b[i])))
+		if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
 			return false;
 	}
 	return true;
@@ -119,12 +103,8 @@ inline std::string profile_name_canonical(const std::string &name)
 		const char *new_name;
 	};
 	static constexpr LegacyAlias kAliases[] = {
-		{"OBS Dark", "Karte Dunkel"},
-		{"OBS Light", "Karte Hell"},
-		{"Midnight Blue", "Karte Mitternacht"},
-		{"Forest Green", "Karte Wald"},
-		{"Sunset Warm", "Karte Sonne"},
-		{"High Contrast", "Karte Kontrast"},
+		{"OBS Dark", "Karte Dunkel"},   {"OBS Light", "Karte Hell"},    {"Midnight Blue", "Karte Mitternacht"},
+		{"Forest Green", "Karte Wald"}, {"Sunset Warm", "Karte Sonne"}, {"High Contrast", "Karte Kontrast"},
 	};
 	for (const auto &a : kAliases) {
 		if (textbox_iequals(name, a.old_name))
@@ -148,9 +128,7 @@ inline const TextboxProfile *profile_by_name(const std::string &name)
  * Hardcode-Defaults als Fallback. Gelöschte oder umbenannte Standardprofile
  * werden dadurch nicht mehr gegen die Nutzer-Version ausgewechselt.
  */
-inline const TextboxProfile *
-textbox_profile_lookup(const std::string &name,
-			const std::vector<TextboxProfile> &custom)
+inline const TextboxProfile *textbox_profile_lookup(const std::string &name, const std::vector<TextboxProfile> &custom)
 {
 	const std::string canonical = profile_name_canonical(name);
 	for (const auto &p : custom) {
@@ -200,8 +178,7 @@ inline std::string infer_style_type(const std::string &value)
 
 // Bekannte Farb-/Deckkraft-Variablen auf die Karten-Felder mappen, damit der
 // klassische Renderer (inline Farben) und die CSS-Regeln konsistent bleiben.
-template <typename CardT>
-inline void apply_style_rules(CardT &card)
+template<typename CardT> inline void apply_style_rules(CardT &card)
 {
 	auto to_int = [](const std::string &v) -> int {
 		int n = 0;
@@ -219,7 +196,10 @@ inline void apply_style_rules(CardT &card)
 	auto parse_int = [](const std::string &v) -> int {
 		size_t i = 0;
 		bool neg = false;
-		if (i < v.size() && v[i] == '-') { neg = true; ++i; }
+		if (i < v.size() && v[i] == '-') {
+			neg = true;
+			++i;
+		}
 		int n = 0;
 		for (; i < v.size(); ++i) {
 			char ch = v[i];
@@ -237,7 +217,10 @@ inline void apply_style_rules(CardT &card)
 	auto parse_double = [](const std::string &v) -> double {
 		size_t i = 0;
 		bool neg = false;
-		if (i < v.size() && v[i] == '-') { neg = true; ++i; }
+		if (i < v.size() && v[i] == '-') {
+			neg = true;
+			++i;
+		}
 		double whole = 0.0;
 		for (; i < v.size(); ++i) {
 			char ch = v[i];
@@ -261,8 +244,8 @@ inline void apply_style_rules(CardT &card)
 		return neg ? -val : val;
 	};
 	for (const auto &rule : card.style) {
-	if (rule.name == "--tb-color-text")
-		card.text_color = rule.value;
+		if (rule.name == "--tb-color-text")
+			card.text_color = rule.value;
 		else if (rule.name == "--tb-color-box")
 			card.box_color = rule.value;
 		else if (rule.name == "--tb-corner-color-a")
@@ -326,8 +309,7 @@ inline std::vector<TextboxStyleRule> profile_color_rules(const TextboxProfile &p
 	return rules;
 }
 
-template <typename CardT>
-inline void profile_apply(const TextboxProfile &prof, CardT &card)
+template<typename CardT> inline void profile_apply(const TextboxProfile &prof, CardT &card)
 {
 	card.text_color = prof.text_color;
 	card.box_color = prof.box_color;
@@ -359,8 +341,7 @@ inline void profile_apply(const TextboxProfile &prof, CardT &card)
  * Karten-Regeln gewinnen). Nicht-Farb-Regeln der Karte (Radius, Padding,
  * Fonts ...) bleiben erhalten.
  */
-template <typename CardT>
-inline void profile_switch(const TextboxProfile &prof, CardT &card)
+template<typename CardT> inline void profile_switch(const TextboxProfile &prof, CardT &card)
 {
 	auto upsert = [&card](const TextboxStyleRule &rule) {
 		for (auto &cr : card.style) {

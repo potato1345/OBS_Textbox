@@ -62,65 +62,64 @@ constexpr const char *kRepoTextboxPath = "";
 // Fallback-Template) und wird über --tb-rainbow / --triangle-background
 // gesteuert; das Plugin injectiert nur noch Variablen.
 
-} // namespace (anon — endet hier; Listener ist public für den Regressionstest)
+} // namespace
 
 std::string build_repo_listener_script()
 {
-	std::string s =
-		"<script>\n"
-		"// Textbox-Plugin: Live-Updates ohne Reload (javascript_event → CustomEvent)\n"
-		"(function () {\n"
-		"    function setVar(name, value) {\n"
-	     "        document.documentElement.style.setProperty(name, value);\n"
-	     "    }\n"
-	     "    window.addEventListener(\"textbox_card_update\", function (ev) {\n"
-	     "        var d = ev.detail;\n"
-	     "        if (!d) return;\n"
-	     "        if (d.zeilen != null) {\n"
-	     "            var n = 0;\n"
-	     "            for (var i = 0; i < d.zeilen.length && i < 8; i++) {\n"
-	     "                setVar(\"--zeile-\" + (i + 1), JSON.stringify(d.zeilen[i]));\n"
-	     "                n = i + 1;\n"
-	     "            }\n"
-	     "            if (d.vn) {\n"
-	     "                for (var i = 0; i < d.vn.length && i < 8; i++) {\n"
-	     "                    if (d.vn[i]) setVar(d.vn[i], JSON.stringify(d.zeilen[i]));\n"
-	     "                }\n"
-	     "            }\n"
-	     "            setVar(\"--zeile-count\", String(n));\n"
-	     "        } else {\n"
-	     "            if (d.zeile1 != null) setVar(\"--zeile-1\", JSON.stringify(d.zeile1));\n"
-	     "            if (d.zeile2 != null) setVar(\"--zeile-2\", JSON.stringify(d.zeile2));\n"
-	     "            if (d.zeile3 != null) setVar(\"--zeile-3\", JSON.stringify(d.zeile3));\n"
-	     "        }\n"
-	     "        if (d.style != null) {\n"
-	     "            for (var j = 0; j < d.style.length; j++) {\n"
-	     "                var r = d.style[j];\n"
-	     "                if (r && r.name && r.value != null) setVar(r.name, String(r.value));\n"
-	     "            }\n"
-	     "        }\n"
-	     "        if (d.box_bg != null) setVar(\"--box-bg\", d.box_bg);\n"
-	     "        if (d.text_color != null) setVar(\"--text-color\", d.text_color);\n"
-	     "        if (d.box_opacity != null) setVar(\"--box-opacity\", String(d.box_opacity));\n"
-	     "        if (d.triangle_color_a != null) setVar(\"--triangle-color-a\", d.triangle_color_a);\n"
-	     "        if (d.triangle_color_b != null) setVar(\"--triangle-color-b\", d.triangle_color_b);\n"
-	     "        if (d.rainbow != null) {\n"
-     "            setVar(\"--tb-rainbow\", String(d.rainbow));\n"
-     "            setVar(\"--triangle-background\", Number(d.rainbow) ? \"none\" : \"\");\n"
-     "        }\n"
-	     "        if (d.anim_file != null) setVar(\"--anim-file\", JSON.stringify(d.anim_file));\n"
-	     "        if (d.show_anim != null) setVar(\"--show-anim\", String(d.show_anim));\n"
-	     "        if (d.anim_scale != null) setVar(\"--anim-scale\", String(d.anim_scale));\n"
-	     "        if (d.anim_x != null) setVar(\"--anim-x\", String(d.anim_x) + \"px\");\n"
-	     "        if (d.anim_y != null) setVar(\"--anim-y\", String(d.anim_y) + \"px\");\n"
-	     "        if (d.box_x != null) setVar(\"--box-x\", String(d.box_x) + \"px\");\n"
-	     "        if (d.box_y != null) setVar(\"--box-y\", String(d.box_y) + \"px\");\n"
-	     "        if (d.box_scale != null) setVar(\"--box-scale\", String(d.box_scale));\n"
-	     "        // Die 150-ms updateLines()-Poll der Seite wendet die Variablen an\n"
-	     "        // (Zeilen ein/ausblenden, Anim-Wrapper).\n"
-	     "    });\n"
-	     "})();\n"
-	     "</script>\n";
+	std::string s = "<script>\n"
+			"// Textbox-Plugin: Live-Updates ohne Reload (javascript_event → CustomEvent)\n"
+			"(function () {\n"
+			"    function setVar(name, value) {\n"
+			"        document.documentElement.style.setProperty(name, value);\n"
+			"    }\n"
+			"    window.addEventListener(\"textbox_card_update\", function (ev) {\n"
+			"        var d = ev.detail;\n"
+			"        if (!d) return;\n"
+			"        if (d.zeilen != null) {\n"
+			"            var n = 0;\n"
+			"            for (var i = 0; i < d.zeilen.length && i < 8; i++) {\n"
+			"                setVar(\"--zeile-\" + (i + 1), JSON.stringify(d.zeilen[i]));\n"
+			"                n = i + 1;\n"
+			"            }\n"
+			"            if (d.vn) {\n"
+			"                for (var i = 0; i < d.vn.length && i < 8; i++) {\n"
+			"                    if (d.vn[i]) setVar(d.vn[i], JSON.stringify(d.zeilen[i]));\n"
+			"                }\n"
+			"            }\n"
+			"            setVar(\"--zeile-count\", String(n));\n"
+			"        } else {\n"
+			"            if (d.zeile1 != null) setVar(\"--zeile-1\", JSON.stringify(d.zeile1));\n"
+			"            if (d.zeile2 != null) setVar(\"--zeile-2\", JSON.stringify(d.zeile2));\n"
+			"            if (d.zeile3 != null) setVar(\"--zeile-3\", JSON.stringify(d.zeile3));\n"
+			"        }\n"
+			"        if (d.style != null) {\n"
+			"            for (var j = 0; j < d.style.length; j++) {\n"
+			"                var r = d.style[j];\n"
+			"                if (r && r.name && r.value != null) setVar(r.name, String(r.value));\n"
+			"            }\n"
+			"        }\n"
+			"        if (d.box_bg != null) setVar(\"--box-bg\", d.box_bg);\n"
+			"        if (d.text_color != null) setVar(\"--text-color\", d.text_color);\n"
+			"        if (d.box_opacity != null) setVar(\"--box-opacity\", String(d.box_opacity));\n"
+			"        if (d.triangle_color_a != null) setVar(\"--triangle-color-a\", d.triangle_color_a);\n"
+			"        if (d.triangle_color_b != null) setVar(\"--triangle-color-b\", d.triangle_color_b);\n"
+			"        if (d.rainbow != null) {\n"
+			"            setVar(\"--tb-rainbow\", String(d.rainbow));\n"
+			"            setVar(\"--triangle-background\", Number(d.rainbow) ? \"none\" : \"\");\n"
+			"        }\n"
+			"        if (d.anim_file != null) setVar(\"--anim-file\", JSON.stringify(d.anim_file));\n"
+			"        if (d.show_anim != null) setVar(\"--show-anim\", String(d.show_anim));\n"
+			"        if (d.anim_scale != null) setVar(\"--anim-scale\", String(d.anim_scale));\n"
+			"        if (d.anim_x != null) setVar(\"--anim-x\", String(d.anim_x) + \"px\");\n"
+			"        if (d.anim_y != null) setVar(\"--anim-y\", String(d.anim_y) + \"px\");\n"
+			"        if (d.box_x != null) setVar(\"--box-x\", String(d.box_x) + \"px\");\n"
+			"        if (d.box_y != null) setVar(\"--box-y\", String(d.box_y) + \"px\");\n"
+			"        if (d.box_scale != null) setVar(\"--box-scale\", String(d.box_scale));\n"
+			"        // Die 150-ms updateLines()-Poll der Seite wendet die Variablen an\n"
+			"        // (Zeilen ein/ausblenden, Anim-Wrapper).\n"
+			"    });\n"
+			"})();\n"
+			"</script>\n";
 	return s;
 }
 
@@ -167,8 +166,8 @@ std::string row_var_name(const std::string &label, std::size_t index)
 	if (label.size() > 2 && label[0] == '-' && label[1] == '-') {
 		std::string out;
 		for (char c : label) {
-			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-			    (c >= '0' && c <= '9') || c == '-' || c == '_')
+			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+			    c == '_')
 				out += c;
 		}
 		if (out.size() > 2)
@@ -271,7 +270,6 @@ bool has_any_text(const TextboxCard &card)
 
 // CSS-Var-Name aus frei eingegebenem Text: behält [A-Za-z0-9-], prefixt '--'. "" wenn leer.
 
-
 // Liest eine Datei im Binärmodus und gibt den Inhalt als UTF-8-String zurück.
 // Leerer String bei fehlender/leerer/unlesbarer Datei.
 std::string read_utf8_file(const char *utf8_path)
@@ -318,8 +316,8 @@ bool is_abs_win_path(const std::string &s)
 		return true;
 	// Windows-Laufwerkspfad ("C:\..." / "C:/...") — auf Nicht-Windows-Plattformen
 	// ist path::is_absolute() hier false, trotzdem als absolut erkennen (portable Tests).
-	if (s.size() >= 3 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) &&
-	    s[1] == ':' && (s[2] == '\\' || s[2] == '/'))
+	if (s.size() >= 3 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) && s[1] == ':' &&
+	    (s[2] == '\\' || s[2] == '/'))
 		return true;
 	return false;
 }
@@ -369,8 +367,8 @@ std::string path_to_file_url(const std::string &path_utf8)
 		const unsigned char c = static_cast<unsigned char>(path_utf8[i]);
 		if (c == '\\') {
 			out += '/';
-		} else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-		           c == '-' || c == '_' || c == '.' || c == '~' || c == ':' || c == '/') {
+		} else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+			   c == '_' || c == '.' || c == '~' || c == ':' || c == '/') {
 			// Unreserved (plus ':' für Laufwerksbuchstaben und '/' als Separator) bleibt roh.
 			// Bewusst ASCII-exakt statt std::isalnum: auf macOS ist isalnum() im
 			// UTF-8-Locale für High-Bytes wahr und würde Umlaute roh lassen.
@@ -389,8 +387,7 @@ std::string path_to_file_url(const std::string &path_utf8)
 // Base64-URI für CEF-kompatible Data-URIs (Bilder ≤16 MB).
 std::string base64_encode(const std::string &data)
 {
-	static const char tbl[] =
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	std::string out;
 	out.reserve((data.size() + 2) / 3 * 4);
 	for (std::size_t i = 0; i < data.size(); i += 3) {
@@ -470,9 +467,7 @@ std::string sanitize_basename(const std::string &name)
 	std::string out;
 	out.reserve(name.size());
 	for (const char c : name)
-		out += (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '_' || c == '-')
-				? c
-				: '_';
+		out += (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '_' || c == '-') ? c : '_';
 	while (!out.empty() && out.back() == '_')
 		out.pop_back();
 	return out.empty() ? "anim" : out;
@@ -482,10 +477,8 @@ std::string sanitize_basename(const std::string &name)
 bool path_inside_dir(const std::string &p, const std::string &dir)
 {
 	std::error_code ec1, ec2;
-	const std::filesystem::path a =
-		std::filesystem::weakly_canonical(std::filesystem::u8path(p), ec1);
-	const std::filesystem::path b =
-		std::filesystem::weakly_canonical(std::filesystem::u8path(dir), ec2);
+	const std::filesystem::path a = std::filesystem::weakly_canonical(std::filesystem::u8path(p), ec1);
+	const std::filesystem::path b = std::filesystem::weakly_canonical(std::filesystem::u8path(dir), ec2);
 	if (ec1 || ec2)
 		return false;
 	auto it = a.begin();
@@ -511,8 +504,7 @@ std::string hex_to_rgba(const std::string &hex, int opacity_0_255)
 	return format_rgba(hex, 0x000000u, opacity_0_255);
 }
 
-std::string normalize_anim_src(const std::string &raw, const TextboxSettings &settings,
-                               const std::string &copy_dir)
+std::string normalize_anim_src(const std::string &raw, const TextboxSettings &settings, const std::string &copy_dir)
 {
 	if (raw.empty())
 		return "";
@@ -527,36 +519,29 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 	if (is_abs_win_path(raw)) {
 		resolved = std::filesystem::u8path(raw).generic_u8string();
 	} else {
-		const std::string base_dir_str =
-			!settings.animation_dir.empty()
-				? settings.animation_dir
-				: shipped_animations_dir();
+		const std::string base_dir_str = !settings.animation_dir.empty() ? settings.animation_dir
+										 : shipped_animations_dir();
 		std::error_code ec;
 		const std::filesystem::path anim_dir = std::filesystem::u8path(base_dir_str);
 		const std::filesystem::path candidate = anim_dir / std::filesystem::u8path(raw);
 		const bool cand_inside = path_inside_dir(candidate.u8string(), anim_dir.u8string());
 		bool parent_inside = false;
 
-		if (cand_inside && !settings.animation_dir.empty() &&
-		    std::filesystem::exists(candidate, ec) && !ec) {
-			const std::filesystem::path abs_cand =
-				std::filesystem::absolute(candidate, ec);
+		if (cand_inside && !settings.animation_dir.empty() && std::filesystem::exists(candidate, ec) && !ec) {
+			const std::filesystem::path abs_cand = std::filesystem::absolute(candidate, ec);
 			resolved = (!ec && !abs_cand.empty()) ? abs_cand.generic_u8string()
-			                                      : candidate.generic_u8string();
+							      : candidate.generic_u8string();
 		}
 		// Fallback, falls "animation/..." oder "animation\..." relativ zum Repo-Root angegeben wurde
 		if (resolved.empty() && anim_dir.has_parent_path()) {
-			const std::filesystem::path parent_cand =
-				anim_dir.parent_path() / std::filesystem::u8path(raw);
-			parent_inside =
-				path_inside_dir(parent_cand.u8string(), anim_dir.u8string());
+			const std::filesystem::path parent_cand = anim_dir.parent_path() / std::filesystem::u8path(raw);
+			parent_inside = path_inside_dir(parent_cand.u8string(), anim_dir.u8string());
 			ec.clear();
 			if (parent_inside && !settings.animation_dir.empty() &&
 			    std::filesystem::exists(parent_cand, ec) && !ec) {
-				const std::filesystem::path abs_cand =
-					std::filesystem::absolute(parent_cand, ec);
+				const std::filesystem::path abs_cand = std::filesystem::absolute(parent_cand, ec);
 				resolved = (!ec && !abs_cand.empty()) ? abs_cand.generic_u8string()
-				                                     : parent_cand.generic_u8string();
+								      : parent_cand.generic_u8string();
 			}
 		}
 		// 15.11: Fallback auf den mitgelieferten Plugin-Animations-Ordner,
@@ -567,14 +552,13 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 			if (!shipped.empty()) {
 				std::error_code sec;
 				const std::filesystem::path shipped_dir = std::filesystem::u8path(shipped);
-				const std::filesystem::path shipped_cand =
-					shipped_dir / std::filesystem::u8path(raw);
+				const std::filesystem::path shipped_cand = shipped_dir / std::filesystem::u8path(raw);
 				shipped_inside = path_inside_dir(shipped_cand.u8string(), shipped_dir.u8string());
 				if (shipped_inside && std::filesystem::exists(shipped_cand, sec) && !sec) {
 					const std::filesystem::path abs_cand =
 						std::filesystem::absolute(shipped_cand, sec);
 					resolved = (!sec && !abs_cand.empty()) ? abs_cand.generic_u8string()
-					                                       : shipped_cand.generic_u8string();
+									       : shipped_cand.generic_u8string();
 				}
 			}
 		}
@@ -594,8 +578,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 	if (is_image_ext(ext)) {
 		static std::mutex s_cache_mtx;
 		static std::map<std::string,
-				std::pair<std::pair<std::filesystem::file_time_type, std::size_t>,
-					  std::string>>
+				std::pair<std::pair<std::filesystem::file_time_type, std::size_t>, std::string>>
 			s_anim_cache;
 
 		std::error_code ec;
@@ -610,12 +593,10 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 			if (!ec) {
 				const auto fsize = std::filesystem::file_size(img_path, ec);
 				if (!ec && fsize <= 16 * 1024 * 1024) {
-					key_meta = std::make_pair(mtime,
-						static_cast<std::size_t>(fsize));
+					key_meta = std::make_pair(mtime, static_cast<std::size_t>(fsize));
 					cacheable = true;
 					const auto it = s_anim_cache.find(resolved);
-					if (it != s_anim_cache.end() &&
-					    it->second.first == key_meta) {
+					if (it != s_anim_cache.end() && it->second.first == key_meta) {
 						return it->second.second;
 					}
 				}
@@ -627,11 +608,9 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 		if (cacheable) {
 			std::string bytes;
 			if (read_file_bytes(resolved, 16 * 1024 * 1024, bytes)) {
-				std::string uri = "data:" + mime_for_ext(ext) +
-					  ";base64," + base64_encode(bytes);
+				std::string uri = "data:" + mime_for_ext(ext) + ";base64," + base64_encode(bytes);
 				std::lock_guard<std::mutex> lk(s_cache_mtx);
-				s_anim_cache[resolved] =
-					std::make_pair(key_meta, uri);
+				s_anim_cache[resolved] = std::make_pair(key_meta, uri);
 				return uri;
 			}
 		}
@@ -653,8 +632,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 				std::filesystem::u8path(sanitize_basename(src.filename().u8string()));
 			// IMP-T: Kopie nur bei Änderung wiederverwendet — copy_file wurde vorher
 			// bei JEDEM push_update (pro getipptem Zeichen) durchgeführt.
-			const std::filesystem::file_time_type src_mtime =
-				std::filesystem::last_write_time(src, ec);
+			const std::filesystem::file_time_type src_mtime = std::filesystem::last_write_time(src, ec);
 			if (!ec) {
 				std::error_code ec2;
 				const std::filesystem::file_time_type dest_mtime =
@@ -665,8 +643,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 					return path_to_file_url(dest.generic_u8string());
 				}
 			}
-			std::filesystem::copy_file(src, dest,
-			                           std::filesystem::copy_options::overwrite_existing, ec);
+			std::filesystem::copy_file(src, dest, std::filesystem::copy_options::overwrite_existing, ec);
 			if (!ec)
 				return path_to_file_url(dest.generic_u8string());
 		}
@@ -676,17 +653,16 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 	return path_to_file_url(resolved);
 }
 
-std::string build_inject_css(const TextboxCard &card, const TextboxSettings &settings,
-                             const std::string &copy_dir)
+std::string build_inject_css(const TextboxCard &card, const TextboxSettings &settings, const std::string &copy_dir)
 {
 	const std::string box_bg =
 		format_rgba(card.box_color.empty() ? "#ffffff" : card.box_color, 0xFFFFFFu, card.box_opacity);
 	const std::string text_col =
 		format_rgba(card.text_color.empty() ? "#000000" : card.text_color, 0x000000u, card.text_opacity);
-	const std::string tri_col_a =
-		format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a, 0xFCE647u, card.corner_opacity_a);
-	const std::string tri_col_b =
-		format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b, 0xFCE647u, card.corner_opacity_b);
+	const std::string tri_col_a = format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a,
+						  0xFCE647u, card.corner_opacity_a);
+	const std::string tri_col_b = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
+						  0xFCE647u, card.corner_opacity_b);
 	const int box_opacity = has_any_text(card) ? 1 : 0;
 	const std::string norm_anim = normalize_anim_src(card.anim_file, settings, copy_dir);
 	const int show_anim = card.show_anim ? 1 : 0;
@@ -697,7 +673,7 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 	    << ":root {\n";
 	const auto rows = effective_rows(card);
 	for (std::size_t i = 0; i < rows.size(); ++i)
-	oss << "  " << row_var_name(rows[i].label, i) << ": \"" << escape_css_string(rows[i].value) << "\";\n";
+		oss << "  " << row_var_name(rows[i].label, i) << ": \"" << escape_css_string(rows[i].value) << "\";\n";
 	oss << "  --zeile-count: " << rows.size() << ";\n";
 	oss << "  --anim-file: \"" << escape_css_string(norm_anim) << "\";\n"
 	    << "  --show-anim: " << show_anim << ";\n"
@@ -753,8 +729,8 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 	return oss.str();
 }
 
-std::string render_card_html(const TextboxCard &card, const std::string &repo_html,
-			     const TextboxSettings &settings, const std::string &copy_dir)
+std::string render_card_html(const TextboxCard &card, const std::string &repo_html, const TextboxSettings &settings,
+			     const std::string &copy_dir)
 {
 	if (repo_html.empty())
 		return card_html(card);
@@ -764,8 +740,7 @@ std::string render_card_html(const TextboxCard &card, const std::string &repo_ht
 	if (head_pos == std::string::npos || body_pos == std::string::npos || head_pos >= body_pos)
 		return card_html(card);
 
-	const std::string style_block =
-		"<style>\n" + build_inject_css(card, settings, copy_dir) + "\n</style>\n";
+	const std::string style_block = "<style>\n" + build_inject_css(card, settings, copy_dir) + "\n</style>\n";
 	const std::string listener_script = build_repo_listener_script();
 
 	std::string out;
@@ -784,24 +759,23 @@ std::string render_card_html(const TextboxCard &card, const std::string &repo_ht
 // Erlaubt ist dasselbe Muster wie im UI-Rename: [A-Za-z0-9_-], max 32.
 std::string sanitize_card_id(const std::string &id)
 {
-    std::string out;
-    out.reserve(id.size());
-    for (const char ch : id) {
-        const unsigned char c = static_cast<unsigned char>(ch);
-        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                        (c >= '0' && c <= '9') || c == '_' || c == '-';
-        out.push_back(ok ? ch : '_');
-    }
-    if (out.size() > 32)
-        out.resize(32);
-    return out;
+	std::string out;
+	out.reserve(id.size());
+	for (const char ch : id) {
+		const unsigned char c = static_cast<unsigned char>(ch);
+		const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+				c == '_' || c == '-';
+		out.push_back(ok ? ch : '_');
+	}
+	if (out.size() > 32)
+		out.resize(32);
+	return out;
 }
 
 std::string cards_dir()
 {
 #ifdef TEXTBOX_TEST_NO_OBS
-	const std::filesystem::path dir =
-		std::filesystem::temp_directory_path() / "textbox_cards_test";
+	const std::filesystem::path dir = std::filesystem::temp_directory_path() / "textbox_cards_test";
 #else
 	char *cfg_path = obs_module_config_path("textbox-state.json");
 	const std::string base = cfg_path ? cfg_path : "";
@@ -852,8 +826,7 @@ std::size_t prune_orphan_card_html(const std::vector<std::string> &live_ids)
 std::string templates_dir()
 {
 #ifdef TEXTBOX_TEST_NO_OBS
-	const std::filesystem::path dir =
-		std::filesystem::temp_directory_path() / "textbox_templates_test";
+	const std::filesystem::path dir = std::filesystem::temp_directory_path() / "textbox_templates_test";
 #else
 	char *cfg_path = obs_module_config_path("textbox-state.json");
 	const std::string base = cfg_path ? cfg_path : "";
@@ -888,33 +861,29 @@ static bool token_in_quoted_string(const std::string &text, std::size_t pos)
 	return (quotes % 2) != 0;
 }
 
-std::string substitute_tokens(const TextboxCard &card, const std::string &template_html,
-			      bool clear, const TextboxSettings &settings,
-			      const std::string &copy_dir)
+std::string substitute_tokens(const TextboxCard &card, const std::string &template_html, bool clear,
+			      const TextboxSettings &settings, const std::string &copy_dir)
 {
 	if (template_html.empty())
 		return "";
 
-	const std::string text_col = format_rgba(
-		card.text_color.empty() ? "#000000" : card.text_color, 0x000000u, card.text_opacity);
-	const std::string box_col = format_rgba(
-		card.box_color.empty() ? "#ffffff" : card.box_color, 0xFFFFFFu, card.box_opacity);
-	const std::string corner_a = format_rgba(
-		card.corner_color_a.empty() ? "#fce647" : card.corner_color_a, 0xFCE647u,
-		card.corner_opacity_a);
-	const std::string corner_b = format_rgba(
-		card.corner_color_b.empty() ? "#fce647" : card.corner_color_b, 0xFCE647u,
-		card.corner_opacity_b);
+	const std::string text_col =
+		format_rgba(card.text_color.empty() ? "#000000" : card.text_color, 0x000000u, card.text_opacity);
+	const std::string box_col =
+		format_rgba(card.box_color.empty() ? "#ffffff" : card.box_color, 0xFFFFFFu, card.box_opacity);
+	const std::string corner_a = format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a,
+						 0xFCE647u, card.corner_opacity_a);
+	const std::string corner_b = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
+						 0xFCE647u, card.corner_opacity_b);
 	const std::string text_op = std::to_string(std::clamp(card.text_opacity, 0, 255));
 	const std::string box_op = std::to_string(std::clamp(card.box_opacity, 0, 255));
 	const std::string corner_op_a = std::to_string(std::clamp(card.corner_opacity_a, 0, 255));
 	const std::string corner_op_b = std::to_string(std::clamp(card.corner_opacity_b, 0, 255));
 	// Template-Token: standard.html erwartet class="rainbow"/"0" (CSS body.rainbow).
 	const std::string rainbow = card.rainbow_corners ? "rainbow" : "0";
-	const std::string anim_src =
-		(template_html.find("{{anim_src}}") != std::string::npos)
-			? normalize_anim_src(card.anim_file, settings, copy_dir)
-			: std::string();
+	const std::string anim_src = (template_html.find("{{anim_src}}") != std::string::npos)
+					     ? normalize_anim_src(card.anim_file, settings, copy_dir)
+					     : std::string();
 	const std::string show_anim = card.show_anim ? "1" : "0";
 	const std::string anim_scale = format_num(card.anim_scale);
 	const std::string anim_x = format_num(card.anim_x);
@@ -961,9 +930,8 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 			// escaped: innerhalb gequoteter CSS-Strings CSS-sicher, sonst
 			// HTML-sicher. Sonst verlaesst ein Quote die CSS-String
 			// (CSS-Injection) oder '<' bricht HTML (Script im Browser-Source).
-			const std::string esc = token_in_quoted_string(out, pos)
-			    ? escape_css_string(val)
-			    : escape_html(val);
+			const std::string esc = token_in_quoted_string(out, pos) ? escape_css_string(val)
+										 : escape_html(val);
 			out.replace(pos, key.size(), esc);
 			pos += esc.size();
 		}
@@ -976,9 +944,8 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 		std::size_t pos = 0;
 		while ((pos = out.find(key, pos)) != std::string::npos) {
 			// IMP-R: kontextabhaengiges Escape wie oben.
-			const std::string esc = token_in_quoted_string(out, pos)
-			    ? escape_css_string(val)
-			    : escape_html(val);
+			const std::string esc = token_in_quoted_string(out, pos) ? escape_css_string(val)
+										 : escape_html(val);
 			out.replace(pos, key.size(), esc);
 			pos += esc.size();
 		}
@@ -999,8 +966,7 @@ std::string builtin_templates_dir()
 {
 #ifdef TEXTBOX_TEST_NO_OBS
 #if defined(TEXTBOX_REPO_ROOT)
-	const std::filesystem::path dir =
-		std::filesystem::u8path(TEXTBOX_REPO_ROOT) / "plugin" / "templates";
+	const std::filesystem::path dir = std::filesystem::u8path(TEXTBOX_REPO_ROOT) / "plugin" / "templates";
 	if (std::filesystem::is_directory(dir))
 		return dir.generic_u8string();
 #endif
@@ -1023,8 +989,7 @@ std::string builtin_templates_dir()
 		}
 	}
 	const std::filesystem::path repo_dir =
-		std::filesystem::u8path(kRepoTextboxPath).parent_path().parent_path() /
-		"plugin" / "templates";
+		std::filesystem::u8path(kRepoTextboxPath).parent_path().parent_path() / "plugin" / "templates";
 	if (std::filesystem::is_directory(repo_dir)) {
 		std::string out = repo_dir.generic_u8string();
 		while (!out.empty() && (out.back() == '/' || out.back() == '\\'))
@@ -1041,32 +1006,30 @@ std::string shipped_animations_dir()
 {
 #ifdef TEXTBOX_TEST_NO_OBS
 #if defined(TEXTBOX_REPO_ROOT)
-const std::filesystem::path dir =
-	std::filesystem::u8path(TEXTBOX_REPO_ROOT) / "plugin" / "data" / "animations";
-if (std::filesystem::is_directory(dir))
-	return dir.generic_u8string();
+	const std::filesystem::path dir = std::filesystem::u8path(TEXTBOX_REPO_ROOT) / "plugin" / "data" / "animations";
+	if (std::filesystem::is_directory(dir))
+		return dir.generic_u8string();
 #endif
-return "";
+	return "";
 #else
-char *mod_file = obs_module_file("animations/sparkle.webp");
-const std::string base = mod_file ? mod_file : "";
-bfree(mod_file);
-if (!base.empty()) {
-	const std::filesystem::path dir = std::filesystem::u8path(base).parent_path();
-	if (std::filesystem::is_directory(dir)) {
-		std::string out = dir.generic_u8string();
-		while (!out.empty() && (out.back() == '/' || out.back() == '\\'))
-			out.pop_back();
-		return out;
+	char *mod_file = obs_module_file("animations/sparkle.webp");
+	const std::string base = mod_file ? mod_file : "";
+	bfree(mod_file);
+	if (!base.empty()) {
+		const std::filesystem::path dir = std::filesystem::u8path(base).parent_path();
+		if (std::filesystem::is_directory(dir)) {
+			std::string out = dir.generic_u8string();
+			while (!out.empty() && (out.back() == '/' || out.back() == '\\'))
+				out.pop_back();
+			return out;
+		}
 	}
-}
-return "";
+	return "";
 #endif
 }
 
-std::string render_template_html(const TextboxCard &card, const std::string &template_id,
-				 bool clear, const TextboxSettings &settings,
-				 const std::string &copy_dir)
+std::string render_template_html(const TextboxCard &card, const std::string &template_id, bool clear,
+				 const TextboxSettings &settings, const std::string &copy_dir)
 {
 	if (template_id.empty())
 		return "";
@@ -1077,8 +1040,7 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 	// ".html"-Endung. Fehlender Pfad -> "" (write_card fällt auf classic).
 	const std::string user_dir = templates_dir();
 	const std::string builtin_dir = builtin_templates_dir();
-	const bool ends_html = template_id.size() >= 5 &&
-		template_id.compare(template_id.size() - 5, 5, ".html") == 0;
+	const bool ends_html = template_id.size() >= 5 && template_id.compare(template_id.size() - 5, 5, ".html") == 0;
 	std::vector<std::string> candidates;
 	// IMP-S: relative Template-IDs werden zu harmlosen Namen normalisiert
 	// (kein '/', '\\', keine Traversal); absolute Pfade bleiben erlaubt
@@ -1087,8 +1049,8 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 		candidates.push_back(template_id);
 	std::string tid_safe;
 	for (unsigned char uc : template_id) {
-		if ((uc >= 'a' && uc <= 'z') || (uc >= 'A' && uc <= 'Z') ||
-		    (uc >= '0' && uc <= '9') || uc == '_' || uc == '-' || uc == '.')
+		if ((uc >= 'a' && uc <= 'z') || (uc >= 'A' && uc <= 'Z') || (uc >= '0' && uc <= '9') || uc == '_' ||
+		    uc == '-' || uc == '.')
 			tid_safe.push_back(static_cast<char>(uc));
 	}
 	const std::string dirs[] = {user_dir, builtin_dir};
@@ -1115,8 +1077,9 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 				if (insert_pos == std::string::npos)
 					insert_pos = out.rfind("</body>");
 				if (insert_pos != std::string::npos) {
-					const std::string style_block =
-						"<style>\n" + build_inject_css(card, settings, copy_dir) + "\n</style>\n";
+					const std::string style_block = "<style>\n" +
+									build_inject_css(card, settings, copy_dir) +
+									"\n</style>\n";
 					// IMP-U: Rainbow kommt als Variable aus build_inject_css;
 					// Template-Magie (Klassen/Pseudo-Elemente) liegt im HTML.
 					out.insert(insert_pos, style_block);
@@ -1215,21 +1178,19 @@ std::string card_html(const TextboxCard &card)
 	const int box_alpha = std::clamp(card.box_opacity, 0, 255);
 	const std::string box_rgba = format_rgba(card.box_color, 0xFFFFFFu, box_alpha);
 	const std::string text_rgba = format_rgba(card.text_color, 0x000000u, card.text_opacity);
-	const std::string tri_a_rgba = format_rgba(
-		card.corner_color_a.empty() ? "#fce647" : card.corner_color_a, 0xFCE647u, card.corner_opacity_a);
-	const std::string tri_b_rgba = format_rgba(
-		card.corner_color_b.empty() ? "#fce647" : card.corner_color_b, 0xFCE647u, card.corner_opacity_b);
+	const std::string tri_a_rgba = format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a,
+						   0xFCE647u, card.corner_opacity_a);
+	const std::string tri_b_rgba = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
+						   0xFCE647u, card.corner_opacity_b);
 
 	const bool visible = has_any_text(card);
 	std::string box_style = "background:" + box_rgba + ";";
 	if (!visible)
 		box_style += "opacity:0; pointer-events:none;";
 
-	const std::string lines_style =
-		"color:" + text_rgba + ";" + (visible ? "" : "opacity:0; pointer-events:none;");
+	const std::string lines_style = "color:" + text_rgba + ";" + (visible ? "" : "opacity:0; pointer-events:none;");
 
-	const std::string norm_anim =
-		card.anim_file.empty() ? std::string() : normalize_anim_src(card.anim_file);
+	const std::string norm_anim = card.anim_file.empty() ? std::string() : normalize_anim_src(card.anim_file);
 	const int show_anim = card.show_anim ? 1 : 0;
 
 	std::string html;
@@ -1582,8 +1543,8 @@ std::string last_push_update_json()
 	return g_last_push_update_json;
 }
 
-void push_update(obs_source_t *src, const TextboxCard &card, bool clear,
-		 const TextboxSettings &settings, const std::string &copy_dir)
+void push_update(obs_source_t *src, const TextboxCard &card, bool clear, const TextboxSettings &settings,
+		 const std::string &copy_dir)
 {
 	if (!src)
 		return;
@@ -1594,22 +1555,19 @@ void push_update(obs_source_t *src, const TextboxCard &card, bool clear,
 		format_rgba(card.box_color.empty() ? "#ffffff" : card.box_color, 0xFFFFFFu, card.box_opacity);
 	const std::string text_col =
 		format_rgba(card.text_color.empty() ? "#000000" : card.text_color, 0x000000u, card.text_opacity);
-	const std::string tri_col_a =
-		format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a, 0xFCE647u, card.corner_opacity_a);
-	const std::string tri_col_b =
-		format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b, 0xFCE647u, card.corner_opacity_b);
+	const std::string tri_col_a = format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a,
+						  0xFCE647u, card.corner_opacity_a);
+	const std::string tri_col_b = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
+						  0xFCE647u, card.corner_opacity_b);
 	const int box_opacity = clear ? 0 : (has_any_text(card) ? 1 : 0);
 	const int rainbow = card.rainbow_corners ? 1 : 0;
 	const std::string norm_anim = normalize_anim_src(card.anim_file, settings, copy_dir);
 	const int show_anim = card.show_anim ? 1 : 0;
 
 	QJsonObject obj;
-	obj.insert(QStringLiteral("zeile1"),
-		   clear ? QStringLiteral("") : QString::fromUtf8(card.zeile1.c_str()));
-	obj.insert(QStringLiteral("zeile2"),
-		   clear ? QStringLiteral("") : QString::fromUtf8(card.zeile2.c_str()));
-	obj.insert(QStringLiteral("zeile3"),
-		   clear ? QStringLiteral("") : QString::fromUtf8(card.zeile3.c_str()));
+	obj.insert(QStringLiteral("zeile1"), clear ? QStringLiteral("") : QString::fromUtf8(card.zeile1.c_str()));
+	obj.insert(QStringLiteral("zeile2"), clear ? QStringLiteral("") : QString::fromUtf8(card.zeile2.c_str()));
+	obj.insert(QStringLiteral("zeile3"), clear ? QStringLiteral("") : QString::fromUtf8(card.zeile3.c_str()));
 	const auto rows = effective_rows(card);
 	QJsonArray zeilen;
 	for (const auto &r : rows)
@@ -1648,8 +1606,7 @@ void push_update(obs_source_t *src, const TextboxCard &card, bool clear,
 	obj.insert(QStringLiteral("template_id"), QString::fromUtf8(card.template_id.c_str()));
 
 	const QByteArray json_bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact);
-	g_last_push_update_json.assign(json_bytes.constData(),
-				       static_cast<std::size_t>(json_bytes.size()));
+	g_last_push_update_json.assign(json_bytes.constData(), static_cast<std::size_t>(json_bytes.size()));
 
 #ifndef TEXTBOX_TEST_NO_OBS
 	proc_handler_t *ph = obs_source_get_proc_handler(src);
@@ -1671,8 +1628,7 @@ std::string sanitize_css_var_name(const std::string &raw)
 {
 	std::string core;
 	for (char ch : raw) {
-		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-		    (ch >= '0' && ch <= '9') || ch == '-')
+		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-')
 			core.push_back(ch);
 	}
 	while (!core.empty() && core[0] == '-')
@@ -1687,8 +1643,7 @@ std::string sanitize_css_value(const std::string &raw)
 {
 	std::string out;
 	for (char ch : raw) {
-		if (ch == ';' || ch == '{' || ch == '}' || ch == '<' ||
-		    ch == '\n' || ch == '\r')
+		if (ch == ';' || ch == '{' || ch == '}' || ch == '<' || ch == '\n' || ch == '\r')
 			continue;
 		out.push_back(ch);
 	}
@@ -1697,10 +1652,8 @@ std::string sanitize_css_value(const std::string &raw)
 	std::string low = out;
 	for (auto &ch : low)
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-	if (low.find("url(") != std::string::npos ||
-	    low.find("expression(") != std::string::npos ||
-	    low.find("javascript:") != std::string::npos ||
-	    low.find("vbscript:") != std::string::npos)
+	if (low.find("url(") != std::string::npos || low.find("expression(") != std::string::npos ||
+	    low.find("javascript:") != std::string::npos || low.find("vbscript:") != std::string::npos)
 		return {};
 	return out;
 }

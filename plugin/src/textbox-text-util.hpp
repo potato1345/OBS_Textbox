@@ -48,8 +48,7 @@ inline std::string trim_str(std::string_view sv)
 	while (start < sv.size()) {
 		if (is_ascii_space(static_cast<unsigned char>(sv[start]))) {
 			++start;
-		} else if (start + 1 < sv.size() &&
-			   static_cast<unsigned char>(sv[start]) == 0xC2 &&
+		} else if (start + 1 < sv.size() && static_cast<unsigned char>(sv[start]) == 0xC2 &&
 			   static_cast<unsigned char>(sv[start + 1]) == 0xA0) {
 			start += 2;
 		} else {
@@ -61,8 +60,7 @@ inline std::string trim_str(std::string_view sv)
 	while (end > start) {
 		if (is_ascii_space(static_cast<unsigned char>(sv[end - 1]))) {
 			--end;
-		} else if (end >= start + 2 &&
-			   static_cast<unsigned char>(sv[end - 2]) == 0xC2 &&
+		} else if (end >= start + 2 && static_cast<unsigned char>(sv[end - 2]) == 0xC2 &&
 			   static_cast<unsigned char>(sv[end - 1]) == 0xA0) {
 			end -= 2;
 		} else {
@@ -138,8 +136,7 @@ inline std::wstring utf8_to_wide(std::string_view sv)
 {
 	if (sv.empty())
 		return {};
-	const int len = MultiByteToWideChar(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()),
-					    nullptr, 0);
+	const int len = MultiByteToWideChar(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()), nullptr, 0);
 	if (len <= 0)
 		return {};
 	std::wstring out(static_cast<std::size_t>(len), L'\0');

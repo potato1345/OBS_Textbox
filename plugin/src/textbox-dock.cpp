@@ -191,7 +191,67 @@ static QColor tb_handle_idle_color()
 	return tb_palette::accent();
 }
 
-struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {} void set_square_size(int s) { if (sz_ != s) { sz_ = s; setFixedSize(bw(), s); } } /* Figma Runde 6: optionale feste Breite (Drag-Handle ~20 breit). */ void set_fixed_w(int w) { w_ = w; setFixedSize(bw(), sz_); } int bw() const { return w_ > 0 ? w_ : sz_; } protected: void showEvent(QShowEvent *e) override { QPushButton::showEvent(e); setFixedSize(bw(), sz_); } void resizeEvent(QResizeEvent *) override { if (width() != bw() || height() != sz_) setFixedSize(bw(), sz_); } void paintEvent(QPaintEvent *) override { QPainter p(this); p.setRenderHint(QPainter::Antialiasing); const QPalette pal = tb_palette::current(); /* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ /* Johanns Regel: keine Hover-/Press-/Fokus-Farbe — immer Normalzustand. */ const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_bg(pal); const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_border(pal); /* tbFlat = randlose Glyphe (kein Rahmen, keine Fuellung) — hat Vorrang. */ if (property("tbFlat").toBool()) { } else if (property("tbChip").toBool()) { /* Figma Group 1 (SVG): Chip = chip_bg + chip_border, Radius 4. */ p.setPen(QPen(tb_palette::chip_border(pal), 1)); p.setBrush(tb_palette::chip_bg(pal)); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); } else { p.setPen(QPen(bd, 1)); p.setBrush(bg); p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0); } if (!icon().isNull()) { const QPixmap pm = icon().pixmap(iconSize()); if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */ const QSizeF ls = pm.deviceIndependentSize(); p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm); } } } int sz_; int w_ = -1; };
+struct IconSquareButton : public QPushButton {
+	explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {}
+	void set_square_size(int s)
+	{
+		if (sz_ != s) {
+			sz_ = s;
+			setFixedSize(bw(), s);
+		}
+	} /* Figma Runde 6: optionale feste Breite (Drag-Handle ~20 breit). */
+	void set_fixed_w(int w)
+	{
+		w_ = w;
+		setFixedSize(bw(), sz_);
+	}
+	int bw() const { return w_ > 0 ? w_ : sz_; }
+
+protected:
+	void showEvent(QShowEvent *e) override
+	{
+		QPushButton::showEvent(e);
+		setFixedSize(bw(), sz_);
+	}
+	void resizeEvent(QResizeEvent *) override
+	{
+		if (width() != bw() || height() != sz_)
+			setFixedSize(bw(), sz_);
+	}
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		const QPalette pal = tb_palette::current();
+			/* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design). */ /* Johanns Regel: keine Hover-/Press-/Fokus-Farbe — immer Normalzustand. */
+		const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_bg(pal);
+		const QColor bd =
+			!isEnabled()
+				? tb_palette::button_disabled_bg(pal)
+				: tb_palette::button_border(
+					  pal); /* tbFlat = randlose Glyphe (kein Rahmen, keine Fuellung) — hat Vorrang. */
+		if (property("tbFlat").toBool()) {
+		} else if (property("tbChip")
+				   .toBool()) { /* Figma Group 1 (SVG): Chip = chip_bg + chip_border, Radius 4. */
+			p.setPen(QPen(tb_palette::chip_border(pal), 1));
+			p.setBrush(tb_palette::chip_bg(pal));
+			p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0);
+		} else {
+			p.setPen(QPen(bd, 1));
+			p.setBrush(bg);
+			p.drawRoundedRect(QRectF(0.5, 0.5, width() - 1.0, height() - 1.0), 4.0, 4.0);
+		}
+		if (!icon().isNull()) {
+			const QPixmap pm = icon().pixmap(iconSize());
+			if (!pm.isNull()) { /* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */
+				const QSizeF ls = pm.deviceIndependentSize();
+				p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm);
+			}
+		}
+	}
+	int sz_;
+	int w_ = -1;
+};
 
 // DragBar — Drag-fähige Leiste zum Verschieben von CSS-Variablen-Zeilen.
 // Ersetzt die Pfeil-Buttons up/down in add_row_edit.
@@ -203,7 +263,9 @@ struct IconSquareButton : public QPushButton { explicit IconSquareButton(int sz,
 class SplitHandle : public QWidget {
 public:
 	SplitHandle(int h, QWidget *parent, std::function<int()> getter, std::function<void(int)> setter)
-		: QWidget(parent), getter_(std::move(getter)), setter_(std::move(setter))
+		: QWidget(parent),
+		  getter_(std::move(getter)),
+		  setter_(std::move(setter))
 	{
 		setFixedWidth(5);
 		setFixedHeight(h);
@@ -276,8 +338,7 @@ static void tb_paint_continuous_handle_column(QWidget *frame, const QColor &idle
 	int y0 = -1;
 	int y1 = -1;
 	for (QWidget *h : frame->findChildren<QWidget *>()) {
-		if (h->parentWidget() != frame || !h->property("tbSplitHandle").toBool() ||
-		    !h->isVisible())
+		if (h->parentWidget() != frame || !h->property("tbSplitHandle").toBool() || !h->isVisible())
 			continue;
 		const QRect g = h->geometry();
 		if (cx < 0)
@@ -374,7 +435,10 @@ protected:
 class RowSortAnimator : public QObject {
 public:
 	RowSortAnimator(QWidget *frame, QVBoxLayout *layout, int first_row)
-		: QObject(frame), frame_(frame), layout_(layout), first_(first_row)
+		: QObject(frame),
+		  frame_(frame),
+		  layout_(layout),
+		  first_(first_row)
 	{
 		timer_.setInterval(16);
 		QObject::connect(&timer_, &QTimer::timeout, this, [this]() { tick(); });
@@ -593,12 +657,11 @@ private:
 
 class DragBar : public IconSquareButton {
 public:
-	RowSortAnimator *sorter = nullptr; // gesetzt: animierte Sortierung (commit erst beim Loslassen)
+	RowSortAnimator *sorter = nullptr;   // gesetzt: animierte Sortierung (commit erst beim Loslassen)
 	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
 	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
 	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
-	explicit DragBar(int btn_sz, QWidget *parent = nullptr)
-		: IconSquareButton(btn_sz, parent)
+	explicit DragBar(int btn_sz, QWidget *parent = nullptr) : IconSquareButton(btn_sz, parent)
 	{
 		setCursor(Qt::OpenHandCursor);
 		setAccessibleName(QStringLiteral("Zeile per Drag verschieben"));
@@ -729,7 +792,6 @@ QString normalize_template_id(const QString &raw)
 	return fi.completeBaseName();
 }
 
-
 } // namespace
 
 namespace {
@@ -746,7 +808,7 @@ namespace tb_metrics {
 // Johann 09.12 (Runde 14): Abstaende an die nativen OBS-Docks angeglichen
 // (Live-Messung OBS 33 Yami: Steuerung Dock-Rand -> Buttons 6, Button-Luecke 4;
 // PTZ Dock-Rand -> Buttons 4; Quellen-Toolbar ohne Innenrand).
-constexpr int kGap = 4;             // Header-Combos Profil|Suche, Toolbar-Chips (nativ 4; vorher 7)
+constexpr int kGap = 4; // Header-Combos Profil|Suche, Toolbar-Chips (nativ 4; vorher 7)
 // Runde 12: Header-/Toolbar-Band laufen ueber die VOLLE Dock-Breite (SVG x1..404,
 // contentsRect des Docks), die Karten bleiben eingerueckt (innere Flaeche x6.5,
 // rechts Scrollbar-Gutter). Card-Flucht (Karten-Item Pane-x 12..402 bei 428er
@@ -764,29 +826,30 @@ constexpr int kGap = 4;             // Header-Combos Profil|Suche, Toolbar-Chips
 // Gemessen wird die SICHTBARE Luecke (Pixel zwischen gemalten Kanten).
 // Runde 14: enger, wie die nativen Docks — Dock 6 (= Steuerung-Innenrand),
 // Karte 6, Section 4 (= native Button-Luecke). Vorher 8 / 10 / 9.
-constexpr int kSpaceDock = 6;     // Ebene 0 (muss gerade sein: Item-Spacing = Haelfte)
-constexpr int kSpaceCard = 6;     // Ebene 1
-constexpr int kSpaceSection = 4;  // Ebene 2
+constexpr int kSpaceDock = 6;    // Ebene 0 (muss gerade sein: Item-Spacing = Haelfte)
+constexpr int kSpaceCard = 6;    // Ebene 1
+constexpr int kSpaceSection = 4; // Ebene 2
 // Ebene 0: Karten-Item-Rect = Listen-Viewport-Padding + Item-Spacing (QListView
 // legt spacing() rund um jedes Item). Karte->Karte = 2*spacing.
 constexpr int kListItemSpacing = kSpaceDock / 2;
-constexpr int kListPadX = kSpaceDock - kListItemSpacing;      // Panel ohne Innenrand: Liste beginnt an der Dock-Innenkante
-constexpr int kListPadTop = kSpaceDock - kListItemSpacing;    // Header-Band -> erste Karte
+constexpr int kListPadX = kSpaceDock - kListItemSpacing;   // Panel ohne Innenrand: Liste beginnt an der Dock-Innenkante
+constexpr int kListPadTop = kSpaceDock - kListItemSpacing; // Header-Band -> erste Karte
 constexpr int kListPadBottom = kSpaceDock - kListItemSpacing; // letzte Karte -> Toolbar-Band (Mindesthoehe der Liste)
-constexpr int kCardWidthInset = 2 * (kListPadX + kListItemSpacing) + 2; // Item-sizeHint-Breite <= Item-Rect (2 px Reserve)
+constexpr int kCardWidthInset =
+	2 * (kListPadX + kListItemSpacing) + 2; // Item-sizeHint-Breite <= Item-Rect (2 px Reserve)
 // Fallback der Card-Flucht (TextboxDock-x, 1-px-Dock-Rahmen + Ebene 0; rechts + 12er Scrollbar).
 constexpr int kCardAnchorL = 1 + kSpaceDock;
 constexpr int kCardAnchorR = 1 + kSpaceDock + 12;
-constexpr int kStripPadX = 4;       // Header-Band: Innenrand wie natives PTZ-Dock (4; vorher 6)
-constexpr int kStripPadY = 4;       // Header-/Toolbar-Band h37 = 4 + 29 + 4 (vorher 41)
+constexpr int kStripPadX = 4; // Header-Band: Innenrand wie natives PTZ-Dock (4; vorher 6)
+constexpr int kStripPadY = 4; // Header-/Toolbar-Band h37 = 4 + 29 + 4 (vorher 41)
 // Runde 11: SVG-Verhaeltnis der beiden Header-Bars (x6.5..155.5 = 149 |
 // Gap 7 | x162.5..397.5 = 235) — proportional zur variablen Bandbreite.
 constexpr int kHeaderProfStretch = 149;   // Profil-Bar 149 (SVG)
 constexpr int kHeaderSearchStretch = 235; // Such-Bar 235 (SVG)
-constexpr int kBottomPadL = 4;      // Toolbar-Band: wie Header-Band (vorher 6)
+constexpr int kBottomPadL = 4;            // Toolbar-Band: wie Header-Band (vorher 6)
 constexpr int kBottomPadR = 4;
-constexpr int kBottomRightGap = 4;  // Toolbar: Import -> Zahnrad = kGap (vorher 9)
-constexpr int kUndoW = 90;          // Toolbar: „↶ Rückgängig" x43.5..133.5
+constexpr int kBottomRightGap = 4; // Toolbar: Import -> Zahnrad = kGap (vorher 9)
+constexpr int kUndoW = 90;         // Toolbar: „↶ Rückgängig" x43.5..133.5
 // Ebene 1 (Karte). Das Karten-Widget fuellt das Item-Rect exakt (QSS ::item padding 0).
 constexpr int kCardPad = kSpaceCard;      // Kartenrand -> Inhalt
 constexpr int kFrameGap = kSpaceCard;     // Bloecke untereinander
@@ -798,7 +861,7 @@ constexpr int kFramePadL = kSpaceSection;
 constexpr int kFramePadT = kSpaceSection;
 constexpr int kFramePadR = kSpaceSection;
 constexpr int kFramePadB = kSpaceSection;
-constexpr int kGroupPadL = kSpaceSection;   // VORLAGE
+constexpr int kGroupPadL = kSpaceSection; // VORLAGE
 constexpr int kGroupPadR = kSpaceSection;
 constexpr int kGroupRowGap = kSpaceSection; // VORLAGE: Feld | Download-Chip
 constexpr int kChipGap = kSpaceSection;     // Kopfzeile: „+" | Papierkorb
@@ -809,12 +872,12 @@ constexpr int kRuleColGap = kSpaceSection;  // Elemente einer Regelzeile
 // kleiner, damit die SICHTBARE Luecke Feld|Linie|Feld kSpaceSection bleibt.
 constexpr int kSplitW = 5;
 constexpr int kSplitLineInset = kSplitW / 2;
-constexpr int kChipExtraW = 1;      // Aktions-Chips 30 breit bei Hoehe 29 (ID-Zeile, Section, VORLAGE)
-constexpr int kRuleFieldExtra = 0;  // Wertfeld 29 hoch wie der Label-Chip
-constexpr int kIdChipW = 28;        // „ID"-Chip x12.5..40.5, direkt am ID-Feld (Gap 0)
-constexpr int kActionExtra = 2;     // Aktions-Buttons 31 = Bar 29 + 2
-constexpr int kDragHandleW = 23;    // Drag-Striche 23x2 fuellen das Widget (keine unsichtbare Randspalte)
-constexpr int kRuleLabelW = 72;     // Regel-Label-Chip x16.5..88.9 (Default ohne Split)
+constexpr int kChipExtraW = 1;     // Aktions-Chips 30 breit bei Hoehe 29 (ID-Zeile, Section, VORLAGE)
+constexpr int kRuleFieldExtra = 0; // Wertfeld 29 hoch wie der Label-Chip
+constexpr int kIdChipW = 28;       // „ID"-Chip x12.5..40.5, direkt am ID-Feld (Gap 0)
+constexpr int kActionExtra = 2;    // Aktions-Buttons 31 = Bar 29 + 2
+constexpr int kDragHandleW = 23;   // Drag-Striche 23x2 fuellen das Widget (keine unsichtbare Randspalte)
+constexpr int kRuleLabelW = 72;    // Regel-Label-Chip x16.5..88.9 (Default ohne Split)
 } // namespace tb_metrics
 
 /* Runde 11: Hoehe eines randlosen Felds IN einer gerahmten tbInsetBar. Die Bar
@@ -1176,12 +1239,12 @@ TextboxCard make_default_card(std::size_t i)
 class SearchReorderView : public QListView {
 public:
 	std::function<void(const std::string &, int)> reorder_cb; // (id, target_row)
-	std::function<void()> end_cb; // Release nach aktivem Drag → save + Rebuild
-	std::function<void(int)> select_cb; // Klick auf nicht-Handle-Zeile → Auswahl
-	std::function<void()> hide_popup_cb; // Callback zum Schließen des Popups
-	bool drag_pending = false; // Drag fand statt, Save noch offen
-	qreal drag_cursor_y_ = 0; // Cursor-Y im View während des Drags (Ghost-Folge)
-	QElapsedTimer anim_timer_; // Ease-Animation der mitrutschenden Zeilen
+	std::function<void()> end_cb;                             // Release nach aktivem Drag → save + Rebuild
+	std::function<void(int)> select_cb;                       // Klick auf nicht-Handle-Zeile → Auswahl
+	std::function<void()> hide_popup_cb;                      // Callback zum Schließen des Popups
+	bool drag_pending = false;                                // Drag fand statt, Save noch offen
+	qreal drag_cursor_y_ = 0;                                 // Cursor-Y im View während des Drags (Ghost-Folge)
+	QElapsedTimer anim_timer_;                                // Ease-Animation der mitrutschenden Zeilen
 	int anim_lo_ = -1, anim_hi_ = -1, anim_dir_ = 0;
 
 protected:
@@ -1199,8 +1262,7 @@ protected:
 	bool eventFilter(QObject *obj, QEvent *ev) override
 	{
 		// Viewport-MouseButtonRelease abfangen für Drag-Ende.
-		if (ev->type() == QEvent::MouseButtonRelease && obj == viewport() &&
-		    (drag_active_ || drag_pending)) {
+		if (ev->type() == QEvent::MouseButtonRelease && obj == viewport() && (drag_active_ || drag_pending)) {
 			auto *me = static_cast<QMouseEvent *>(ev);
 			if (me->button() == Qt::LeftButton) {
 				drag_active_ = false;
@@ -1283,7 +1345,8 @@ protected:
 			p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
 				   Qt::AlignVCenter | Qt::AlignLeft, text);
 			p.setPen(Qt::NoPen);
-			const QColor line_color = tb_palette::drag_line(tb_pal); // wie die Regelzeilen, aktivierungsunabhaengig
+			const QColor line_color =
+				tb_palette::drag_line(tb_pal); // wie die Regelzeilen, aktivierungsunabhaengig
 			p.setBrush(line_color);
 			const int x = r.right() - margin_right - handle_w;
 			const int cy = r.center().y();
@@ -1330,9 +1393,8 @@ protected:
 				if (target < 0)
 					target = (event->pos().y() < 0) ? 0 : model()->rowCount() - 1;
 				if (target >= 0 && target != drag_row_) {
-					const QString id_str = model()->index(drag_row_, 0)
-					       .data(Qt::UserRole)
-					       .toString();
+					const QString id_str =
+						model()->index(drag_row_, 0).data(Qt::UserRole).toString();
 					const std::string id = id_str.toStdString();
 					if (reorder_cb && !id.empty()) {
 						anim_lo_ = std::min(drag_row_, target);
@@ -1389,7 +1451,7 @@ protected:
 			event->accept();
 			return;
 		}
-		// Klick außerhalb Handle-Spalte: normale Auswahl, wenn 
+		// Klick außerhalb Handle-Spalte: normale Auswahl, wenn
 		// keine Drag-Aktivität in diesem Press/Release-Zyklus.
 		// Prüfe dass es ein gültiger, nicht-ausgeblendeter Zeilenklick ist
 		// und nicht in der Handle-Spalte
@@ -1452,8 +1514,7 @@ protected:
 					while (next >= 0 && next < model()->rowCount() && isRowHidden(next))
 						next += dir;
 					if (next >= 0 && next < model()->rowCount()) {
-						scrollTo(model()->index(next, 0),
-							 QAbstractItemView::PositionAtTop);
+						scrollTo(model()->index(next, 0), QAbstractItemView::PositionAtTop);
 						e->accept();
 						return true;
 					}
@@ -1581,7 +1642,7 @@ void SearchPopup::showEvent(QShowEvent *event)
 	// anderen Topmost-Fenstern (Rainmeter/Overlay) und Klicks/Hover laufen dort
 	// ins Leere. Explizit über alle Topmost-Fenster heben.
 	SetWindowPos(reinterpret_cast<HWND>(winId()), HWND_TOPMOST, 0, 0, 0, 0,
-	            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+		     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 #endif
 	QWidget::showEvent(event);
 }
@@ -1635,7 +1696,7 @@ void SearchPopup::mousePressEvent(QMouseEvent *event)
 	// viewport — Presse weiterleiten, damit Drag-Reorder & Auswahl funktionieren.
 	if (view_) {
 		QMouseEvent fwd(QEvent::MouseButtonPress, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
-			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
+				mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
 		QApplication::sendEvent(view_->viewport(), &fwd);
 	}
 	QWidget::mousePressEvent(event);
@@ -1645,7 +1706,7 @@ void SearchPopup::mouseReleaseEvent(QMouseEvent *event)
 {
 	if (view_) {
 		QMouseEvent fwd(QEvent::MouseButtonRelease, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
-			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
+				mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
 		QApplication::sendEvent(view_->viewport(), &fwd);
 	}
 	QWidget::mouseReleaseEvent(event);
@@ -1655,7 +1716,7 @@ void SearchPopup::mouseMoveEvent(QMouseEvent *event)
 {
 	if (view_) {
 		QMouseEvent fwd(QEvent::MouseMove, view_->viewport()->mapFromGlobal(mapToGlobal(event->pos())),
-			mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
+				mapToGlobal(event->pos()), event->button(), event->buttons(), event->modifiers());
 		QApplication::sendEvent(view_->viewport(), &fwd);
 	}
 	QWidget::mouseMoveEvent(event);
@@ -1688,10 +1749,7 @@ void SearchPopup::keyPressEvent(QKeyEvent *event)
 
 // ── SearchCombo implementation ────────────────────────────────────────────
 
-SearchCombo::SearchCombo(QWidget *parent)
-	: QComboBox(parent)
-{
-}
+SearchCombo::SearchCombo(QWidget *parent) : QComboBox(parent) {}
 
 void SearchCombo::setSearchPopup(SearchPopup *popup)
 {
@@ -1787,14 +1845,11 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 		if (sh.height() > 0)
 			pitch = sh.height();
 	}
-	const int capped =
-		std::clamp(std::abs(step), 1, pitch) * (step < 0 ? -1 : 1);
+	const int capped = std::clamp(std::abs(step), 1, pitch) * (step < 0 ? -1 : 1);
 	// Kumulierter Target: schnelle Wheel-Bursts ketten an der laufenden
 	// Animation weiter (simple glide), statt aus dem Zwischenwert neu zu
 	// springen — sonst wirkt jeder Burst als Sprung ans Ende (Johann 28.11).
-	const int base = (scroll_anim_ && scroll_anim_->state() == QTimeLine::Running)
-	               ? scroll_target_
-	               : bar->value();
+	const int base = (scroll_anim_ && scroll_anim_->state() == QTimeLine::Running) ? scroll_target_ : bar->value();
 	const int target = std::clamp(base - capped, bar->minimum(), bar->maximum());
 	scroll_target_ = target;
 	if (!scroll_anim_) {
@@ -1809,15 +1864,11 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 	const int start_v = bar->value();
 	// Vorherige Verbindungen trennen und neue mit aktuellem start_v anlegen
 	scroll_anim_->disconnect();
-	connect(scroll_anim_, &QTimeLine::frameChanged, this,
-		[start_v, target, bar](int frame) {
-			const int v = start_v + (target - start_v) * frame / 100;
-			bar->setValue(v);
-		});
-	connect(scroll_anim_, &QTimeLine::finished, this,
-		[bar, target]() {
-			bar->setValue(target);
-		});
+	connect(scroll_anim_, &QTimeLine::frameChanged, this, [start_v, target, bar](int frame) {
+		const int v = start_v + (target - start_v) * frame / 100;
+		bar->setValue(v);
+	});
+	connect(scroll_anim_, &QTimeLine::finished, this, [bar, target]() { bar->setValue(target); });
 	scroll_anim_->start();
 	event->accept();
 }
@@ -1971,23 +2022,24 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Top-Zeile auf einheitliche Button-Höhe wie die ID-Zeile (Johann 27.11: scaling off).
 	const int tb_btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): 29
 
-	profil_select_ = new BarAlignedCombo(tbTopRow); // Runde 10: Popup buendig an der Bar
+	profil_select_ = new BarAlignedCombo(tbTopRow);        // Runde 10: Popup buendig an der Bar
 	profil_select_->setFixedHeight(tb_inbar_h(tb_btn_sz)); // Runde 11: Bar 29 = Feld 27 + Rahmen
 	profil_select_->setAttribute(Qt::WA_StyledBackground, true);
 	profil_select_->setEditable(true);
 	profil_select_->setInsertPolicy(QComboBox::NoInsert);
 	profil_select_->setMinimumWidth(fontMetrics().averageCharWidth() * 11);
-	profil_select_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Combo darf Top-Row nicht ueber den Viewport druecken
-	profil_select_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed); // Johann 02.12: füllt Top-Row bis Karten-Rand (centered)
+	profil_select_->setSizeAdjustPolicy(
+		QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Combo darf Top-Row nicht ueber den Viewport druecken
+	profil_select_->setSizePolicy(QSizePolicy::Expanding,
+				      QSizePolicy::Fixed); // Johann 02.12: füllt Top-Row bis Karten-Rand (centered)
 	profil_select_->setAccessibleName(QStringLiteral("Schnellprofil-Wahl"));
 	profil_select_->setToolTip(
 		QStringLiteral("Schnellprofile-Liste (gespeicherte Karten-Sets, nicht Kartenfarben)"));
 	// c4: Combo-Text-Vollständigkeit + Popup-Item-Höhe
-	profil_select_->setStyleSheet(
-		QStringLiteral("QComboBox { padding: 2px 8px; }"
-			       "QComboBox QAbstractItemView { padding: 2px; }"
-			       "QComboBox QAbstractItemView::item { min-height: %1px; }")
-			.arg(fontMetrics().height() + 10));
+	profil_select_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"
+						     "QComboBox QAbstractItemView { padding: 2px; }"
+						     "QComboBox QAbstractItemView::item { min-height: %1px; }")
+					      .arg(fontMetrics().height() + 10));
 	if (QCompleter *c = profil_select_->completer()) {
 		c->setCaseSensitivity(Qt::CaseInsensitive);
 		c->setFilterMode(Qt::MatchContains);
@@ -2007,8 +2059,10 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	card_search_->setEditable(true);
 	card_search_->setInsertPolicy(QComboBox::NoInsert);
 	card_search_->setMinimumWidth(fontMetrics().averageCharWidth() * 10);
-	card_search_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: wie profil_select_
-	card_search_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed); // Johann 02.12: füllt Top-Row bis Karten-Rand (centered)
+	card_search_->setSizeAdjustPolicy(
+		QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: wie profil_select_
+	card_search_->setSizePolicy(QSizePolicy::Expanding,
+				    QSizePolicy::Fixed); // Johann 02.12: füllt Top-Row bis Karten-Rand (centered)
 	card_search_->setAccessibleName(QStringLiteral("Karten-Suche"));
 	// c4: Combo-Text-Vollständigkeit: Padding anpassen gegen Text-Cut unten.
 	card_search_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"));
@@ -2028,7 +2082,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		auto *order_view = new SearchReorderView();
 		order_view->setUniformItemSizes(true);
 		order_view->setSelectionBehavior(QAbstractItemView::SelectRows);
-		order_view->setAccessibleName(QStringLiteral("Kartenreihenfolge — Listeneinträge ziehen zum Verschieben"));
+		order_view->setAccessibleName(
+			QStringLiteral("Kartenreihenfolge — Listeneinträge ziehen zum Verschieben"));
 		// c4: Auswahlmenü-Texten unten nicht abgeschnitten — Item-Mindesthöhe setzen
 		order_view->setStyleSheet(
 			QStringLiteral("QListView::item { min-height: %1px; }").arg(fontMetrics().height() + 10));
@@ -2040,7 +2095,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		search_popup_->setView(order_view);
 		card_search_->setSearchPopup(search_popup_);
 		// View muss Popup schließen können (für hidePopup)
-		order_view->hide_popup_cb = [this]() { card_search_->hidePopup(); };
+		order_view->hide_popup_cb = [this]() {
+			card_search_->hidePopup();
+		};
 		// Topmost-Tool-Fenster: wechselt der User in ein anderes Programm, darf
 		// das Popup nicht ueber dessen Fenstern stehen bleiben. Kurz verzoegert
 		// und erneut geprueft, damit ein Fensterwechsel innerhalb von OBS
@@ -2157,7 +2214,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tbCardList_->setSelectionMode(QAbstractItemView::SingleSelection);
 	tbCardList_->setFocusPolicy(Qt::StrongFocus);
 	tbCardList_->setUniformItemSizes(false);
-	tbCardList_->setSpacing(tb_metrics::kListItemSpacing); // Johann 03.12: QListView::setItemWrapper randet jedes Karten-Widget mit +spacing (Qt ItemWidgetWrapper) — sichtbare Kartenlücke = 2*spacing = 8 wie Boxen-Abstand
+	tbCardList_->setSpacing(
+		tb_metrics::kListItemSpacing); // Johann 03.12: QListView::setItemWrapper randet jedes Karten-Widget mit +spacing (Qt ItemWidgetWrapper) — sichtbare Kartenlücke = 2*spacing = 8 wie Boxen-Abstand
 	tbCardList_->setContentsMargins(0, 0, 0, 0);
 	// Style-Default-Viewport-Margins (4,2) weg: sonst extra Luft über der ID-Zeile (Johann 27.11).
 	tbCardList_->set_viewport_margins(0, 0, 0, 0);
@@ -2167,8 +2225,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	// Figma Group 1: Karte x=6 / y=69 im Panel (x=1 / y=63) — oben Padding + Wrapper-Rand = kCardPad.
 	// Runde 13: Ebene 0 — Dock-Innenkante/Band -> Karte = Padding + Item-Spacing = kSpaceDock.
 	tbCardList_->setStyleSheet(
-		QStringLiteral("#OBSDock QListView#tbCardList { padding-left: %1px; padding-right: %1px; padding-top: %2px;"
-			       " padding-bottom: %3px; }")
+		QStringLiteral(
+			"#OBSDock QListView#tbCardList { padding-left: %1px; padding-right: %1px; padding-top: %2px;"
+			" padding-bottom: %3px; }")
 			.arg(tb_metrics::kListPadX)
 			.arg(tb_metrics::kListPadTop)
 			.arg(tb_metrics::kListPadBottom)); // Runde 13: sonst Theme-padding-bottom 2 -> unten 10 statt 8
@@ -2194,46 +2253,47 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		if (src == target_row)
 			return;
 		TextboxCard card = std::move(state_.cards[src]);
-			state_.cards.erase(state_.cards.begin() + src);
-			// Zielreihe ist eine Zeile im sichtbaren Modell: das Item soll am
-			// Drop-Ziel landen -> direkt an target_row einfügen (kein Dekrement).
-			state_.cards.insert(state_.cards.begin() + target_row, std::move(card));
-			// Live-Feedback während des Drags: Popup-Zeilen inplace umbauen
-			// (setItemText statt clear()+rebuild — sonst ~Sekunden pro Hover,
-			// weil jedes Reorder die ganze Liste + das Popup neu baut).
-			if (card_search_) {
-				// Fix 1: Suchtext sichern vor Modell-Manipulation — der
-				// Drag-Index des Users darf den Query nicht überschreiben.
-				const QString saved_search = card_search_->lineEdit()
-					? card_search_->lineEdit()->text() : QString();
-				const QSignalBlocker blocker(card_search_);
-				for (int i = 0; i < static_cast<int>(state_.cards.size()); ++i) {
-					if (i < card_search_->count()) {
-						const QString id_q = QString::fromUtf8(state_.cards[i].id.c_str());
-						card_search_->setItemText(i, card_search_label(id_q,
-						                               QString::fromUtf8(state_.cards[i].zeile3.c_str())));
-						// UserRole muss mitziehen, sonst greift der Drag beim
-						// zweiten Move die alte ID der Zeile (Kaskaden-Reorder).
-						card_search_->setItemData(i, id_q, Qt::UserRole);
-					}
+		state_.cards.erase(state_.cards.begin() + src);
+		// Zielreihe ist eine Zeile im sichtbaren Modell: das Item soll am
+		// Drop-Ziel landen -> direkt an target_row einfügen (kein Dekrement).
+		state_.cards.insert(state_.cards.begin() + target_row, std::move(card));
+		// Live-Feedback während des Drags: Popup-Zeilen inplace umbauen
+		// (setItemText statt clear()+rebuild — sonst ~Sekunden pro Hover,
+		// weil jedes Reorder die ganze Liste + das Popup neu baut).
+		if (card_search_) {
+			// Fix 1: Suchtext sichern vor Modell-Manipulation — der
+			// Drag-Index des Users darf den Query nicht überschreiben.
+			const QString saved_search = card_search_->lineEdit() ? card_search_->lineEdit()->text()
+									      : QString();
+			const QSignalBlocker blocker(card_search_);
+			for (int i = 0; i < static_cast<int>(state_.cards.size()); ++i) {
+				if (i < card_search_->count()) {
+					const QString id_q = QString::fromUtf8(state_.cards[i].id.c_str());
+					card_search_->setItemText(
+						i, card_search_label(
+							   id_q, QString::fromUtf8(state_.cards[i].zeile3.c_str())));
+					// UserRole muss mitziehen, sonst greift der Drag beim
+					// zweiten Move die alte ID der Zeile (Kaskaden-Reorder).
+					card_search_->setItemData(i, id_q, Qt::UserRole);
 				}
-				// Fix 1: currentIndex zurücksetzen und Suchtext wiederherstellen
-				if (card_search_->lineEdit() && !saved_search.isEmpty()) {
-					card_search_->setCurrentIndex(-1);
-					card_search_->lineEdit()->setText(saved_search);
-				}
-				// setRowHidden-Flags haften an Zeilenpositionen, Texte/IDs sind
-				// gerade gewandert -> Filter auf die neuen Inhalte neu anwenden.
-				apply_search_filter();
 			}
-		};
+			// Fix 1: currentIndex zurücksetzen und Suchtext wiederherstellen
+			if (card_search_->lineEdit() && !saved_search.isEmpty()) {
+				card_search_->setCurrentIndex(-1);
+				card_search_->lineEdit()->setText(saved_search);
+			}
+			// setRowHidden-Flags haften an Zeilenpositionen, Texte/IDs sind
+			// gerade gewandert -> Filter auf die neuen Inhalte neu anwenden.
+			apply_search_filter();
+		}
+	};
 	// SearchReorderView reorder_cb jetzt setzen
 	if (auto *ov = static_cast<SearchReorderView *>(card_search_->view())) {
 		ov->reorder_cb = reorder_cards;
 		// Release nach Drag: jetzt erst speichern + Kartenliste neu bauen.
 		ov->end_cb = [this]() {
-			const QString saved_search = card_search_ && card_search_->lineEdit()
-				? card_search_->lineEdit()->text() : QString();
+			const QString saved_search =
+				card_search_ && card_search_->lineEdit() ? card_search_->lineEdit()->text() : QString();
 			save_state();
 			tbCardList_->clear();
 			for (const auto &card : state_.cards)
@@ -2259,10 +2319,11 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		};
 	}
 	if (card_search_->lineEdit()) {
-		QObject::connect(card_search_->lineEdit(), &QLineEdit::textEdited, card_search_, [this](const QString &) {
-			apply_search_filter();
-			card_search_->showPopup();
-		});
+		QObject::connect(card_search_->lineEdit(), &QLineEdit::textEdited, card_search_,
+				 [this](const QString &) {
+					 apply_search_filter();
+					 card_search_->showPopup();
+				 });
 	}
 
 	content_layout->addWidget(tbCardList_, 1);
@@ -2274,7 +2335,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	bottom_toolbar->setSpacing(tb_metrics::kGap);
 
 	auto make_tool_btn = [this, content](const QString &obj_name, const char *icon_name,
-						 const QString &tooltip) -> QPushButton * {
+					     const QString &tooltip) -> QPushButton * {
 		auto *btn = new IconSquareButton(tb_bar_h(this), content); // Figma Group 1 (SVG): Footer-Chips 29x29
 		btn->setObjectName(obj_name);
 		btn->setIcon(palette_icon(icon_name));
@@ -2302,8 +2363,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 					  QStringLiteral("AI-Import / Datei-Import (CSV, XLSX, ZIP, Google)"));
 	/* 1.2.70: Zahnrad öffnet direkt das Einstellungen-Fenster (kein QMenu mehr);
 	 * Schnell-Profile, Vorlagen und Backup/Restore liegen dort als Tabs. */
-	auto *tool_settings = make_tool_btn(QStringLiteral("tbToolSettings"), "cogs.svg",
-					    QStringLiteral("Einstellungen (Vorlagen, Farbprofile, Schnell-Profile, Backup)"));
+	auto *tool_settings =
+		make_tool_btn(QStringLiteral("tbToolSettings"), "cogs.svg",
+			      QStringLiteral("Einstellungen (Vorlagen, Farbprofile, Schnell-Profile, Backup)"));
 
 	// Figma Runde 5 (Pixel-Messung): ALLE Footer-Elemente sind gerahmte inset-
 	// Chips (Radius 6) direkt auf dem Panel-Grund — keine gemeinsame Footer-Bar.
@@ -2313,7 +2375,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	tool_settings->setProperty("tbChip", true);
 	bottom_toolbar->addWidget(tool_add);
 	bottom_toolbar->addWidget(tool_undo);
-	bottom_toolbar->addStretch(1); // Johann 02.12: Import/Settings rechtsbuendig, Add/Undo links -> Rand symmetrisch
+	bottom_toolbar->addStretch(
+		1); // Johann 02.12: Import/Settings rechtsbuendig, Add/Undo links -> Rand symmetrisch
 	bottom_toolbar->addWidget(tool_import);
 	bottom_toolbar->addSpacing(tb_metrics::kBottomRightGap - tb_metrics::kGap); // Figma: Import->Zahnrad Gap 9
 	bottom_toolbar->addWidget(tool_settings);
@@ -2338,8 +2401,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		// Undo verfällt, statt diese Bearbeitung mit zurückzudrehen.
 		if (state_.undo_invalidate_if_stale()) {
 			tool_undo->setEnabled(false);
-			set_dock_status(QStringLiteral("Rückgängig nicht mehr möglich: seitdem wurde weiter bearbeitet"),
-					true);
+			set_dock_status(
+				QStringLiteral("Rückgängig nicht mehr möglich: seitdem wurde weiter bearbeitet"), true);
 			return;
 		}
 		std::vector<std::string> prev_ids;
@@ -2536,17 +2599,16 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		blog(LOG_WARNING, "[textbox] Orphan-Prune übersprungen (Zustand nicht zuverlässig geladen)");
 	}
 
-	const QString corrupt_note = corrupt_copy.isEmpty()
-					     ? QStringLiteral("Sicherung fehlgeschlagen")
-					     : QStringLiteral("gesichert als %1").arg(corrupt_copy);
+	const QString corrupt_note = corrupt_copy.isEmpty() ? QStringLiteral("Sicherung fehlgeschlagen")
+							    : QStringLiteral("gesichert als %1").arg(corrupt_copy);
 	if (recovered_from_bak) {
 		// Hauptdatei sofort wieder gültig machen (die beschädigte liegt als
 		// .corrupt-<Zeit> daneben; .bak wird dabei nicht rotiert, da die
 		// Vorgängerdatei kein gültiges JSON ist).
 		save_state();
 		startup_warning_ = QStringLiteral("Warnung: textbox-state.json war beschädigt (%1) — Vorversion aus "
-					       "textbox-state.json.bak geladen")
-					.arg(corrupt_note);
+						  "textbox-state.json.bak geladen")
+					   .arg(corrupt_note);
 		set_dock_status(startup_warning_, true);
 	} else if (!err.empty()) {
 		for (int i = 0; i < kDefaultCardCount; ++i) {
@@ -2556,7 +2618,8 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 		startup_warning_ = QStringLiteral("Warnung: textbox-state.json war beschädigt (%1)").arg(corrupt_note);
 		set_dock_status(startup_warning_, true);
 	} else if (load_suspect) {
-		startup_warning_ = QStringLiteral("Warnung: textbox-state.json enthielt keine Karten (%1)").arg(corrupt_note);
+		startup_warning_ =
+			QStringLiteral("Warnung: textbox-state.json enthielt keine Karten (%1)").arg(corrupt_note);
 		set_dock_status(startup_warning_, true);
 	} else if (!file_exists) {
 		for (int i = 0; i < kDefaultCardCount; ++i) {
@@ -2653,7 +2716,8 @@ void TextboxDock::refreshTheme()
 		if (auto *b = bar->findChild<QPushButton *>(QStringLiteral("tbToolSettings")))
 			b->setFixedSize(sz, sz);
 		if (auto *u = bar->findChild<QPushButton *>(QStringLiteral("tbToolUndo"))) {
-			if (auto *g = u->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"), Qt::FindDirectChildrenOnly))
+			if (auto *g = u->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"),
+							      Qt::FindDirectChildrenOnly))
 				static_cast<FixedHeightGuard *>(g)->set_height(u, sz);
 			else
 				u->setFixedHeight(sz);
@@ -2737,7 +2801,6 @@ bool TextboxDock::eventFilter(QObject *watched, QEvent *event)
 	return QFrame::eventFilter(watched, event);
 }
 
-
 TextboxDock::~TextboxDock()
 {
 	if (qApp)
@@ -2783,14 +2846,16 @@ QIcon TextboxDock::palette_icon(const char *name) const
 
 QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 {
-	const int btn_sz = tb_bar_h(this); // Figma Group 1 (SVG): Chips/Felder 29
-	const int fh = tb_bar_h(this); // Johann 01.12: alle Inputs/Dropdowns gleich groß wie die Icon-Buttons
+	const int btn_sz = tb_bar_h(this);  // Figma Group 1 (SVG): Chips/Felder 29
+	const int fh = tb_bar_h(this);      // Johann 01.12: alle Inputs/Dropdowns gleich groß wie die Icon-Buttons
 	auto *item = new QListWidgetItem(); // früh deklariert: refresh_item capturen ihn
 	// Johann 04.12: HandleLineWidget statt QWidget — durchgehende Idle-Linie der
 	// Breite-Anfasser-Spalte (nur paintEvent, keine Layout-Metrik geaendert).
 	auto *card_widget = new HandleLineWidget(this);
 	card_widget->setProperty("tbCardId", QString::fromUtf8(card.id.c_str()));
-	card_widget->setMinimumWidth(fontMetrics().averageCharWidth() * 18); // Johann 02.12: 28*acw≈490px war breiter als der 346px-Viewport -> ausgeklappte Karten liefen übers Dock
+	card_widget->setMinimumWidth(
+		fontMetrics().averageCharWidth() *
+		18); // Johann 02.12: 28*acw≈490px war breiter als der 346px-Viewport -> ausgeklappte Karten liefen übers Dock
 	// KEIN WA_TransparentForMouseEvents: sonst fallen alle Clicks durch die
 	// Karte durch in den Viewport (QListWidget-Selektion = blau, Edit-Felder
 	// und DragBars empfangen nie Mouse-Events — genau die gemeldeten Bugs).
@@ -2814,7 +2879,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	id_layout->setSpacing(tb_metrics::kIdRowGap); // Runde 13: Ebene 1
 	{
 		/* Farben aus dem Dock-QSS (Palette-abgeleitet); hier nur Groessen fixieren. */
-		id_bar->setStyleSheet(QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }").arg(btn_sz));
+		id_bar->setStyleSheet(
+			QStringLiteral("QPushButton { margin: 0px; padding: 0px; min-height: %1px; max-height: %1px; }")
+				.arg(btn_sz));
 	}
 
 	auto *id_prefix = new QLabel(QStringLiteral("ID"), id_bar);
@@ -2830,7 +2897,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	id_edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 	/* ID-Eingabe auf Button-Höhe begrenzen — sonst ragt das Feld über die
 	 * ID-Zeile hinaus und wirkt zu hoch (Johann, 27.11). */
-	id_edit->setFixedHeight(btn_sz); // Johann 01.12: exakt gleiche Höhe wie alle Buttons
+	id_edit->setFixedHeight(btn_sz);          // Johann 01.12: exakt gleiche Höhe wie alle Buttons
 	id_edit->setProperty("tbFieldBar", true); // Figma Runde 5: eigene inset-Feld-Bar
 
 	auto *style_toggle_btn = new IconSquareButton(btn_sz, id_bar);
@@ -2892,55 +2959,55 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			// Bearbeiten hebt ein vorheriges "Leeren" auf (Quelle zeigt wieder Text).
 			c->cleared = false;
 			push_card_live(*c, state_.settings);
-				}
-				mark_card_dirty_and_schedule(this, card_id);
-			};
+		}
+		mark_card_dirty_and_schedule(this, card_id);
+	};
 
-			auto refresh_item = [this, card_widget, item]() {
-				// Item-Höhe nach Expand/Collapse/Row-Änderung neu berechnen — sonst bleibt das
-				// Listen-Item auf alter Größe stehen und stretcht den Content (ID-Luft, Johann 27.11).
-				// Breiten-Cap: tbCardList malt Items bei sizeHint().width() und ignoriert den
-				// Viewport-Clip — ausgeklappte Regeln (17 Zeilen, HEX-Buttons) blähten die Karte
-				// auf 490px und der Inhalt lief übers Dock (Johann 02.12: Spacing/Overflow).
-				// Höhe bleibt ungecappt, Breite = Viewportbreite (ScrollArea passt sie ohnehin).
+	auto refresh_item = [this, card_widget, item]() {
+		// Item-Höhe nach Expand/Collapse/Row-Änderung neu berechnen — sonst bleibt das
+		// Listen-Item auf alter Größe stehen und stretcht den Content (ID-Luft, Johann 27.11).
+		// Breiten-Cap: tbCardList malt Items bei sizeHint().width() und ignoriert den
+		// Viewport-Clip — ausgeklappte Regeln (17 Zeilen, HEX-Buttons) blähten die Karte
+		// auf 490px und der Inhalt lief übers Dock (Johann 02.12: Spacing/Overflow).
+		// Höhe bleibt ungecappt, Breite = Viewportbreite (ScrollArea passt sie ohnehin).
+		card_widget->layout()->activate();
+		card_widget->updateGeometry();
+		// Johann 03.12 (Session 149): deterministische Breiten-Kappe auf Listenbreite-20 (fresh-Baseline 326px); contentsRect war nach Expand-Aufblaehung 334 und Collapse setzte sie nie zurueck.
+		const int vw = tbCardList_->width() - tb_metrics::kCardWidthInset;
+		QSize sh = card_widget->sizeHint();
+		if (vw > 0)
+			sh.setWidth(vw);
+		item->setSizeHint(sh);
+		update_card_list_height();
+		tbCardList_->viewport()->update();
+		// Frisch eingefuegte Widgets (neue Regelzeile) sind erst nach dem
+		// naechsten Event-Loop gepolisht/sichtbar -> sizeHint war noch alt und
+		// die Karte quetschte die Zeilen. Einmal nachmessen; Item ueber das
+		// Widget suchen (ein Rebuild kann das Item inzwischen geloescht haben).
+		// QLayout::addChildWidget zeigt neue Kinder erst per Queued-Call; deshalb
+		// im naechsten Loop UND kurz danach messen.
+		const auto remeasure = [this, card_widget]() {
+			for (int i = 0; i < tbCardList_->count(); ++i) {
+				QListWidgetItem *it = tbCardList_->item(i);
+				if (tbCardList_->itemWidget(it) != card_widget)
+					continue;
 				card_widget->layout()->activate();
 				card_widget->updateGeometry();
-				// Johann 03.12 (Session 149): deterministische Breiten-Kappe auf Listenbreite-20 (fresh-Baseline 326px); contentsRect war nach Expand-Aufblaehung 334 und Collapse setzte sie nie zurueck.
-				const int vw = tbCardList_->width() - tb_metrics::kCardWidthInset;
-				QSize sh = card_widget->sizeHint();
-				if (vw > 0)
-					sh.setWidth(vw);
-				item->setSizeHint(sh);
-				update_card_list_height();
-				tbCardList_->viewport()->update();
-				// Frisch eingefuegte Widgets (neue Regelzeile) sind erst nach dem
-				// naechsten Event-Loop gepolisht/sichtbar -> sizeHint war noch alt und
-				// die Karte quetschte die Zeilen. Einmal nachmessen; Item ueber das
-				// Widget suchen (ein Rebuild kann das Item inzwischen geloescht haben).
-				// QLayout::addChildWidget zeigt neue Kinder erst per Queued-Call; deshalb
-				// im naechsten Loop UND kurz danach messen.
-				const auto remeasure = [this, card_widget]() {
-					for (int i = 0; i < tbCardList_->count(); ++i) {
-						QListWidgetItem *it = tbCardList_->item(i);
-						if (tbCardList_->itemWidget(it) != card_widget)
-							continue;
-						card_widget->layout()->activate();
-						card_widget->updateGeometry();
-						QSize sh2 = card_widget->sizeHint();
-						const int vw2 = tbCardList_->width() - tb_metrics::kCardWidthInset;
-						if (vw2 > 0)
-							sh2.setWidth(vw2);
-						if (sh2 != it->sizeHint()) {
-							it->setSizeHint(sh2);
-							update_card_list_height();
-							tbCardList_->viewport()->update();
-						}
-						break;
-					}
-				};
-				QTimer::singleShot(0, card_widget, remeasure);
-				QTimer::singleShot(60, card_widget, remeasure);
-			};
+				QSize sh2 = card_widget->sizeHint();
+				const int vw2 = tbCardList_->width() - tb_metrics::kCardWidthInset;
+				if (vw2 > 0)
+					sh2.setWidth(vw2);
+				if (sh2 != it->sizeHint()) {
+					it->setSizeHint(sh2);
+					update_card_list_height();
+					tbCardList_->viewport()->update();
+				}
+				break;
+			}
+		};
+		QTimer::singleShot(0, card_widget, remeasure);
+		QTimer::singleShot(60, card_widget, remeasure);
+	};
 
 	// Titel leer: der Header ist lbl_rows (mit Buttons). Der QGroupBox-Titel war ein
 	// Duplikat der Zeile und blähte den Bereich unter der ID-Eingabe (Johann 27.11).
@@ -2949,9 +3016,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	// nur padding-top:0 reichte nicht (Lücke zur nächsten Box 30px statt 8px, Johann
 	// 03.12: "Spacing zwischen Boxen nicht gleich"). Voll override: Rand = Layout-margin.
 	// Figma Group 1 (SVG): Section-Frame = card_bg + chip_border, Radius 4.
-	rows_frame->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; background-color: %2; }")
-					  .arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg())));
+	rows_frame->setStyleSheet(
+		QStringLiteral(
+			"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; background-color: %2; }")
+			.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg())));
 	rows_frame->setProperty("tbNoHeaderBar", true); // Figma (SVG): nur die Pill, keine Kopfzeilen-Bar
 	// Vertikal nie über sizeHint wachsen — Item-Stretch darf Zeilen nicht auseinanderziehen.
 	rows_frame->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -2969,12 +3037,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	rows_bar->setSpacing(tb_metrics::kChipGap); // Runde 13: Ebene 2
 	// Johann 03.12: Collapse-Zustand pro Karte persistent — rebuild_rows
 	// darf Aus-/Einklappt nicht zurücksetzen (halb-leere Box + Reset-Bug).
-	auto rows_collapsed = std::make_shared<bool>(
-		m_rows_collapsed.value(QString::fromStdString(card_id), false));
-	auto *lbl_rows = make_section_toolbtn(
-		*rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
-		                : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"),
-		rows_frame);
+	auto rows_collapsed = std::make_shared<bool>(m_rows_collapsed.value(QString::fromStdString(card_id), false));
+	auto *lbl_rows = make_section_toolbtn(*rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
+							      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"),
+					      rows_frame);
 	lbl_rows->setToolTip(QStringLiteral("Spezifische CSS-Regeln ein-/ausklappen"));
 	lbl_rows->setProperty("tbPill", true); // Figma (SVG): Pill pill_bg, randlos
 	auto *row_add_btn = new IconSquareButton(btn_sz, rows_frame);
@@ -3009,17 +3075,16 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto value_edits = std::make_shared<std::vector<QLineEdit *>>();
 	auto move_btns = std::make_shared<std::vector<QWidget *>>();
 
-	connect(lbl_rows, &QToolButton::clicked, rows_frame,
-		[this, card_id, rows_collapsed, lbl_rows]() {
-			*rows_collapsed = !*rows_collapsed;
-			m_rows_collapsed[QString::fromStdString(card_id)] = *rows_collapsed;
-			const QString title = *rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
+	connect(lbl_rows, &QToolButton::clicked, rows_frame, [this, card_id, rows_collapsed, lbl_rows]() {
+		*rows_collapsed = !*rows_collapsed;
+		m_rows_collapsed[QString::fromStdString(card_id)] = *rows_collapsed;
+		const QString title = *rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
 						      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN");
-			lbl_rows->setText(title);
-			// Johann 03.12: kompletter Rebuild — Item-Höhe folgt dem neuen
-			// sizeHint (versteckte Zeilen allein schrumpfen die Hint nicht).
-			rebuild_deferred();
-		});
+		lbl_rows->setText(title);
+		// Johann 03.12: kompletter Rebuild — Item-Höhe folgt dem neuen
+		// sizeHint (versteckte Zeilen allein schrumpfen die Hint nicht).
+		rebuild_deferred();
+	});
 
 	auto collect_rows = [this, card_id, label_edits, value_edits]() -> bool {
 		TextboxCard *c = find_card_mut(card_id);
@@ -3040,9 +3105,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		return true;
 	};
 
-	auto add_row_edit = [this, card_id, card_widget, rows_frame, rows_layout, rows_sorter, rows_collapsed, move_btns, collect_rows,
-		     label_edits, value_edits, schedule_save, fh,
-		     btn_sz](const QString &label, const QString &value) {
+	auto add_row_edit = [this, card_id, card_widget, rows_frame, rows_layout, rows_sorter, rows_collapsed,
+			     move_btns, collect_rows, label_edits, value_edits, schedule_save, fh,
+			     btn_sz](const QString &label, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
 		// Runde 13: Ebene 2 — Label-Chip | Trennlinie | Wertfeld | Striche, sichtbar je
@@ -3052,8 +3117,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
 		ledit->setToolTip(QStringLiteral(
 			"CSS-Variablenname dieser Zeile (mit -- Präfix). Im gerenderten HTML als var(--…) referenzierbar; leer/ohne -- => --zeile-N."));
-		ledit->setFixedWidth(m_split_rows_px > 0 ? m_split_rows_px
-			: tb_metrics::kRuleLabelW);
+		ledit->setFixedWidth(m_split_rows_px > 0 ? m_split_rows_px : tb_metrics::kRuleLabelW);
 		ledit->setFixedHeight(fh);
 		// Figma Runde 4: Regel-Name als gerahmter inset-Chip (dock_qss tbChip).
 		ledit->setProperty("tbChip", true);
@@ -3064,13 +3128,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		vedit->setFixedHeight(fh + tb_metrics::kRuleFieldExtra);
 		vedit->setProperty("tbFieldBar", true);
 		// Johann 03.12: verticaler Drag-Strich zwischen Regel-Name und Wert-Box.
-		auto *split = new SplitHandle(fh, card_widget,
-			[ledit]() { return ledit->width(); },
+		auto *split = new SplitHandle(
+			fh, card_widget, [ledit]() { return ledit->width(); },
 			[this, ledit, card_widget, rows_frame](int w) {
 				const int cw = std::clamp(w, 24, card_widget->width() - 150);
 				// Johann 03.12: eine Zeile ziehen => alle Regelzeilen der Karte
 				// bekommen sofort exakt dieselbe Breite (alle gleich groß).
-				for (auto *e : card_widget->findChildren<QLineEdit*>())
+				for (auto *e : card_widget->findChildren<QLineEdit *>())
 					if (e->placeholderText() == QStringLiteral("--zeile-N"))
 						e->setFixedWidth(cw);
 				m_split_rows_px = cw;
@@ -3153,8 +3217,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	// Sucheintrag folgt zeile3 (gleiche Regel wie refresh_top_row) — nicht dem
 	// Text der zuletzt bearbeiteten Zeile.
-	auto wire_row_edits = [this, card_id, label_edits, value_edits, schedule_save,
-			       collect_rows](QLineEdit *ledit, QLineEdit *vedit) {
+	auto wire_row_edits = [this, card_id, label_edits, value_edits, schedule_save, collect_rows](QLineEdit *ledit,
+												     QLineEdit *vedit) {
 		connect(ledit, &QLineEdit::textChanged, this, [schedule_save, collect_rows](const QString &) {
 			if (collect_rows())
 				schedule_save();
@@ -3180,7 +3244,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	}
 
 	connect(row_add_btn, &QPushButton::clicked, this,
-		[this, card_id, label_edits, value_edits, add_row_edit, wire_row_edits, collect_rows, schedule_save, refresh_item]() {
+		[this, card_id, label_edits, value_edits, add_row_edit, wire_row_edits, collect_rows, schedule_save,
+		 refresh_item]() {
 			if (label_edits->size() >= kMaxCardRows)
 				return;
 			const size_t idx = label_edits->size();
@@ -3193,10 +3258,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				schedule_save();
 			update_search_entry(card_id);
 			refresh_item();
-			});
+		});
 
 	connect(row_del_btn, &QPushButton::clicked, this,
-		[this, card_id, label_edits, value_edits, move_btns, rows_layout, collect_rows, schedule_save, refresh_item]() {
+		[this, card_id, label_edits, value_edits, move_btns, rows_layout, collect_rows, schedule_save,
+		 refresh_item]() {
 			if (label_edits->size() <= 1)
 				return;
 			// Letzte Zeilen-HLayout entfernen (Header-Layout bleibt index 0).
@@ -3218,7 +3284,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				schedule_save();
 			update_search_entry(card_id);
 			refresh_item();
-			});
+		});
 
 	// Zeilen-Umordnung: vertauscht Inhalte zweier Reihen und die Edit-Pointer.
 	auto *style_section = new QFrame(card_widget);
@@ -3241,9 +3307,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_frame->setObjectName(QStringLiteral("tbCssRules"));
 	css_frame->setAttribute(Qt::WA_StyledBackground, true);
 	// Voll-padding/margin-override wie rows_frame — einheitliche 8px Boxabstände (Johann 03.12).
-	css_frame->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; background-color: %2; }")
-					 .arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg())));
+	css_frame->setStyleSheet(
+		QStringLiteral(
+			"QGroupBox { padding: 0px; margin: 0px; border: 1px solid %1; border-radius: 4px; background-color: %2; }")
+			.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg())));
 	css_frame->setProperty("tbNoHeaderBar", true); // Figma (SVG): nur die Pill, keine Kopfzeilen-Bar
 	auto *css_layout = new QVBoxLayout(css_frame);
 	// Figma Group 1 (SVG): eingeklappt h39 (y274..313), Pill y278.5 — wie rows_frame.
@@ -3255,12 +3322,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	auto *css_bar = new QHBoxLayout();
 	css_bar->setContentsMargins(0, 0, 0, 0);
 	css_bar->setSpacing(tb_metrics::kChipGap); // Runde 13: Ebene 2
-	auto css_collapsed = std::make_shared<bool>(
-		m_css_collapsed.value(QString::fromStdString(card_id), true));
-	auto *lbl_css = make_section_toolbtn(
-		*css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
-		               : QStringLiteral("▼ GENERELLE CSS-REGELN"),
-		css_frame);
+	auto css_collapsed = std::make_shared<bool>(m_css_collapsed.value(QString::fromStdString(card_id), true));
+	auto *lbl_css = make_section_toolbtn(*css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
+							    : QStringLiteral("▼ GENERELLE CSS-REGELN"),
+					     css_frame);
 	lbl_css->setToolTip(QStringLiteral("CSS-Regeln ein-/ausklappen"));
 	lbl_css->setProperty("tbPill", true); // Figma (SVG): Pill pill_bg, randlos
 	auto *css_add_btn = new IconSquareButton(btn_sz, css_frame);
@@ -3332,7 +3397,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		QPalette pal = btn->palette();
 		pal.setColor(QPalette::Button, col);
 		pal.setColor(QPalette::ButtonText,
-			     light ? QColor(Qt::black) : QColor(Qt::white)); // Kontrasttext auf Kartenfarbe (Inhalt, kein UI-Theme)
+			     light ? QColor(Qt::black)
+				   : QColor(Qt::white)); // Kontrasttext auf Kartenfarbe (Inhalt, kein UI-Theme)
 		btn->setPalette(pal);
 		btn->setAutoFillBackground(true);
 	};
@@ -3365,7 +3431,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		*css_collapsed = !*css_collapsed;
 		m_css_collapsed[QString::fromStdString(card_id)] = *css_collapsed;
 		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
-			: QStringLiteral("▼ GENERELLE CSS-REGELN");
+						     : QStringLiteral("▼ GENERELLE CSS-REGELN");
 		lbl_css->setText(title);
 		// Johann 03.12: Collapse/Expand baut die Box komplett neu auf (halb leere Box gefixt).
 		rebuild_deferred();
@@ -3411,7 +3477,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			hl->setContentsMargins(0, 0, 0, 0);
 			hl->setSpacing(tb_metrics::kRuleColGap); // Runde 13: Ebene 2 (Regler | Zahl)
 			auto *slider = new QSlider(Qt::Horizontal, row);
-			row->setMinimumWidth(fontMetrics().averageCharWidth() * 7); // Johann 01.12: Slider-Zeile passt ins Dock
+			row->setMinimumWidth(fontMetrics().averageCharWidth() *
+					     7); // Johann 01.12: Slider-Zeile passt ins Dock
 			slider->setRange(0, 255);
 			bool ok = false;
 			const int v = value.toInt(&ok);
@@ -3437,7 +3504,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			// Runde 13: Aussenhoehe fh wie Name/Typ/Striche (die generische QPushButton-
 			// QSS machte den HEX-Button 31 hoch -> Zeile 31, Zeilenabstand 11 statt 9).
 			new FixedHeightGuard(btn, fh);
-			btn->setMinimumWidth(fontMetrics().averageCharWidth() * 5); // Johann 02.12: HEX-Button kleiner, kein Overflow
+			btn->setMinimumWidth(fontMetrics().averageCharWidth() *
+					     5); // Johann 02.12: HEX-Button kleiner, kein Overflow
 			paint_color_swatch(btn, hex);
 			QObject::connect(btn, &QPushButton::clicked, btn, [btn, on_change, paint_color_swatch]() {
 				const QColor chosen = QColorDialog::getColor(QColor(btn->text()), btn);
@@ -3462,11 +3530,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				combo->addItem(value);
 			combo->setCurrentText(value.isEmpty() ? QStringLiteral("8px") : value);
 			combo->setFixedHeight(fh);
-			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 6); // Johann 01.12: Wert-Dropdown auto-breit
-			combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Begrenzung statt sizeHint-Minimum
+			combo->setMinimumWidth(fontMetrics().averageCharWidth() *
+					       6); // Johann 01.12: Wert-Dropdown auto-breit
+			combo->setSizeAdjustPolicy(
+				QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Begrenzung statt sizeHint-Minimum
 			combo->setMinimumContentsLength(4);
 			QObject::connect(combo, &QComboBox::currentTextChanged, combo,
-					[on_change](const QString &) { on_change(); });
+					 [on_change](const QString &) { on_change(); });
 			return {combo, [combo]() {
 					return combo->currentText();
 				}};
@@ -3484,8 +3554,10 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			// Skalierungs-Dropdown: 1x..12x, Wert als nackte Zahl.
 			auto *combo = new QComboBox(css_frame);
 			combo->setFixedHeight(fh);
-			combo->setMinimumWidth(fontMetrics().averageCharWidth() * 6); // Johann 01.12: Wert-Dropdown auto-breit
-			combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Begrenzung statt sizeHint-Minimum
+			combo->setMinimumWidth(fontMetrics().averageCharWidth() *
+					       6); // Johann 01.12: Wert-Dropdown auto-breit
+			combo->setSizeAdjustPolicy(
+				QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: Begrenzung statt sizeHint-Minimum
 			combo->setMinimumContentsLength(4);
 			const int kScaleValues[] = {1, 2, 3, 4, 6, 8, 10, 12};
 			int sidx = 2; // Default "3x"
@@ -3544,9 +3616,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			}};
 	};
 
-	auto make_rule_row = [this, fh, btn_sz, css_frame, css_layout, css_sorter, css_rows, css_var_model, build_value_widget, collect_css,
-			      set_dragged,
-			      schedule_save,
+	auto make_rule_row = [this, fh, btn_sz, css_frame, css_layout, css_sorter, css_rows, css_var_model,
+			      build_value_widget, collect_css, set_dragged, schedule_save,
 			      css_collapsed](const QString &name, const QString &type, const QString &value) {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
@@ -3558,8 +3629,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		// Johann 03.12: festes Name-Feld — bei Typwechsel (0-255 -> px -> 0-255)
 		// durfte das Feld sich nie mitumstellen; alle Zeilen bekommen exakt
 		// dieselbe Breite.
-		nedit->setFixedWidth(m_split_css_px > 0 ? m_split_css_px
-			: fontMetrics().averageCharWidth() * 10);
+		nedit->setFixedWidth(m_split_css_px > 0 ? m_split_css_px : fontMetrics().averageCharWidth() * 10);
 		nedit->setFixedHeight(fh);
 		// Runde 13: Namensanfang sichtbar — QLineEdit scrollt nach setText zum
 		// Cursor am Ende (lange Namen zeigten nur „-color-text"). Cursor an den
@@ -3572,14 +3642,18 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		nedit->setCompleter(comp);
 		nedit->setAccessibleName(QStringLiteral("Name der CSS-Regel %1").arg(name));
 		auto *tcombo = new QComboBox(css_frame);
-		tcombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: AdjustToContents machte Min-Breite = sizeHint -> Overflow
+		tcombo->setSizeAdjustPolicy(
+			QComboBox::AdjustToMinimumContentsLengthWithIcon); // Johann 02.12: AdjustToContents machte Min-Breite = sizeHint -> Overflow
 		tcombo->setMinimumContentsLength(6);
 		// Johann 01.12: QComboBox hat minimumSize 0 — im schmalen Dock wurde der Typ-Dropdown
 		// auf 0 px gepresst und verschwand. Festes Minimum hält ihn sichtbar.
-		tcombo->setMinimumWidth(fontMetrics().averageCharWidth() * 7 + 12); // Johann 02.12: kleineres Minimum — ausgeklappte Zeilen passen jetzt ins Dock
+		tcombo->setMinimumWidth(
+			fontMetrics().averageCharWidth() * 7 +
+			12); // Johann 02.12: kleineres Minimum — ausgeklappte Zeilen passen jetzt ins Dock
 		// Johann 03.12: feste Breite — der Auto-Adjust auf den aktuellen Text
 		// ("px" vs "0-255") verschob sonst die Nachbarfelder.
-		tcombo->setFixedWidth(fontMetrics().horizontalAdvance(QStringLiteral("0-255")) + fontMetrics().averageCharWidth() + 18);
+		tcombo->setFixedWidth(fontMetrics().horizontalAdvance(QStringLiteral("0-255")) +
+				      fontMetrics().averageCharWidth() + 18);
 		tcombo->setFixedHeight(fh);
 		tcombo->setToolTip(QStringLiteral(
 			"Wert-Eingarte: Text, Zahl 0-255 (Regler), HEX (Farbpicker), px (Dropdown), Bool, Enum (Dropdown), Datei (Picker)"));
@@ -3614,13 +3688,13 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			r.value_widget->hide();
 		}
 		// Johann 03.12: verticaler Drag-Strich zwischen Regel-Name und Wert-Box.
-		auto *split = new SplitHandle(fh, css_frame,
-			[nedit]() { return nedit->width(); },
+		auto *split = new SplitHandle(
+			fh, css_frame, [nedit]() { return nedit->width(); },
 			[this, nedit, css_frame](int w) {
 				const int cw = std::clamp(w, 24, css_frame->width() - 170);
 				// Johann 03.12: eine Zeile ziehen => alle generellen CSS-Zeilen
 				// der Sektion bekommen sofort exakt dieselbe Breite.
-				for (auto *e : css_frame->findChildren<QLineEdit*>())
+				for (auto *e : css_frame->findChildren<QLineEdit *>())
 					if (e->placeholderText() == QStringLiteral("--variable"))
 						e->setFixedWidth(cw);
 				m_split_css_px = cw;
@@ -3640,7 +3714,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		row->addSpacing(tb_metrics::kRuleColGap);
 		// Drag-Handle für Regelzeilen (Johann 28.11: verschiebbar machen).
 		auto *css_drag = new DragBar(btn_sz, css_frame);
-		css_drag->set_fixed_w(tb_metrics::kDragHandleW); // Runde 13: wie SPEZIFISCHE (Striche fuellen das Widget)
+		css_drag->set_fixed_w(
+			tb_metrics::kDragHandleW); // Runde 13: wie SPEZIFISCHE (Striche fuellen das Widget)
 		css_drag->sorter = css_sorter;
 		css_drag->setToolTip(QStringLiteral("Ziehen: CSS-Regel nach oben oder unten verschieben"));
 		css_drag->row_index_cb = [css_rows, nedit]() {
@@ -3695,47 +3770,48 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		// Johann 03.12: currentIndexChanged statt textActivated — Tastatur
 		// (Down/Up im Dropdown) feuert textActivated nicht, sonst bleibt
 		// das alte Wert-Widget stehen und der Typ wird nicht gespeichert.
-		QObject::connect(tcombo, &QComboBox::currentIndexChanged, css_frame,
-		 [css_rows, build_value_widget, collect_css, schedule_save, nedit](int) {
-				 // Zeiger-Suche statt captured idx — nach Drag-Tausch ist der
-				 // alte Index stale und würde die falsche Zeile neu aufbauen.
-				 size_t k = 0;
-				 bool found = false;
-				 for (; k < css_rows->size(); ++k)
-					 if ((*css_rows)[k].name_edit == nedit) {
+		QObject::connect(
+			tcombo, &QComboBox::currentIndexChanged, css_frame,
+			[css_rows, build_value_widget, collect_css, schedule_save, nedit](int) {
+				// Zeiger-Suche statt captured idx — nach Drag-Tausch ist der
+				// alte Index stale und würde die falsche Zeile neu aufbauen.
+				size_t k = 0;
+				bool found = false;
+				for (; k < css_rows->size(); ++k)
+					if ((*css_rows)[k].name_edit == nedit) {
 						found = true;
 						break;
 					}
-				 if (!found)
+				if (!found)
 					return;
-				 CssRuleRow &rr = css_rows->at(k);
-					 const QString old = rr.getter();
-					 QWidget *oldw = rr.value_widget;
-					 QHBoxLayout *lay = rr.row_layout;
-					 const int pos = lay ? lay->indexOf(oldw) : -1;
-					 auto oc = [collect_css, schedule_save]() {
-						 if (collect_css())
-							 schedule_save();
-					 };
-					 auto built2 =
-						 build_value_widget(rr.type_combo->currentData().toString(), old, oc);
-					 rr.value_widget = built2.first;
-					 rr.getter = built2.second;
-					 // isHidden statt isVisible: bei ausgeblendetem Dock ist isVisible()
-					 // immer false -> neues Wert-Widget blieb nach Reopen versteckt.
-					 rr.value_widget->setVisible(!rr.name_edit->isHidden());
-					 if (rr.value_widget->inherits("QComboBox"))
-						 rr.value_widget->setAccessibleName(
-							 QStringLiteral("Wert der CSS-Regel %1").arg(rr.name_edit->text()));
-					 if (lay && pos >= 0)
-						 lay->insertWidget(pos, built2.first, 1, Qt::AlignVCenter);
-					 oldw->deleteLater();
-					 // Typwechsel speichern (vorher nur UI — nach Neustart kam der alte Typ zurueck).
-					 oc();
-				 });
+				CssRuleRow &rr = css_rows->at(k);
+				const QString old = rr.getter();
+				QWidget *oldw = rr.value_widget;
+				QHBoxLayout *lay = rr.row_layout;
+				const int pos = lay ? lay->indexOf(oldw) : -1;
+				auto oc = [collect_css, schedule_save]() {
+					if (collect_css())
+						schedule_save();
+				};
+				auto built2 = build_value_widget(rr.type_combo->currentData().toString(), old, oc);
+				rr.value_widget = built2.first;
+				rr.getter = built2.second;
+				// isHidden statt isVisible: bei ausgeblendetem Dock ist isVisible()
+				// immer false -> neues Wert-Widget blieb nach Reopen versteckt.
+				rr.value_widget->setVisible(!rr.name_edit->isHidden());
+				if (rr.value_widget->inherits("QComboBox"))
+					rr.value_widget->setAccessibleName(
+						QStringLiteral("Wert der CSS-Regel %1").arg(rr.name_edit->text()));
+				if (lay && pos >= 0)
+					lay->insertWidget(pos, built2.first, 1, Qt::AlignVCenter);
+				oldw->deleteLater();
+				// Typwechsel speichern (vorher nur UI — nach Neustart kam der alte Typ zurueck).
+				oc();
+			});
 	};
 
-	auto rebuild_css_rows = [this, card_id, css_layout, css_frame, css_rows, make_rule_row, css_collapsed, refresh_item]() {
+	auto rebuild_css_rows = [this, card_id, css_layout, css_frame, css_rows, make_rule_row, css_collapsed,
+				 refresh_item]() {
 		while (css_layout->count() > 1) {
 			QLayoutItem *it = css_layout->takeAt(1);
 			// Die Regelzeilen sind SUB-LAYOUTS (QHBoxLayout) — nur die Hülle zu
@@ -3814,12 +3890,14 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 				text_w = std::max(text_w, nfm.horizontalAdvance(r.name_edit->text()));
 			QLineEdit *probe = css_rows->front().name_edit;
 			probe->ensurePolished();
-			const int chrome = std::max(0, probe->sizeHint().width() - nfm.horizontalAdvance(QLatin1Char('x')) * 17);
+			const int chrome =
+				std::max(0, probe->sizeHint().width() - nfm.horizontalAdvance(QLatin1Char('x')) * 17);
 			const int min_w = fontMetrics().averageCharWidth() * 10;
 			const int list_w = tbCardList_ ? tbCardList_->width() : 0;
 			const int frame_inner = list_w - tb_metrics::kCardWidthInset - 2 * tb_metrics::kCardPad - 2 -
 						tb_metrics::kFramePadL - tb_metrics::kFramePadR;
-			const int max_w = frame_inner > 0 ? std::max(min_w, frame_inner * 42 / 100) : text_w + chrome + 2;
+			const int max_w = frame_inner > 0 ? std::max(min_w, frame_inner * 42 / 100)
+							  : text_w + chrome + 2;
 			const int w = std::clamp(text_w + chrome + 2, min_w, max_w);
 			for (const auto &r : *css_rows) {
 				r.name_edit->setFixedWidth(w);
@@ -3827,7 +3905,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			}
 		}
 		refresh_item(); // Johann 02.12: Zeilen neu gebaut — Item-Höhe neu
-		};
+	};
 
 	rebuild_css_rows();
 
@@ -3889,11 +3967,12 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	const int tpl_title_top = std::max(0, tb_metrics::kSpaceSection - tpl_ink_top);
 	// Versalien enden auf der Zeile ueber der Baseline (Baseline = Titel-Oberkante + ascent).
 	const int tpl_title_zone = tpl_title_top + tpl_fm.ascent() + tb_metrics::kSpaceSection;
-	tpl_grp->setStyleSheet(QStringLiteral(
-		"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 4px;"
-		" background-color: %2; }"
-		"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: %5px;"
-		" padding: 0px; }")
+	tpl_grp->setStyleSheet(
+		QStringLiteral(
+			"QGroupBox { padding: 0px; margin: 0px; padding-top: %3px; border: 1px solid %1; border-radius: 4px;"
+			" background-color: %2; }"
+			"QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: %4px; top: %5px;"
+			" padding: 0px; }")
 			.arg(tb_group_border_color(), tb_palette::css(tb_palette::card_bg()))
 			.arg(tpl_title_zone)
 			.arg(tb_metrics::kGroupPadL)
@@ -3910,7 +3989,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	tpl_edit->setToolTip(tpl_grp->toolTip());
 	tpl_edit->setFixedHeight(fh);
 	tpl_edit->setProperty("tbInBar", true); // Figma Runde 4: randlos in der VORLAGE-inset-Bar
-	tpl_edit->setProperty("tbFieldBar", true); // Figma Group 1 (SVG): eigenes Feld inset_field + accent (QSS-Regel nach tbInBar gewinnt)
+	tpl_edit->setProperty(
+		"tbFieldBar",
+		true); // Figma Group 1 (SVG): eigenes Feld inset_field + accent (QSS-Regel nach tbInBar gewinnt)
 	// Beim Laden: absoluten Pfad im Vorlagen-Ordner auf einfachen Namen normalisieren
 	tpl_edit->setText(normalize_template_id(QString::fromUtf8(card.template_id.c_str())));
 	tpl_edit->setCursorPosition(0);
@@ -3973,17 +4054,17 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	connect(style_toggle_btn, &QPushButton::clicked, this,
 		[this, card_id, style_section, style_toggle_btn, refresh_item]() {
-		// M7-2: isHidden() statt isVisible() — isVisible() ist auch bei
-		// verstecktem Dock-Parent false und flippt das Chevron-Icon vor dem
-		// echten State-Change.
-		const bool expand = style_section->isHidden();
-		style_section->setVisible(expand);
-		m_style_collapsed[QString::fromStdString(card_id)] = !expand;
-		style_toggle_btn->setIcon(palette_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
-		style_toggle_btn->setToolTip(expand ? QStringLiteral("Stil-Optionen einklappen")
-					    : QStringLiteral("Stil-Optionen ausklappen"));
-		refresh_item();
-	});
+			// M7-2: isHidden() statt isVisible() — isVisible() ist auch bei
+			// verstecktem Dock-Parent false und flippt das Chevron-Icon vor dem
+			// echten State-Change.
+			const bool expand = style_section->isHidden();
+			style_section->setVisible(expand);
+			m_style_collapsed[QString::fromStdString(card_id)] = !expand;
+			style_toggle_btn->setIcon(palette_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
+			style_toggle_btn->setToolTip(expand ? QStringLiteral("Stil-Optionen einklappen")
+							    : QStringLiteral("Stil-Optionen ausklappen"));
+			refresh_item();
+		});
 
 	auto *actions_layout = new QHBoxLayout();
 	actions_layout->setContentsMargins(0, 0, 0, 0);
@@ -4231,14 +4312,16 @@ void TextboxDock::rebuild_rows_keep_scroll()
  * IconSquareButtons/Combos/Edits/Textbuttons resize und Karten neu bauen. */
 void TextboxDock::refresh_icon_sizes()
 {
-	const int sz = tb_bar_h(tbCardList_ ? static_cast<QWidget *>(tbCardList_) : static_cast<QWidget *>(this)); // Figma Group 1 (SVG): 29
+	const int sz = tb_bar_h(tbCardList_ ? static_cast<QWidget *>(tbCardList_)
+					    : static_cast<QWidget *>(this)); // Figma Group 1 (SVG): 29
 	if (sz <= 0 || sz == m_icon_sz_applied)
 		return;
 	m_icon_sz_applied = sz;
 	for (QPushButton *b : findChildren<QPushButton *>()) {
 		if (auto *sb = dynamic_cast<IconSquareButton *>(b))
 			sb->set_square_size(sz);
-		else if (auto *g = b->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"), Qt::FindDirectChildrenOnly);
+		else if (auto *g = b->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"),
+							   Qt::FindDirectChildrenOnly);
 			 g && b->objectName() == QLatin1String("tbToolUndo"))
 			static_cast<FixedHeightGuard *>(g)->set_height(b, sz); // Guard folgt der neuen Groesse
 		else
@@ -4258,8 +4341,8 @@ void TextboxDock::refresh_icon_sizes()
 	}
 	if (auto *del = dynamic_cast<IconSquareButton *>(profil_del_btn_))
 		del->set_square_size(tb_inbar_h(sz)); // Overlay so hoch wie die Combo
-	position_profil_del_btn(); // Overlay-Papierkorb nach Groessenwechsel neu ausrichten
-	rebuild_rows(); // Karten enthalten die Buttons mit neuer Groesse
+	position_profil_del_btn();                    // Overlay-Papierkorb nach Groessenwechsel neu ausrichten
+	rebuild_rows();                               // Karten enthalten die Buttons mit neuer Groesse
 }
 
 void TextboxDock::showEvent(QShowEvent *event)
@@ -4270,7 +4353,8 @@ void TextboxDock::showEvent(QShowEvent *event)
 	if (!dock_signals_connected_) {
 		for (QWidget *p = parentWidget(); p; p = p->parentWidget()) {
 			if (auto *dw = qobject_cast<QDockWidget *>(p)) {
-				connect(dw, &QDockWidget::topLevelChanged, this, [this](bool) { hide_search_popup("dock floating changed"); });
+				connect(dw, &QDockWidget::topLevelChanged, this,
+					[this](bool) { hide_search_popup("dock floating changed"); });
 				connect(dw, &QDockWidget::dockLocationChanged, this,
 					[this](Qt::DockWidgetArea) { hide_search_popup("dock moved"); });
 				dock_signals_connected_ = true;
@@ -5027,8 +5111,8 @@ void TextboxDock::on_open_import_dialog()
 	// Seite „Datei-Import“ (CSV / XLSX / ZIP): Button vollbreit + Hinweis + Status
 	auto *csv_btn = new QPushButton(QStringLiteral("Datei importieren (CSV / XLSX / ZIP) …"), &dlg);
 	csv_btn->setObjectName(QStringLiteral("tbBtnCsvImport"));
-	auto *csv_hint = new QLabel(QStringLiteral("CSV/XLSX-Tabellen oder ZIP-Archive werden als Karten importiert."),
-				    &dlg);
+	auto *csv_hint =
+		new QLabel(QStringLiteral("CSV/XLSX-Tabellen oder ZIP-Archive werden als Karten importiert."), &dlg);
 	csv_hint->setObjectName(QStringLiteral("tbHint"));
 	csv_hint->setWordWrap(true);
 	/* Status des Datei-Imports auf der eigenen Seite; die Einreichungs-/
@@ -5316,7 +5400,8 @@ void TextboxDock::on_open_import_dialog()
 		[this, &dlg, service_combo, collect_all_field_names, refresh_services_view]() {
 			const auto all_names = collect_all_field_names();
 			QDialog edit_dlg(&dlg);
-			edit_dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
+			edit_dlg.setProperty("tbPluginDialog",
+					     true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
 			edit_dlg.setObjectName(QStringLiteral("tbKopfEditDialog"));
 			edit_dlg.setWindowTitle(QStringLiteral("Kopfdaten-Felder auswählen"));
 			edit_dlg.setMinimumWidth(fontMetrics().averageCharWidth() * 30);
@@ -5346,7 +5431,8 @@ void TextboxDock::on_open_import_dialog()
 
 			/* QDialogButtonBox: plattform-native Reihenfolge (Windows OK|Abbrechen,
 			 * macOS Abbrechen|OK) und OK als Default-Button (Enter bestaetigt). */
-			auto *btn_box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &edit_dlg);
+			auto *btn_box =
+				new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &edit_dlg);
 			auto *ok_btn = btn_box->button(QDialogButtonBox::Ok);
 			ok_btn->setText(QStringLiteral("OK"));
 			ok_btn->setObjectName(QStringLiteral("tbBtnKopfEditOk"));
@@ -5424,7 +5510,7 @@ void TextboxDock::on_open_import_dialog()
 
 	auto handle_success = [cancel, self_ptr, kopf_group, loaded_services, refresh_services_view, status_lbl,
 			       file_status_lbl, error_lbl](const textbox_import::TextboxImportResult &res,
-					  const QString &source_name = QString()) {
+							   const QString &source_name = QString()) {
 		if (*cancel || !self_ptr)
 			return;
 		self_ptr->apply_import_result(res);
@@ -5480,9 +5566,9 @@ void TextboxDock::on_open_import_dialog()
 	};
 
 	connect(ai_start_btn, &QPushButton::clicked, &dlg,
-		[this, &dlg, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, ai_start_btn, ai_file_edit, ai_key_edit,
-		 ai_prompt_edit, ai_status_lbl, status_lbl, error_lbl, ai_preview_group, ai_source_lbl, ai_table,
-		 pending_ai_res]() {
+		[this, &dlg, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, ai_start_btn, ai_file_edit,
+		 ai_key_edit, ai_prompt_edit, ai_status_lbl, status_lbl, error_lbl, ai_preview_group, ai_source_lbl,
+		 ai_table, pending_ai_res]() {
 			QString doc_file = ai_file_edit->text().trimmed();
 			if (doc_file.isEmpty()) {
 				doc_file = QFileDialog::getOpenFileName(
@@ -5520,9 +5606,9 @@ void TextboxDock::on_open_import_dialog()
 			status_lbl->setText(QStringLiteral("Text aus Dokument extrahieren..."));
 
 			// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-			std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, ai_start_btn, ai_status_lbl,
-				     status_lbl, error_lbl, ai_preview_group, ai_source_lbl, ai_table, pending_ai_res,
-				     file_utf8, api_key, sys_prompt, python_exe, referenz_path]() {
+			std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, ai_start_btn,
+				     ai_status_lbl, status_lbl, error_lbl, ai_preview_group, ai_source_lbl, ai_table,
+				     pending_ai_res, file_utf8, api_key, sys_prompt, python_exe, referenz_path]() {
 				ActiveJobGuard job_guard;
 				if (*cancel || *job_cancel)
 					return;
@@ -5563,7 +5649,8 @@ void TextboxDock::on_open_import_dialog()
 						try {
 							ai_res = textbox_ai::process_with_llm(api_key, text, sys_prompt,
 											      referenz_path,
-											      post_progress, job_cancel);
+											      post_progress,
+											      job_cancel);
 							if (*cancel)
 								return;
 						} catch (const std::exception &llm_ex) {
@@ -5716,8 +5803,8 @@ void TextboxDock::on_open_import_dialog()
 	});
 
 	connect(api_btn, &QPushButton::clicked, &dlg,
-		[this, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, edit_form_id, status_lbl, error_lbl, handle_success,
-		 handle_error]() {
+		[this, cancel, job_cancel, dlg_ptr, self_ptr, api_btn, csv_btn, edit_form_id, status_lbl, error_lbl,
+		 handle_success, handle_error]() {
 			const std::string form_id = edit_form_id->text().trimmed().toUtf8().toStdString();
 			state_.settings.google_form_id = form_id;
 			save_state();
@@ -5946,19 +6033,21 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 
 	refresh_combo();
 
-	connect(save_btn, &QPushButton::clicked, panel, [this, name_edit, status_lbl, refresh_combo, make_default_name]() {
-		const QString qname = name_edit->text().trimmed();
-		const std::string name_utf8 = (qname.isEmpty() ? make_default_name() : qname).toUtf8().toStdString();
-		state_.save_quick_profile(name_utf8);
-		save_state();
-		refresh_combo();
-		name_edit->setText(make_default_name());
-		refresh_top_row(); // Top-Combo kennt das neue Profil sofort (früher erst beim Dialog-Schließen)
-		const QString msg =
-			QStringLiteral("Schnell-Profil gespeichert: %1").arg(QString::fromUtf8(name_utf8.c_str()));
-		status_lbl->setText(msg);
-		set_dock_status(msg, false);
-	});
+	connect(save_btn, &QPushButton::clicked, panel,
+		[this, name_edit, status_lbl, refresh_combo, make_default_name]() {
+			const QString qname = name_edit->text().trimmed();
+			const std::string name_utf8 =
+				(qname.isEmpty() ? make_default_name() : qname).toUtf8().toStdString();
+			state_.save_quick_profile(name_utf8);
+			save_state();
+			refresh_combo();
+			name_edit->setText(make_default_name());
+			refresh_top_row(); // Top-Combo kennt das neue Profil sofort (früher erst beim Dialog-Schließen)
+			const QString msg = QStringLiteral("Schnell-Profil gespeichert: %1")
+						    .arg(QString::fromUtf8(name_utf8.c_str()));
+			status_lbl->setText(msg);
+			set_dock_status(msg, false);
+		});
 
 	connect(apply_btn, &QPushButton::clicked, panel, [this, combo, status_lbl]() {
 		const int idx = combo->currentIndex();
@@ -6224,9 +6313,9 @@ void TextboxDock::on_open_settings_dialog()
 	m5_layout->setContentsMargins(12, 16, 12, 12);
 	m5_layout->setSpacing(8);
 
-	auto make_path_row = [this, m5_group](QVBoxLayout *parent_l, const QString &label_txt, const std::string &cur_val,
-					const std::string &def_val, QPushButton *&out_btn,
-					const QString &acc_name) -> QLineEdit * {
+	auto make_path_row = [this, m5_group](QVBoxLayout *parent_l, const QString &label_txt,
+					      const std::string &cur_val, const std::string &def_val,
+					      QPushButton *&out_btn, const QString &acc_name) -> QLineEdit * {
 		auto *lbl = new QLabel(label_txt, m5_group);
 		lbl->setObjectName(QStringLiteral("tbFieldLabel"));
 		auto *row = new QHBoxLayout();
@@ -6343,12 +6432,13 @@ void TextboxDock::on_open_settings_dialog()
 	backup_btn->setObjectName(QStringLiteral("tbBtnBackup"));
 	auto *restore_btn = new QPushButton(QStringLiteral("Backup wiederherstellen …"), backup_group);
 	restore_btn->setObjectName(QStringLiteral("tbBtnRestore"));
-	restore_btn->setToolTip(
-		QStringLiteral("Ersetzt Karten, Profile und Einstellungen durch das Backup; das Fenster schließt dabei."));
+	restore_btn->setToolTip(QStringLiteral(
+		"Ersetzt Karten, Profile und Einstellungen durch das Backup; das Fenster schließt dabei."));
 	backup_btn_row->addWidget(backup_btn);
 	backup_btn_row->addWidget(restore_btn);
 	backup_btn_row->addStretch(1);
-	auto *backup_hint = new QLabel(QStringLiteral("JSON-Backup aller Karten, Profile und Einstellungen."), backup_group);
+	auto *backup_hint =
+		new QLabel(QStringLiteral("JSON-Backup aller Karten, Profile und Einstellungen."), backup_group);
 	backup_hint->setObjectName(QStringLiteral("tbHint"));
 	backup_hint->setWordWrap(true);
 	backup_layout->addLayout(backup_btn_row);
@@ -6364,9 +6454,9 @@ void TextboxDock::on_open_settings_dialog()
 	 * Speichern schließen, sonst würde „Speichern“ die wiederhergestellten
 	 * Einstellungen mit den hier noch angezeigten alten Werten überschreiben. */
 	connect(restore_btn, &QPushButton::clicked, &dlg, [this, &dlg]() {
-		const QString file_name = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("JSON-Backup wiederherstellen"), QString(),
-			QStringLiteral("JSON-Backup (*.json)"), nullptr, dialog_options());
+		const QString file_name =
+			QFileDialog::getOpenFileName(&dlg, QStringLiteral("JSON-Backup wiederherstellen"), QString(),
+						     QStringLiteral("JSON-Backup (*.json)"), nullptr, dialog_options());
 		if (file_name.isEmpty())
 			return;
 		dlg.reject();
@@ -6662,8 +6752,9 @@ void TextboxDock::save_state()
 			if (err != last_save_error_)
 				blog(LOG_WARNING, "[textbox] Speichern fehlgeschlagen: %s", err.c_str());
 			last_save_error_ = err;
-			set_dock_status(QStringLiteral("Speichern fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
-					true);
+			set_dock_status(
+				QStringLiteral("Speichern fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
+				true);
 			// Erneut versuchen (z. B. Datei kurz gesperrt) — sonst bliebe der Stand
 			// bis zur nächsten Bearbeitung ungespeichert.
 			if (it != g_dock_schedulers.end() && it->second.timer)

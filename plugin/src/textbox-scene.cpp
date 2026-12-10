@@ -68,8 +68,7 @@ std::string legacy_source_name(const std::string &card_id)
 	return "Textbox " + card_id;
 }
 
-obs_sceneitem_t *find_card_sceneitem(obs_scene_t *scene, const std::string &card_id,
-				     bool migrate_name = true)
+obs_sceneitem_t *find_card_sceneitem(obs_scene_t *scene, const std::string &card_id, bool migrate_name = true)
 {
 	const std::string name = source_name(card_id);
 	obs_sceneitem_t *item = obs_scene_find_source(scene, name.c_str());
@@ -81,8 +80,7 @@ obs_sceneitem_t *find_card_sceneitem(obs_scene_t *scene, const std::string &card
 		obs_source_t *src = obs_sceneitem_get_source(item);
 		if (src && is_browser_source(src)) {
 			obs_source_set_name(src, name.c_str());
-			blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s'",
-			     legacy.c_str(), name.c_str());
+			blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s'", legacy.c_str(), name.c_str());
 		}
 	}
 	return item;
@@ -156,12 +154,11 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 			if (textbox_html::write_card(card, html_path, settings)) {
 				tb_log("HTML geschrieben: " + html_path);
 			}
-			textbox_html::push_update(src, card, false, settings,
-						 textbox_html::cards_dir());
+			textbox_html::push_update(src, card, false, settings, textbox_html::cards_dir());
 		} else {
 			const char *old_id = src ? obs_source_get_id(src) : "";
-			blog(LOG_INFO, "[textbox] Migriere %s (alter Typ '%s' -> %s)",
-				name.c_str(), old_id ? old_id : "", kBrowserSourceId);
+			blog(LOG_INFO, "[textbox] Migriere %s (alter Typ '%s' -> %s)", name.c_str(),
+			     old_id ? old_id : "", kBrowserSourceId);
 			obs_sceneitem_remove(item);
 			item = nullptr;
 		}
@@ -174,8 +171,7 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 		}
 
 		obs_data_t *bs_settings = make_settings(card, html_path);
-		obs_source_t *src =
-			obs_source_create(kBrowserSourceId, name.c_str(), bs_settings, nullptr);
+		obs_source_t *src = obs_source_create(kBrowserSourceId, name.c_str(), bs_settings, nullptr);
 		obs_data_release(bs_settings);
 
 		if (src) {
@@ -189,14 +185,15 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 				if (obs_get_video_info(&ovi)) {
 					pos.x = (ovi.base_width - obs_source_get_width(src)) / 2.0f;
 					pos.y = (ovi.base_height - obs_source_get_height(src)) / 2.0f;
-					if (pos.x < 0.0f) pos.x = 0.0f;
-					if (pos.y < 0.0f) pos.y = 0.0f;
+					if (pos.x < 0.0f)
+						pos.x = 0.0f;
+					if (pos.y < 0.0f)
+						pos.y = 0.0f;
 				}
 				obs_sceneitem_set_pos(item, &pos);
 			}
 			obs_source_release(src);
-			blog(LOG_INFO, "[textbox] Browser-Quelle angelegt: %s (%s)",
-				name.c_str(), html_path.c_str());
+			blog(LOG_INFO, "[textbox] Browser-Quelle angelegt: %s (%s)", name.c_str(), html_path.c_str());
 		}
 	}
 
@@ -240,8 +237,7 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 		if (!is_browser_source(src))
 			continue;
 
-		textbox_html::push_update(src, card, clear, settings,
-					   textbox_html::cards_dir());
+		textbox_html::push_update(src, card, clear, settings, textbox_html::cards_dir());
 	}
 }
 
@@ -413,8 +409,8 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 				if (p.order >= 0)
 					obs_sceneitem_set_order_position(item, p.order);
 				++restored;
-				blog(LOG_INFO, "[textbox] Quelle '%s' in Szene '%s' wiederhergestellt",
-				     name.c_str(), p.scene_name.c_str());
+				blog(LOG_INFO, "[textbox] Quelle '%s' in Szene '%s' wiederhergestellt", name.c_str(),
+				     p.scene_name.c_str());
 			}
 		}
 		obs_scene_release(scene);
@@ -440,8 +436,8 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 	if (obs_source_t *clash = obs_get_source_by_name(new_name.c_str())) {
 		obs_source_release(clash);
 		obs_source_release(src);
-		blog(LOG_WARNING, "[textbox] Umbenennen '%s' -> '%s' nicht möglich: Name belegt",
-		     old_name.c_str(), new_name.c_str());
+		blog(LOG_WARNING, "[textbox] Umbenennen '%s' -> '%s' nicht möglich: Name belegt", old_name.c_str(),
+		     new_name.c_str());
 		return false;
 	}
 	obs_source_set_name(src, new_name.c_str());
@@ -456,8 +452,8 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 		obs_data_release(upd);
 	}
 	obs_source_release(src);
-	blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s' (Szenen-Items bleiben)",
-	     old_name.c_str(), new_name.c_str());
+	blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s' (Szenen-Items bleiben)", old_name.c_str(),
+	     new_name.c_str());
 	return true;
 }
 
