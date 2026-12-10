@@ -1687,7 +1687,6 @@ void TextboxDock::set_dock_status(const QString &msg, bool is_error)
 
 void TextboxDock::apply_import_result(const textbox_import::TextboxImportResult &res)
 {
-	capture_undo_snapshot();
 	const auto &punkte = !res.punkte.empty() ? res.punkte : res.service.punkte;
 	blog(LOG_INFO, "[textbox] Import übernommen: %zu Einträge", punkte.size());
 	std::vector<textbox_ai::AiPoint> enriched;
@@ -1698,15 +1697,8 @@ void TextboxDock::apply_import_result(const textbox_import::TextboxImportResult 
 	if (!ref_table.empty()) {
 		textbox_ai::enrich_titles_from_reference(enriched, ref_table);
 	}
-	apply_points_to_cards(state_, ai_points_to_lines(enriched), is_standard_card);
-
-	save_state();
-	for (std::size_t i = 0; i < state_.cards.size(); ++i) {
-		if (cancel_ && *cancel_)
-			return;
-		textbox_scene::update_everywhere(state_.cards[i], false, state_.settings);
-	}
-	rebuild_rows();
+	// Leeres Ergebnis ändert nichts (früher wurden dabei alle Karten geleert).
+	apply_import_lines(ai_points_to_lines(enriched));
 }
 
 // Undo-Button an den Undo-Zustand angleichen.
