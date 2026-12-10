@@ -3,9 +3,14 @@
 Text-Karten als OBS-Overlays (Browser-Sources) mit einem Dock-Panel direkt in OBS:
 Karten erstellen, bearbeiten, importieren und live in die Szene senden. Reines C++/Qt-Plugin
 (C++17, Qt-freier Core) — kein Server, keine externen Prozesse außer dem optionalen
-AI-Sidecar (Python).
+MarkItDown-Aufruf (Python) für PDF/DOCX.
 
-Aktuelle Version: **1.2.69** · [Releases](https://github.com/potato1345/OBS_Textbox/releases) · [Issues](https://github.com/potato1345/OBS_Textbox/issues)
+Typische Einsätze: Bauchbinden mit Namen und Rollen, Programmpunkte einer Veranstaltung,
+Liedtitel, Spielstände oder Ansagen. Ein Beispiel ist der Ablaufplan eines Gottesdienstes:
+Programmpunkte werden aus einer Tabelle, einer URL oder per AI aus einem PDF importiert und
+nacheinander als Karte in die Szene gelegt.
+
+Aktuelle Version: **1.2.73** · [Releases](https://github.com/potato1345/OBS_Textbox/releases) · [Issues](https://github.com/potato1345/OBS_Textbox/issues)
 
 ## Vorlagen-Galerie
 
@@ -17,29 +22,56 @@ Aktuelle Version: **1.2.69** · [Releases](https://github.com/potato1345/OBS_Tex
 | **display** | Große Zahl mit Akzent-Balken und Meta-Label | ![Display](assets/screenshots/display.png) |
 | **minimal** | Drei Textzeilen mit 4px-Eck-Dots, transparenter Hintergrund | ![Minimal](assets/screenshots/minimal.png) |
 
-Alle Vorlagen sind im Vorlagen-Ordner des Plugins (`Settings > Vorlagen-Ordner öffnen`) einsehbar und pro Karte im Feld **VORLAGE** auswählbar. Eigene `.html`-Vorlagen im Templates-Ordner werden sofort akzeptiert.
+Alle Vorlagen sind im Vorlagen-Ordner des Plugins (Einstellungen › Vorlagen › Vorlagen-Ordner öffnen) einsehbar und pro Karte im Feld **VORLAGE** auswählbar. Eigene `.html`-Vorlagen im Templates-Ordner werden sofort akzeptiert.
 
 ## Features
 
 - **Karten**: dynamische Anzahl (im Zustand gespeichert), jede als eigene Browser-Source.
 - **Vorlagen (Templates)**: `standard.html`, `display.html`, `minimal.html`, `badge.html`, `board.html` — jede nutzt `{{token}}`-Platzhalter.
-- **Style-Properties pro Karte**: Schrift, Farbe/Transparenz, Box-Farbe, Corner-Farbe/-Opacity, CSS-Regeln, Animation, Regenbogen-Ecken.
-- **Animationen**: relative Pfade, HTTP/HTTPS-URLs oder Data-URIs (mitgeliefert: `sparkle.webp`, `pulse.webp`).
-- **Dock „Textbox Studio“**: Kartenliste, CSS-Regeln pro Karte, Schnell-Profile, Undo.
-- **OBS-WebSocket**: externe Steuerung via `textbox_card_update` (JSON) und `textbox_clear` Events.
-- **Persistence**: Einstellungen via OBS-Plugin-Settings; Karten-Zustand in `textbox-state.json`.
+- **Stil pro Karte über CSS-Regeln**: Schrift, Text-/Box-Farbe und Transparenz, Ecken, Animation, Position/Skalierung, Regenbogen-Ecken.
+- **Animationen**: pro Karte per Dateiauswahl an der Regel `--anim-file` (absoluter Pfad), HTTP/HTTPS-URL oder Data-URI; die mitgelieferten `sparkle.webp` und `pulse.webp` gehen auch per Dateiname.
+- **Dock „Textbox Studio“**: Kartenliste mit Suche, Drag-Sortierung, CSS-Regeln pro Karte, Schnell-Profile, Undo.
+- **Live-Aktualisierung**: Änderungen erreichen die Browser-Source ohne Neuladen (internes Event `textbox_card_update`).
+- **Persistenz**: Karten, Schnell-Profile und Einstellungen in `textbox-state.json` (`%APPDATA%\obs-studio\plugin_config\textbox-studio\`), mit `.bak`-Vorversion.
 
-## Datenarchiv-Dialog (Import-Setup)
+## Datenarchiv-Dialog (Import)
 
-Toolbar-Icon ⤓ öffnet den Import-Dialog mit drei unabhängigen Wegen:
+Das Download-Icon unten im Dock öffnet das Datenarchiv mit drei Quellen. Importe befüllen die
+Karten der Reihe nach (Karte 1 = erster Eintrag); vorher zeigt eine Vorschau, was übernommen
+wird, und **Rückgängig** stellt den vorigen Stand wieder her. Je Eintrag gilt: erster Wert →
+Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
 
-1. **Daten von URL (Google Forms / JSON)** — FORM-ID + OAuth-Token-Pfad; lädt JSON-Antworten und befüllt Karten.
-2. **Datei-Import (CSV / XLSX / ZIP)** — `.xlsx`, `.csv`, `.txt` oder ZIP-Archive mit erwartetem Block-Format (Nr/Titel/Zeilen).
-3. **AI-Import (PDF / DOCX)** — lokales Python mit `markitdown` extrahiert Text; optional OpenRouter-LLM analysiert und strukturiert als Karten.
+1. **Datei-Import** — CSV, TSV, XLSX, ZIP (erste CSV im Archiv), JSON, TXT/Markdown sowie PDF/DOCX.
+   Tabellen: erste Zeile = Kopfzeile, jede weitere Zeile eine Karte. Text: Blöcke durch
+   Leerzeilen getrennt. PDF/DOCX werden ohne AI über MarkItDown in Text umgewandelt.
+   Formular-Exporte mit Spalten „1. …, 2. …“ behalten ihre Einreichungs-Auswahl.
+2. **Daten von URL** — Quelle wählbar:
+   - *Allgemeine URL (JSON, CSV, Text)*: beliebige `http://`-, `https://`- oder `file:///`-Adresse
+     (max. 20 MB, 100 Karten). JSON: Liste an der Wurzel oder im ersten Listenfeld (`items`,
+     `data`, …); Titel-Felder (`title`, `name`, …) zuerst. Ohne Anmeldung/Zugangsdaten.
+   - *Google Forms (OAuth)*: Form-ID + OAuth-Token-Datei; lädt die Antworten über die Forms-API.
+3. **AI-Import** — PDF/DOCX → Text (MarkItDown) → OpenRouter-LLM → Karten. Die Anweisung an die AI
+   kommt aus der **Master-Prompt-Datei** (Einstellungen › AI-Import). Ohne Datei gilt eine
+   neutrale Standardanweisung; das JSON-Ausgabeformat hängt das Plugin immer selbst an, damit
+   ein eigener Prompt das Einlesen nicht brechen kann. Ohne API-Key oder wenn OpenRouter nicht
+   erreichbar ist, greift ein einfacher lokaler Offline-Parser.
 
-### MarkItDown (Text-Import aus PDF/Word/Bildern)
+Ein Beispiel-Prompt für Gottesdienst-Ablaufpläne liegt im Plugin-Datenordner unter
+`examples/ablaufplan-master-prompt.md` (im Repo: `plugin/data/examples/`). Er ist nicht aktiv,
+bis er in den Einstellungen ausgewählt wird.
 
-Für den AI-Import wird **Python 3.10+** mit dem Paket `markitdown` benötigt. Installation:
+### OpenRouter (AI-Import)
+
+1. API-Key auf [openrouter.ai](https://openrouter.ai) anlegen.
+2. Eine Textdatei (z. B. `api.env`) mit der Zeile `OPENROUTER_API_KEY=sk-or-…` anlegen.
+3. Unter **Einstellungen › AI-Import › OPENROUTER-API-KEY-PFAD** diese Datei wählen. Der Key wird
+   nur aus der Datei gelesen, nicht im Zustand gespeichert und nicht ins Log geschrieben.
+4. Optional **OPENROUTER-MODELL** setzen (Modell-ID wie auf openrouter.ai). Leer = ein kostenloses
+   Modell wird automatisch gewählt.
+
+### MarkItDown (Text aus PDF/DOCX)
+
+Für PDF/DOCX (Datei-Import und AI-Import) wird **Python 3.10+** mit dem Paket `markitdown` benötigt. Installation:
 
 ```bash
 python -m pip install markitdown
@@ -51,10 +83,10 @@ Das Plugin findet Python automatisch in folgender Reihenfolge:
 - `%LOCALAPPDATA%\Programs\Python\Python3xx\python.exe`
 - `PATH`-Umgebungsvariable
 
-Der Pfad kann manuell im **Gear-Menü → MARKITDOWN-PYTHON-PFAD** überschrieben werden, falls die Auto-Erkennung nicht greift.
+Der Pfad kann manuell unter **Einstellungen › AI-Import › MARKITDOWN-PYTHON-PFAD** überschrieben werden, falls die Auto-Erkennung nicht greift.
 
 **Fehlerbehebung:**  
-- *"MarkItDown-Python nicht gefunden"* → kein Python-Interpreter gefunden oder `markitdown` nicht installiert. Die Meldung erscheint auch, wenn der Pfad im Gear-Menü gesetzt, aber ungültig ist.  
+- *"MarkItDown-Python nicht gefunden"* → kein Python-Interpreter gefunden oder `markitdown` nicht installiert. Die Meldung erscheint auch, wenn der Pfad in den Einstellungen gesetzt, aber ungültig ist.  
 - *"markitdown fehlt im gefundenen Python"* → Python wurde gefunden, aber das Paket `markitdown` fehlt. Im selben Python `python -m pip install markitdown` ausführen.
 
 ## Unterstützte OBS-Versionen
@@ -97,14 +129,14 @@ Es prüft VC-Redist, DLLs, Datenordner, Qt6 und das letzte Plugin-Log.
 ## Erste Schritte
 
 - Dock "Textbox Studio" öffnen (erscheint automatisch oder über Menü Docks)
-- Karten erstellen oder über das Import-Icon füllen (Google-Formular, CSV/XLSX, AI)
-- Pro Karte Vorlage (VORLAGE) und Farbprofil setzen
-- "Zu Szene" legt die Karte als Browser-Source in die aktuelle Szene
-- Karten bleiben in `textbox-state.json` erhalten; Backup/Restore über das Gear-Menü
+- Karten mit **+** anlegen oder über das Import-Icon füllen (Datei, URL, AI)
+- Pro Karte Vorlage (VORLAGE) wählen und Stil über die CSS-Regeln anpassen
+- „Zu Szene“ legt die Karte als Browser-Source in die aktuelle Szene, „Leeren“ blendet den Text aus
+- Karten bleiben in `textbox-state.json` erhalten; Backup/Wiederherstellen unter Einstellungen › Backup
 
 ## Templates und Template-Tokens
 
-Eigene HTML-Vorlagen werden im Vorlagen-Ordner (`Settings > Vorlagen-Ordner öffnen`) abgelegt. Folgende Token werden beim Schreiben substituiert:
+Eigene HTML-Vorlagen werden im Vorlagen-Ordner (Einstellungen › Vorlagen › Vorlagen-Ordner öffnen) abgelegt. Folgende Token werden beim Schreiben substituiert:
 
 | Token | Beschreibung |
 |-------|-------------|
@@ -118,7 +150,7 @@ Eigene HTML-Vorlagen werden im Vorlagen-Ordner (`Settings > Vorlagen-Ordner öff
 | `{{text_opacity}}` | Text-Transparenz (0..255) |
 | `{{box_opacity}}` | Box-Transparenz (0..255) |
 | `{{rainbow}}` | `"1"` oder `"0"` |
-| `{{anim_src}}` | Animations-Pfad (Data-URI oder file://) |
+| `{{anim_src}}` | Animations-Quelle (Data-URI, file:// oder URL) |
 | `{{show_anim}}` | `"1"` oder `"0"` |
 | `{{anim_scale}}`, `{{anim_x}}`, `{{anim_y}}` | Animations-Skalierung/-Position |
 | `{{box_x}}`, `{{box_y}}` | Box-Verschiebung (px, -1200..1200) |
@@ -157,15 +189,22 @@ Eigene HTML-Vorlagen werden im Vorlagen-Ordner (`Settings > Vorlagen-Ordner öff
 - `--box-x`, `--box-y` — Box-Verschiebung (px, -1200..1200)
 - `--box-scale` — Box-Skalierung (1,2,3,4,6,8,10,12)
 
-## Gear-Einstellungen
+## Einstellungen (Zahnrad)
 
-Das Zahnrad-Menü (⚙) bietet:
+Das Zahnrad unten im Dock öffnet das Einstellungen-Fenster:
 
-- **Schnell-Profile** — komplette Karten-Konfiguration speichern/wiederherstellen
-- **Einstellungen** — Google-Form-ID, OAuth-Token-Pfad, OpenRouter-API-Key, MarkItDown-Python-Pfad, Animations-Verzeichnis, Referenztabelle, Textbox-Pfad, AI-System-Prompt
-- **Vorlagen-Ordner öffnen** — öffnet den user-Templates-Ordner im Datei-Explorer
-- **Vorlage aus classic kopieren** — kopiert `index.html` als `classic.html` in den Templates-Ordner
-- **Backup erstellen/wiederherstellen** — exportiert/importiert den aktuellen Karten-Zustand
+- **Allgemein** — Google-Form-ID und OAuth-Token-Pfad (nur für die Quelle „Google Forms“).
+- **Vorlagen** — Vorlagen-Ordner öffnen; neue Vorlage aus `index.html` kopieren.
+- **AI-Import** — Master-Prompt-Datei, OpenRouter-API-Key-Pfad, OpenRouter-Modell,
+  MarkItDown-Python-Pfad, optionaler Referenz-Index (Markdown-Tabelle `Nummer | Titel`, ergänzt
+  fehlende Titel anhand der Nummer in Zeile 2).
+- **Profile** — Schnell-Profile: komplette Karten-Konfiguration speichern, übernehmen, löschen.
+- **Backup** — JSON-Backup aller Karten, Profile und Einstellungen erstellen/wiederherstellen.
+
+Ältere Zustände mit Farbprofilen oder Animations-Ordner laden weiterhin: Farben aus Farbprofilen
+werden beim Laden in die CSS-Regeln der Karten übernommen, relative Animationsdateien aus dem
+alten Ordner werden zu absoluten Pfaden, und ein früher im Import-Dialog gespeicherter
+AI-Prompt wird als `master-prompt.txt` im Konfigurationsordner abgelegt und ausgewählt.
 
 ## Bau
 
@@ -181,7 +220,7 @@ cmake --build build_x64 --config RelWithDebInfo
 ctest --test-dir build_x64 -C RelWithDebInfo
 ```
 
-Die Test-Suiten decken den Qt-freien Core ab: State, HTML-Rendering, Tabellen-Import, AI-Import (Stub-LLM) und Qt6-Render-Tests.
+Die Test-Suiten decken den Qt-freien Core ab: State (inkl. Migration alter Zustände), HTML-Rendering, Vorlagen, Import (Formulare und generisch: JSON/CSV/Text/URL), AI-Hilfsfunktionen, Dock-Logik und Qt6-Render-Tests.
 
 ### Deploy nach OBS Studio
 
@@ -189,7 +228,7 @@ Die Test-Suiten decken den Qt-freien Core ab: State, HTML-Rendering, Tabellen-Im
 cmake --install build_x64 --config RelWithDebInfo --prefix "C:/Program Files/obs-studio"
 ```
 
-Das `--prefix` muss auf das OBS-Installationsverzeichnis zeigen. Der Befehl kopiert `index.html`, Vorlagen und Animationen in das Plugin-Data-Verzeichnis.
+Das `--prefix` muss auf das OBS-Installationsverzeichnis zeigen. Der Befehl kopiert `index.html`, Vorlagen, Animationen und Beispiel-Prompts in das Plugin-Data-Verzeichnis.
 
 ## Struktur
 
@@ -198,10 +237,9 @@ plugin/                     OBS-Plugin (Quellcode, CMake, Data, Tests)
 plugin/src/                 Quellen (Dock, Overlay, HTML, Import, AI)
 plugin/src/tests/           Test-Suiten + samples
 plugin/templates/           Overlay-Vorlagen (standard/display/minimal/badge/board)
-plugin/data/                Plugin-Data (index.html, Animationen, Locale)
-plugin/.github/scripts/     Hilfsskripte (check-prereq.ps1)
-docs/DESIGN.md              UI-Design-Spec (Spacing-Raster, Theme-Tokens)
-docs/native-style-notes.md  Referenz: natives OBS-Plugin-Styling
+plugin/data/                Plugin-Data (index.html, Animationen, Beispiel-Prompts, Locale)
+plugin/.github/scripts/     Hilfsskripte (check-prereq.ps1, Build/Package)
+assets/screenshots/         Screenshots der Vorlagen
 ```
 
 ## Fehlerbehebung
