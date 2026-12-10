@@ -1191,6 +1191,119 @@ colors:
 		      "51. Alter State mit veraltetem next_id: neue Karte box3", err + " " + added);
 	}
 
+	// 52. D18: beide "hat Text"-Prüfungen festhalten (gleich bei konsistenten Karten)
+	{
+		TextboxCard empty;
+		TextboxCard legacy;
+		legacy.zeile2 = "x";
+		TextboxCard rows;
+		rows.rows = {{"--zeile-1", ""}, {"--zeile-2", "y"}};
+		TextboxCard rows_empty;
+		rows_empty.rows = {{"--zeile-1", ""}};
+		check(!card_rows_have_text(empty) && !card_any_text_field(empty),
+		      "52a. hat-Text: leere Karte -> beide false");
+		check(card_rows_have_text(legacy) && card_any_text_field(legacy),
+		      "52b. hat-Text: nur Legacy zeile2 -> beide true");
+		check(card_rows_have_text(rows) && card_any_text_field(rows),
+		      "52c. hat-Text: rows mit Wert -> beide true");
+		check(!card_rows_have_text(rows_empty) && !card_any_text_field(rows_empty),
+		      "52d. hat-Text: rows ohne Wert -> beide false");
+	}
+
+	// 53. D18: Abweichung — rows gesetzt (leer), Alt-Text in zeile1: die Varianten
+	// unterscheiden sich, deshalb bleiben es zwei Helfer.
+	{
+		TextboxCard c;
+		c.rows = {{"--zeile-1", ""}, {"--zeile-2", ""}};
+		c.zeile1 = "alt";
+		check(!card_rows_have_text(c) && card_any_text_field(c),
+		      "53. hat-Text: rows leer + zeile1 belegt -> effective_rows false, Felder true");
+	}
+
+	// 54. assess_load: alle Ladefälle des Dock-Starts
+	{
+		int reads = 0;
+		const auto reader = [&reads](const std::string &raw) {
+			return [&reads, raw]() {
+				++reads;
+				return raw;
+			};
+		};
+		LoadVerdict v = assess_load("", true, 100, false, reader("{}"));
+		check(!v.suspect && !v.skip_prune && reads == 0,
+		      "54a. assess_load: Karten geladen -> ok, keine Datei gelesen");
+		v = assess_load("Parse-Fehler", true, 100, true, reader("{"));
+		check(v.suspect && v.skip_prune && reads == 0, "54b. assess_load: Ladefehler -> suspect + skip_prune");
+		v = assess_load("", false, 0, true, reader(""));
+		check(!v.suspect && !v.skip_prune && reads == 0,
+		      "54c. assess_load: keine Datei -> ok (Standardkarten)");
+		v = assess_load("", true, 0, true, reader(""));
+		check(!v.suspect && !v.skip_prune && reads == 0, "54d. assess_load: leere Datei (0 Byte) -> ok");
+		v = assess_load("", true, 50, true, reader(R"({"cards": [], "next_id": 3})"));
+		check(!v.suspect && v.skip_prune && reads == 1,
+		      "54e. assess_load: gültige leere Kartenliste -> nicht suspect, aber kein Prune");
+		v = assess_load("", true, 50, true, reader(R"({"next_id": 3})"));
+		check(v.suspect && v.skip_prune, "54f. assess_load: cards fehlt -> suspect");
+		v = assess_load("", true, 50, true, reader(R"({"cards": {}})"));
+		check(v.suspect && v.skip_prune, "54g. assess_load: cards kein Array -> suspect");
+		v = assess_load("", true, 50, true, reader("[1,2]"));
+		check(v.suspect && v.skip_prune, "54h. assess_load: Wurzel kein Objekt -> suspect");
+		v = assess_load("", true, 50, true, reader("kaputt"));
+		check(v.suspect && v.skip_prune, "54i. assess_load: kein JSON -> suspect");
+	}
+
+	// 55. seed_default_profiles: einmalig säen, gelöschte bleiben weg, leere Liste nachsäen
+	{
+		TextboxState s;
+		TextboxProfile own = textbox_profiles().front();
+		own.text_color = "#123456";
+		s.color_profiles.push_back(own); // gleichnamiges, geändertes Profil bleibt erhalten
+		const auto r1 = s.seed_default_profiles();
+		const bool first_ok = r1 == TextboxState::ProfileSeed::Seeded && s.profiles_seeded &&
+				      s.color_profiles.size() == textbox_profiles().size() &&
+				      s.color_profiles.front().text_color == "#123456";
+		check(first_ok, "55a. seed: fehlende Standardprofile ergänzt, vorhandene unverändert");
+		s.color_profiles.pop_back();
+		const std::size_t after_delete = s.color_profiles.size();
+		const auto r2 = s.seed_default_profiles();
+		check(r2 == TextboxState::ProfileSeed::None && s.color_profiles.size() == after_delete,
+		      "55b. seed: einzeln gelöschtes Profil kommt nicht zurück");
+		s.color_profiles.clear();
+		const auto r3 = s.seed_default_profiles();
+		check(r3 == TextboxState::ProfileSeed::Reseeded &&
+			      s.color_profiles.size() == textbox_profiles().size() && s.profiles_seeded,
+		      "55c. seed: leere Liste -> Standardprofile nachgesät");
+	}
+
+	// 56. Undo-Lebenszyklus wie im Dock: capture -> erstes Speichern hält den
+	// Nachher-Stand fest -> weiteres Speichern ohne Änderung -> Bearbeitung lässt verfallen
+	{
+		TextboxState s;
+		s.add_card().zeile1 = "A";
+		s.undo_capture();
+		s.cards[0].zeile1 = ""; // Aktion (z. B. Leeren)
+		const bool first = s.undo_note_save();
+		const bool recorded = s.undo_post_recorded_ && s.undo_valid();
+		const bool second = s.undo_note_save(); // unverändert gespeichert
+		s.cards[0].zeile1 = "B";                // unabhängige Bearbeitung
+		const bool stale = s.undo_note_save();
+		check(!first && recorded && !second && stale && !s.undo_available_,
+		      "56a. Undo-Lebenszyklus: capture -> post -> no-op -> Bearbeitung verfällt");
+		check(!s.undo_note_save(), "56b. Undo: Speichern ohne Undo meldet nichts");
+	}
+	{
+		TextboxState s;
+		s.add_card().zeile1 = "A";
+		s.undo_capture();
+		s.remove_card("box1");
+		s.undo_note_save();
+		s.undo_note_save();
+		const bool applied = s.undo_apply();
+		check(applied && s.cards.size() == 1 && s.cards[0].zeile1 == "A" && !s.undo_available_ &&
+			      s.next_id == 2,
+		      "56c. Undo-Lebenszyklus: nach Speichern anwendbar, next_id läuft nicht zurück");
+	}
+
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
 

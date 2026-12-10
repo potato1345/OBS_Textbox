@@ -15,6 +15,7 @@
 #include "textbox-dock.hpp"
 #include "textbox-dock-metrics.hpp"
 #include "textbox-dock-helpers.hpp"
+#include "textbox-dock-logic.hpp"
 #include "textbox-events.hpp"
 #include "textbox-html.hpp"
 #include "textbox-profiles.hpp"
@@ -110,6 +111,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
@@ -821,16 +823,12 @@ void TextboxDock::load_state_with_recovery()
 	// rotierte Vorversion (.bak) laden, falls sie Karten enthält. Bei 0 Karten
 	// läuft KEIN Orphan-Prune — mit leerer ID-Liste hätte er sämtliche
 	// Karten-HTMLs gelöscht.
-	bool cards_array_missing = false;
-	if (err.empty() && file_exists && file_size > 0 && state_.cards.empty()) {
+	const LoadVerdict verdict = assess_load(err, file_exists, file_size, state_.cards.empty(), [this]() {
 		std::ifstream in(std::filesystem::u8path(state_path_), std::ios::binary);
-		const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-		const nlohmann::json root = nlohmann::json::parse(content, nullptr, false);
-		cards_array_missing = root.is_discarded() || !root.is_object() || !root.contains("cards") ||
-				      !root["cards"].is_array();
-	}
-	const bool load_suspect = !err.empty() || cards_array_missing;
-	const bool skip_prune = load_suspect || (file_exists && file_size > 0 && state_.cards.empty());
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	});
+	const bool load_suspect = verdict.suspect;
+	const bool skip_prune = verdict.skip_prune;
 	QString corrupt_copy;
 	if (load_suspect && !state_path_.empty()) {
 		const std::string stamp =
@@ -906,29 +904,17 @@ void TextboxDock::load_state_with_recovery()
 
 void TextboxDock::seed_profiles()
 {
-	/* Standardprofile einmalig in state_.color_profiles materialisieren. */
-	if (!state_.profiles_seeded) {
-		for (const auto &bp : textbox_profiles()) {
-			bool present = false;
-			for (const auto &cp : state_.color_profiles) {
-				if (cp.name == bp.name) {
-					present = true;
-					break;
-				}
-			}
-			if (!present)
-				state_.color_profiles.push_back(bp);
-		}
-		state_.profiles_seeded = true;
+	switch (state_.seed_default_profiles()) {
+	case TextboxState::ProfileSeed::Seeded:
 		save_state();
-	} else if (state_.color_profiles.empty()) {
-		// Seeded, aber Liste leer (alle Profile gelöscht) -> Defaults
-		// nachsaaten; sonst wäre das Profil-Combo dauerhaft leer und die
-		// Profilfunktion tot. seed-Flag bleibt true (einzelne gelöschte
-		// Profiles kommen bewusst nicht zurück).
-		textbox_ensure_profiles_available(state_.color_profiles);
+		break;
+	case TextboxState::ProfileSeed::Reseeded:
+		// Sonst wäre das Profil-Combo dauerhaft leer und die Profilfunktion tot.
 		save_state();
 		set_dock_status(QStringLiteral("Standardprofile nachgesät"), false);
+		break;
+	case TextboxState::ProfileSeed::None:
+		break;
 	}
 	// Dangling Profilreferenzen (profil/active_profile zeigen auf
 	// einen gelöschten Namen) beim Start bereinigen.
@@ -1322,17 +1308,18 @@ void TextboxDock::update_card_list_height()
 	// sizeHint + 2*spacing); mit nur +spacing*(n-1) fehlten pro Karte ~4px
 	// und die letzte Karte war abgeschnitten.
 	const int n = tbCardList_->count();
-	int h = 0;
+	std::vector<int> heights;
+	heights.reserve(static_cast<std::size_t>(n));
 	for (int i = 0; i < n; ++i)
-		h += tbCardList_->item(i)->sizeHint().height();
-	h += 2 * tbCardList_->spacing() * n;
+		heights.push_back(tbCardList_->item(i)->sizeHint().height());
 	// Innenabstand Liste->Viewport (QSS padding-top, Rahmen) gemessen, sobald gelayoutet.
 	// QSS-padding oben UND unten (kListPadTop/-Bottom) — letzte Karte ->
 	// Toolbar-Band = Item-Spacing + kListPadBottom = kSpaceDock.
-	int insets = tb_metrics::kListPadTop + tb_metrics::kListPadBottom;
+	std::optional<int> measured;
 	if (tbCardList_->isVisible() && tbCardList_->viewport())
-		insets = std::max(insets, tbCardList_->height() - tbCardList_->viewport()->height());
-	tbCardList_->setMinimumHeight(h + insets);
+		measured = tbCardList_->height() - tbCardList_->viewport()->height();
+	tbCardList_->setMinimumHeight(tb::logic::card_list_min_height(
+		heights, tbCardList_->spacing(), tb_metrics::kListPadTop, tb_metrics::kListPadBottom, measured));
 }
 
 void TextboxDock::apply_search_filter()
@@ -1344,8 +1331,8 @@ void TextboxDock::apply_search_filter()
 		return;
 	const QString q = card_search_->lineEdit() ? card_search_->lineEdit()->text().trimmed() : QString();
 	for (int i = 0; i < card_search_->count(); ++i) {
-		const bool match = q.isEmpty() || card_search_->itemText(i).contains(q, Qt::CaseInsensitive) ||
-				   card_search_->itemData(i).toString().contains(q, Qt::CaseInsensitive);
+		const bool match =
+			tb::logic::search_matches(q, card_search_->itemText(i), card_search_->itemData(i).toString());
 		v->setRowHidden(i, !match);
 	}
 }
@@ -1748,12 +1735,8 @@ void TextboxDock::save_state()
 	// Undo: das erste Speichern nach capture_undo_snapshot() ist das der
 	// Aktion selbst (Nachher-Stand festhalten); jede spätere Abweichung davon
 	// ist eine unabhängige Bearbeitung -> Undo verfällt, Button aus.
-	if (state_.undo_available_) {
-		if (!state_.undo_post_recorded_)
-			state_.undo_record_post();
-		else if (state_.undo_invalidate_if_stale())
-			sync_undo_button();
-	}
+	if (state_.undo_note_save())
+		sync_undo_button();
 	if (save_timer_ && save_timer_->isActive())
 		save_timer_->stop();
 	std::vector<std::string> ids;

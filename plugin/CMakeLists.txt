@@ -61,6 +61,8 @@ if(ENABLE_QT)
       src/textbox-dock-metrics.cpp
       src/textbox-dock-helpers.hpp
       src/textbox-dock-helpers.cpp
+      src/textbox-dock-logic.hpp
+      src/textbox-dock-logic.cpp
       src/textbox-dock-scene.cpp
       src/textbox-settings-dialog.cpp
       src/textbox-import-dialog.cpp
@@ -259,6 +261,18 @@ if(ENABLE_QT)
   target_link_libraries(test-textbox-templates PRIVATE Qt6::Core nlohmann_json::nlohmann_json)
   add_test(NAME test-textbox-templates COMMAND test-textbox-templates)
 
+  add_executable(
+    textbox-dock-logic-tests
+    src/tests/test-textbox-dock-logic.cpp
+    src/textbox-dock-logic.cpp
+    src/textbox-dock-logic.hpp
+    src/textbox-dock-metrics.hpp
+    src/textbox-state.hpp
+    src/textbox-profiles.hpp
+  )
+  target_link_libraries(textbox-dock-logic-tests PRIVATE Qt6::Core)
+  add_test(NAME textbox-dock-logic COMMAND textbox-dock-logic-tests)
+
   if(WIN32)
     add_custom_command(
       TARGET textbox-render-tests
@@ -293,6 +307,15 @@ if(ENABLE_QT)
         "${CMAKE_COMMAND}" -E copy_if_different
         $<TARGET_RUNTIME_DLLS:test-textbox-templates>
         "$<TARGET_FILE_DIR:test-textbox-templates>"
+      COMMAND_EXPAND_LISTS
+    )
+    add_custom_command(
+      TARGET textbox-dock-logic-tests
+      POST_BUILD
+      COMMAND
+        "${CMAKE_COMMAND}" -E copy_if_different
+        $<TARGET_RUNTIME_DLLS:textbox-dock-logic-tests>
+        "$<TARGET_FILE_DIR:textbox-dock-logic-tests>"
       COMMAND_EXPAND_LISTS
     )
   endif()

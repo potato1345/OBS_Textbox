@@ -16,6 +16,8 @@
 #include "textbox-profiles.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -71,6 +73,23 @@ struct TextboxCard {
  * Standard-Labels (immer genau 3 Zeilen). Immer nicht-empty für Render/UI.
  */
 std::vector<TextboxRow> effective_rows(const TextboxCard &card);
+
+// Zwei bewusst getrennte "Karte hat Text"-Prüfungen; sie weichen ab, sobald rows
+// gesetzt sind und zeile1..3 noch anderen (Alt-)Text tragen.
+// Laut effective_rows (rows, sonst zeile1..3): Szenen-Abgleich nach Undo/Restore.
+bool card_rows_have_text(const TextboxCard &card);
+// Irgendein Textfeld belegt (zeile1..3 ODER rows): Duplizieren und Umbenennen.
+bool card_any_text_field(const TextboxCard &card);
+
+// Bewertung eines Ladevorgangs (Dateizugriffe bleiben im Dock).
+struct LoadVerdict {
+	bool suspect = false;    // beschädigt: .corrupt-Kopie anlegen, .bak versuchen
+	bool skip_prune = false; // Orphan-Prune auslassen (Kartenliste nicht verlässlich)
+};
+// read_raw liest den Dateiinhalt und wird nur aufgerufen, wenn eine nicht-leere
+// Datei fehlerfrei, aber ohne Karten geladen wurde.
+LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t file_size, bool cards_empty,
+			const std::function<std::string()> &read_raw);
 
 // Ermittelt den Standardpfad für google_token.json über %LOCALAPPDATA%/hermes/google_token.json
 // mit Fallback auf den bestehenden Entwickler-Pfad.
@@ -162,6 +181,14 @@ public:
 	bool undo_invalidate_if_stale();   // true = Undo war verfügbar und ist jetzt verfallen
 	void undo_clear();
 	bool undo_apply(); // stellt undo_pre_ her; next_id wird nie zurückgesetzt
+	// Bei jedem Speichern: das erste nach undo_capture() hält den Nachher-Stand
+	// fest, jedes spätere prüft auf Verfall. true = Undo ist eben verfallen.
+	bool undo_note_save();
+
+	// Standardprofile einmalig in color_profiles materialisieren bzw. bei leerer
+	// Liste nachsäen. Rückgabe sagt dem Dock, ob gespeichert/gemeldet werden muss.
+	enum class ProfileSeed { None, Seeded, Reseeded };
+	ProfileSeed seed_default_profiles();
 
 	void reset();
 	std::string load(const std::string &path); // "" = ok; sonst Fehlerbeschreibung

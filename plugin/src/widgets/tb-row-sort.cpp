@@ -4,12 +4,14 @@
 
 #include "tb-row-sort.hpp"
 
+#include "../textbox-dock-logic.hpp"
+
 #include <QLayout>
 #include <QVBoxLayout>
 #include <QWidget>
 
-#include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace tb::ui {
 
@@ -67,42 +69,30 @@ void RowSortAnimator::move(double global_y)
 {
 	if (!active_)
 		return;
+	std::vector<tb::logic::SortRow> spans;
+	spans.reserve(rows_.size());
+	for (const Row &r : rows_)
+		spans.push_back({r.base_top, r.h});
 	Row &d = rows_[drag_];
-	const int lo = rows_.front().base_top;
-	const int hi = rows_.back().base_top + rows_.back().h - d.h;
-	double dy = global_y - press_y_;
-	dy = std::clamp(dy, double(lo - d.base_top), double(hi - d.base_top));
+	const double dy = tb::logic::sort_clamp_offset(spans, drag_, global_y - press_y_);
 	d.cur = d.from = d.to = dy;
-	// Zielslot = Anzahl Zeilen, die oberhalb der gezogenen landen: eine
-	// Zeile darueber wird ueberholt, sobald die Oberkante der gezogenen
-	// Zeile ihre Mitte unterschreitet; eine Zeile darunter, sobald die
-	// Unterkante ihre Mitte ueberschreitet (auch die letzte ist erreichbar).
 	const double top_now = d.base_top + dy;
 	const double bottom_now = top_now + d.h;
-	int target = 0;
-	for (int j = 0; j < int(rows_.size()); ++j) {
-		if (j == drag_)
-			continue;
-		const double mid = rows_[j].base_top + rows_[j].h / 2.0;
-		if (j < drag_ ? top_now >= mid : bottom_now > mid)
-			++target;
-	}
+	const int target = tb::logic::sort_target_slot(spans, drag_, top_now, bottom_now);
 	if (target != target_) {
 		target_ = target;
-		const std::vector<int> ord = order_for(target_);
-		int top = rows_.front().base_top;
+		const std::vector<double> offsets = tb::logic::sort_slot_offsets(spans, order_for(target_), spacing_);
 		const qint64 now = clock_.elapsed();
-		for (int idx : ord) {
+		for (int idx = 0; idx < int(rows_.size()); ++idx) {
+			if (idx == drag_)
+				continue;
 			Row &r = rows_[idx];
-			if (idx != drag_) {
-				const double to = double(top - r.base_top);
-				if (to != r.to) {
-					r.from = r.cur;
-					r.to = to;
-					r.t0 = now;
-				}
+			const double to = offsets[static_cast<std::size_t>(idx)];
+			if (to != r.to) {
+				r.from = r.cur;
+				r.to = to;
+				r.t0 = now;
 			}
-			top += r.h + spacing_;
 		}
 	}
 	apply();
@@ -149,12 +139,7 @@ void RowSortAnimator::finish(const std::function<void(int)> &commit)
 
 std::vector<int> RowSortAnimator::order_for(int target) const
 {
-	std::vector<int> ord;
-	for (int j = 0; j < int(rows_.size()); ++j)
-		if (j != drag_)
-			ord.push_back(j);
-	ord.insert(ord.begin() + std::clamp(target, 0, int(ord.size())), drag_);
-	return ord;
+	return tb::logic::sort_order_for(int(rows_.size()), drag_, target);
 }
 
 void RowSortAnimator::tick()

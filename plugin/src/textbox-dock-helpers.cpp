@@ -7,6 +7,7 @@
 #endif
 
 #include "textbox-dock-helpers.hpp"
+#include "textbox-dock-logic.hpp"
 #include "textbox-ai.hpp"
 #include "textbox-dock-metrics.hpp"
 #include "textbox-html.hpp"
@@ -16,8 +17,6 @@
 
 #include <obs.h>
 
-#include <QDir>
-#include <QFileInfo>
 #include <QToolButton>
 
 #include <filesystem>
@@ -77,33 +76,10 @@ QString tb_group_border_color()
 // Pfade außerhalb bleiben unverändert.
 QString normalize_template_id(const QString &raw)
 {
+	// templates_dir() legt den Ordner an: bei leerer ID wie bisher gar nicht aufrufen.
 	if (raw.isEmpty())
 		return raw;
-	const std::string tpl_dir = textbox_html::templates_dir();
-	if (tpl_dir.empty())
-		return raw;
-	const QDir tpl_qdir(QString::fromStdString(tpl_dir));
-	const QFileInfo fi(raw);
-	// Nur absolute Pfade normalisieren; relative (einfache Namen) belassen.
-	if (!fi.isAbsolute())
-		return raw;
-	// Prüfen, ob der Pfad innerhalb des Vorlagen-Ordners liegt.
-	if (!fi.absoluteFilePath().startsWith(tpl_qdir.absolutePath() + '/', Qt::CaseInsensitive))
-		return raw;
-	// Im Vorlagen-Ordner: nur Basisname ohne Extension zurückgeben.
-	// Der vollständige Pfad bleibt für den ToolTip erhalten.
-	return fi.completeBaseName();
-}
-
-// M7-1: Label-Format der Karten-Suche ("id · titel", Titel getrimmt + auf 20
-// Zeichen gekürzt; leer = nur id). Ein Helper für beide Aufrufstellen
-// (textChanged-Lambda + refresh_top_row).
-QString card_search_label(const QString &id, const QString &title)
-{
-	QString t = title.trimmed();
-	if (t.size() > 20)
-		t = t.left(20);
-	return t.isEmpty() ? id : QStringLiteral("%1 · %2").arg(id, t);
+	return tb::logic::normalize_template_id(raw, QString::fromStdString(textbox_html::templates_dir()));
 }
 
 // Regel: alle Datei-Picker nutzen den NATIVEN Windows-Dialog,

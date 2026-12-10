@@ -590,6 +590,43 @@ bool TextboxState::undo_invalidate_if_stale()
 	return true;
 }
 
+bool TextboxState::undo_note_save()
+{
+	if (!undo_available_)
+		return false;
+	if (!undo_post_recorded_) {
+		undo_record_post();
+		return false;
+	}
+	return undo_invalidate_if_stale();
+}
+
+TextboxState::ProfileSeed TextboxState::seed_default_profiles()
+{
+	if (!profiles_seeded) {
+		for (const auto &bp : textbox_profiles()) {
+			bool present = false;
+			for (const auto &cp : color_profiles) {
+				if (cp.name == bp.name) {
+					present = true;
+					break;
+				}
+			}
+			if (!present)
+				color_profiles.push_back(bp);
+		}
+		profiles_seeded = true;
+		return ProfileSeed::Seeded;
+	}
+	if (color_profiles.empty()) {
+		// Seed-Flag bleibt true: einzeln gelöschte Profile kommen bewusst nicht
+		// zurück, nur eine ganz leere Liste würde die Profilfunktion lahmlegen.
+		textbox_ensure_profiles_available(color_profiles);
+		return ProfileSeed::Reseeded;
+	}
+	return ProfileSeed::None;
+}
+
 void TextboxState::undo_clear()
 {
 	undo_pre_ = TextboxUndoData{};
@@ -1100,4 +1137,41 @@ std::vector<TextboxRow> effective_rows(const TextboxCard &card)
 	rows.push_back({kTextboxRowLabels[1], card.zeile2});
 	rows.push_back({kTextboxRowLabels[2], card.zeile3});
 	return rows;
+}
+
+bool card_rows_have_text(const TextboxCard &card)
+{
+	for (const auto &r : effective_rows(card))
+		if (!r.value.empty())
+			return true;
+	return false;
+}
+
+bool card_any_text_field(const TextboxCard &card)
+{
+	if (!card.zeile1.empty() || !card.zeile2.empty() || !card.zeile3.empty())
+		return true;
+	for (const auto &r : card.rows)
+		if (!r.value.empty())
+			return true;
+	return false;
+}
+
+LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t file_size, bool cards_empty,
+			const std::function<std::string()> &read_raw)
+{
+	// 0 Karten aus einer nicht-leeren Datei: nur verdächtig, wenn die
+	// "cards"-Liste fehlt oder kaputt ist (eine leere Liste ist gültig).
+	bool cards_array_missing = false;
+	if (err.empty() && file_exists && file_size > 0 && cards_empty) {
+		const nlohmann::json root =
+			nlohmann::json::parse(read_raw ? read_raw() : std::string(), nullptr, false);
+		cards_array_missing = root.is_discarded() || !root.is_object() || !root.contains("cards") ||
+				      !root["cards"].is_array();
+	}
+	LoadVerdict v;
+	v.suspect = !err.empty() || cards_array_missing;
+	// Mit leerer ID-Liste hätte der Prune sämtliche Karten-HTMLs gelöscht.
+	v.skip_prune = v.suspect || (file_exists && file_size > 0 && cards_empty);
+	return v;
 }

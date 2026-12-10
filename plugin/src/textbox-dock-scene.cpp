@@ -18,17 +18,6 @@
 #include <algorithm>
 #include <cstring>
 
-namespace {
-// Karte hat mindestens eine nicht-leere Zeile (gleiche Prüfung wie der Start-Heal).
-bool card_has_any_text(const TextboxCard &card)
-{
-	for (const auto &r : effective_rows(card))
-		if (!r.value.empty())
-			return true;
-	return false;
-}
-} // namespace
-
 namespace tb::ui {
 
 // Durchsucht alle Szenen nach einer Browser-Source zur Karten-ID und schiebt
@@ -165,7 +154,7 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 		// derselben Stelle zurueck, write_card/push_update schreiben es leer.
 		if (!textbox_scene::source_exists(card.id)) {
 			auto it = removed_placements_.find(card.id);
-			if (it != removed_placements_.end() && card_has_any_text(card) &&
+			if (it != removed_placements_.end() && card_rows_have_text(card) &&
 			    textbox_scene::restore_source(card, state_.settings, it->second) > 0) {
 				removed_placements_.erase(it);
 				continue;

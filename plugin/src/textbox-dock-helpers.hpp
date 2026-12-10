@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "textbox-dock-logic.hpp"
 #include "textbox-state.hpp"
 
 #include <QFileDialog>
@@ -33,8 +34,8 @@ QString tb_group_border_color();
 // template_id im Vorlagen-Ordner auf den einfachen Namen kürzen.
 QString normalize_template_id(const QString &raw);
 
-// Label der Karten-Suche ("id · titel").
-QString card_search_label(const QString &id, const QString &title);
+// Label der Karten-Suche ("id · titel"), reine Logik in textbox-dock-logic.
+using tb::logic::card_search_label;
 
 // Optionen aller Datei-Picker (nativer Windows-Dialog).
 QFileDialog::Options dialog_options();

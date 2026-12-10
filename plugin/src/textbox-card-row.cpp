@@ -10,6 +10,7 @@
 
 #include "textbox-dock.hpp"
 #include "textbox-dock-helpers.hpp"
+#include "textbox-dock-logic.hpp"
 #include "textbox-dock-metrics.hpp"
 #include "textbox-html.hpp"
 #include "textbox-palette.hpp"
@@ -62,6 +63,18 @@ struct CssRuleRow {
 	std::function<QString()> getter;
 };
 
+// Eine SPEZIFISCHE Regelzeile: Label-Chip, Wertfeld und Drag-Handle werden
+// immer gemeinsam umsortiert, angehängt und entfernt.
+struct RuleRowWidgets {
+	QLineEdit *label = nullptr;
+	QLineEdit *value = nullptr;
+	QWidget *handle = nullptr;
+};
+
+// Split-Handles finden die Namensfelder ihrer Sektion über diese Eigenschaft
+// (Wert "rows" bzw. "css") statt über den Platzhaltertext.
+constexpr char kRuleLabelProp[] = "tbRuleLabel";
+
 // Gemeinsamer Zustand einer Kartenzeile: die Regelzeilen-Listen und die Lambdas,
 // die Signal-Handler der Zeile spaeter aufrufen. Kind des Karten-Widgets, lebt
 // also so lange wie die Zeile; die Handler halten zusaetzlich eigene Kopien der
@@ -76,11 +89,9 @@ public:
 	std::function<void()> schedule_save;
 	std::function<void()> refresh_item;
 	std::shared_ptr<bool> rows_collapsed;
-	std::shared_ptr<std::vector<QLineEdit *>> label_edits;
-	std::shared_ptr<std::vector<QLineEdit *>> value_edits;
-	std::shared_ptr<std::vector<QWidget *>> move_btns;
+	std::shared_ptr<std::vector<RuleRowWidgets>> rule_rows;
 	std::function<bool()> collect_rows;
-	std::function<std::pair<QLineEdit *, QLineEdit *>(const QString &, const QString &)> add_row_edit;
+	std::function<RuleRowWidgets(const QString &, const QString &)> add_row_edit;
 	std::shared_ptr<bool> css_collapsed;
 	std::shared_ptr<QStringList> css_var_model;
 	std::function<void(QPushButton *, const QString &)> paint_color_swatch;
@@ -438,9 +449,7 @@ void CardRowBuilder::build_rows_section()
 	inner_layout->addWidget(rows_frame);
 
 	// shared_ptr: die connect-Lambdas leben nach Funktionsende weiter.
-	auto label_edits = std::make_shared<std::vector<QLineEdit *>>();
-	auto value_edits = std::make_shared<std::vector<QLineEdit *>>();
-	auto move_btns = std::make_shared<std::vector<QWidget *>>();
+	auto rule_rows = std::make_shared<std::vector<RuleRowWidgets>>();
 
 	QObject::connect(lbl_rows, &QToolButton::clicked, rows_frame, [dock, card_id, rows_collapsed, lbl_rows]() {
 		*rows_collapsed = !*rows_collapsed;
@@ -453,15 +462,15 @@ void CardRowBuilder::build_rows_section()
 		dock->rebuild_deferred(card_id);
 	});
 
-	auto collect_rows = [dock, card_id, label_edits, value_edits]() -> bool {
+	auto collect_rows = [dock, card_id, rule_rows]() -> bool {
 		TextboxCard *c = dock->find_card_mut(card_id);
 		if (!c)
 			return false;
 		std::vector<TextboxRow> new_rows;
-		for (size_t i = 0; i < label_edits->size(); ++i) {
+		for (const RuleRowWidgets &rw : *rule_rows) {
 			TextboxRow r;
-			r.label = label_edits->at(i)->text().toUtf8().toStdString();
-			r.value = value_edits->at(i)->text().toUtf8().toStdString();
+			r.label = rw.label->text().toUtf8().toStdString();
+			r.value = rw.value->text().toUtf8().toStdString();
 			new_rows.push_back(r);
 		}
 		c->rows = std::move(new_rows);
@@ -478,9 +487,7 @@ void CardRowBuilder::build_rows_section()
 	ctx_->rows_collapsed = rows_collapsed;
 	row_add_btn_ = row_add_btn;
 	row_del_btn_ = row_del_btn;
-	ctx_->label_edits = label_edits;
-	ctx_->value_edits = value_edits;
-	ctx_->move_btns = move_btns;
+	ctx_->rule_rows = rule_rows;
 	ctx_->collect_rows = collect_rows;
 }
 
@@ -496,13 +503,11 @@ void CardRowBuilder::make_row_editor()
 	RowSortAnimator *rows_sorter = rows_sorter_;
 	const auto schedule_save = ctx_->schedule_save;
 	const auto rows_collapsed = ctx_->rows_collapsed;
-	const auto label_edits = ctx_->label_edits;
-	const auto value_edits = ctx_->value_edits;
-	const auto move_btns = ctx_->move_btns;
+	const auto rule_rows = ctx_->rule_rows;
 	const auto collect_rows = ctx_->collect_rows;
 	auto add_row_edit = [dock, card_id, card_widget, rows_frame, rows_layout, rows_sorter, rows_collapsed,
-			     move_btns, collect_rows, label_edits, value_edits, schedule_save, fh,
-			     btn_sz](const QString &label, const QString &value) {
+			     collect_rows, rule_rows, schedule_save, fh,
+			     btn_sz](const QString &label, const QString &value) -> RuleRowWidgets {
 		auto *row = new QHBoxLayout();
 		row->setContentsMargins(0, 0, 0, 0);
 		// Ebene 2 — Label-Chip | Trennlinie | Wertfeld | Striche, sichtbar je
@@ -510,6 +515,7 @@ void CardRowBuilder::make_row_editor()
 		row->setSpacing(0);
 		auto *ledit = new QLineEdit(label, card_widget);
 		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
+		ledit->setProperty(kRuleLabelProp, QStringLiteral("rows"));
 		ledit->setToolTip(QStringLiteral(
 			"CSS-Variablenname dieser Zeile (mit -- Präfix). Im gerenderten HTML als var(--…) referenzierbar; leer/ohne -- => --zeile-N."));
 		ledit->setFixedWidth(dock->m_split_rows_px > 0 ? dock->m_split_rows_px : tb_metrics::kRuleLabelW);
@@ -530,7 +536,7 @@ void CardRowBuilder::make_row_editor()
 				// Eine Zeile ziehen => alle Regelzeilen der Karte
 				// bekommen sofort exakt dieselbe Breite (alle gleich groß).
 				for (auto *e : card_widget->findChildren<QLineEdit *>())
-					if (e->placeholderText() == QStringLiteral("--zeile-N"))
+					if (e->property(kRuleLabelProp).toString() == QLatin1String("rows"))
 						e->setFixedWidth(cw);
 				dock->m_split_rows_px = cw;
 				// Frame neu malen — die durchgehende Handle-Linie
@@ -543,52 +549,35 @@ void CardRowBuilder::make_row_editor()
 		auto *drag_bar = new DragBar(btn_sz, card_widget);
 		drag_bar->set_fixed_w(tb_metrics::kDragHandleW);
 		drag_bar->sorter = rows_sorter;
-		drag_bar->row_index_cb = [label_edits, ledit]() {
-			for (size_t i = 0; i < label_edits->size(); ++i)
-				if ((*label_edits)[i] == ledit)
+		auto row_index = [rule_rows, ledit]() {
+			for (size_t i = 0; i < rule_rows->size(); ++i)
+				if ((*rule_rows)[i].label == ledit)
 					return int(i);
 			return -1;
 		};
-		drag_bar->drag_to_cb = [label_edits, value_edits, move_btns, rows_layout, ledit](int target_raw) {
-			auto &labs = *label_edits;
-			auto &vals = *value_edits;
-			auto &btns = *move_btns;
-			size_t i = 0;
-			bool found = false;
-			for (; i < labs.size(); ++i)
-				if (labs[i] == ledit) {
-					found = true;
-					break;
-				}
-			if (!found)
+		drag_bar->row_index_cb = row_index;
+		drag_bar->drag_to_cb = [rule_rows, rows_layout, row_index](int target_raw) {
+			auto &rows = *rule_rows;
+			const int i = row_index();
+			if (i < 0)
 				return;
-			const int sz = int(labs.size());
-			const int target = std::clamp(target_raw, 0, sz - 1);
+			const int target = std::clamp(target_raw, 0, int(rows.size()) - 1);
 			// Keine Flächen-Hervorhebung der gezogenen Zeile (Regel: keine Press-Farbe).
-			for (size_t k = 0; k < labs.size(); ++k) {
-				labs[k]->setStyleSheet(QString());
-				vals[k]->setStyleSheet(QString());
+			for (const RuleRowWidgets &rw : rows) {
+				rw.label->setStyleSheet(QString());
+				rw.value->setStyleSheet(QString());
 			}
-			if (int(i) != target) {
-				QLineEdit *l = labs[i];
-				QLineEdit *v = vals[i];
-				QWidget *b = btns[i];
-				labs.erase(labs.begin() + i);
-				labs.insert(labs.begin() + target, l);
-				vals.erase(vals.begin() + i);
-				vals.insert(vals.begin() + target, v);
-				btns.erase(btns.begin() + i);
-				btns.insert(btns.begin() + target, b);
+			if (tb::logic::move_item(rows, i, target)) {
 				// Zeile physisch verschieben (Index 0 = Kopfbar, Zeilen ab 1)
-				QLayoutItem *it = rows_layout->takeAt(int(i) + 1);
+				QLayoutItem *it = rows_layout->takeAt(i + 1);
 				rows_layout->insertItem(target + 1, it);
 			}
 		};
-		drag_bar->drag_end_cb = [dock, card_id, label_edits, value_edits, collect_rows, schedule_save]() {
-			for (auto *e : *label_edits)
-				e->setStyleSheet(QString());
-			for (auto *e : *value_edits)
-				e->setStyleSheet(QString());
+		drag_bar->drag_end_cb = [dock, card_id, rule_rows, collect_rows, schedule_save]() {
+			for (const RuleRowWidgets &rw : *rule_rows) {
+				rw.label->setStyleSheet(QString());
+				rw.value->setStyleSheet(QString());
+			}
 			if (collect_rows())
 				schedule_save();
 			dock->update_search_entry(card_id); // Zeilen-Reihenfolge bestimmt zeile3
@@ -606,8 +595,7 @@ void CardRowBuilder::make_row_editor()
 		row->addSpacing(tb_metrics::kRuleColGap);
 		row->addWidget(drag_bar, 0, Qt::AlignVCenter);
 		rows_layout->addLayout(row);
-		move_btns->push_back(drag_bar);
-		return std::make_pair(ledit, vedit);
+		return RuleRowWidgets{ledit, vedit, drag_bar};
 	};
 
 	ctx_->add_row_edit = add_row_edit;
@@ -623,15 +611,12 @@ void CardRowBuilder::fill_rows()
 	IconSquareButton *row_del_btn = row_del_btn_;
 	const auto schedule_save = ctx_->schedule_save;
 	const auto refresh_item = ctx_->refresh_item;
-	const auto label_edits = ctx_->label_edits;
-	const auto value_edits = ctx_->value_edits;
-	const auto move_btns = ctx_->move_btns;
+	const auto rule_rows = ctx_->rule_rows;
 	const auto collect_rows = ctx_->collect_rows;
 	const auto add_row_edit = ctx_->add_row_edit;
 	// Sucheintrag folgt zeile3 (gleiche Regel wie refresh_top_row) — nicht dem
 	// Text der zuletzt bearbeiteten Zeile.
-	auto wire_row_edits = [dock, card_id, label_edits, value_edits, schedule_save, collect_rows](QLineEdit *ledit,
-												     QLineEdit *vedit) {
+	auto wire_row_edits = [dock, card_id, schedule_save, collect_rows](QLineEdit *ledit, QLineEdit *vedit) {
 		QObject::connect(ledit, &QLineEdit::textChanged, dock, [schedule_save, collect_rows](const QString &) {
 			if (collect_rows())
 				schedule_save();
@@ -650,23 +635,21 @@ void CardRowBuilder::fill_rows()
 		const QString lbl = !init_rows[i].label.empty()
 					    ? QString::fromUtf8(init_rows[i].label.c_str())
 					    : QString::fromUtf8(kTextboxRowLabels[std::min(i, size_t(2))]);
-		auto pr = add_row_edit(lbl, QString::fromUtf8(init_rows[i].value.c_str()));
-		label_edits->push_back(pr.first);
-		value_edits->push_back(pr.second);
-		wire_row_edits(pr.first, pr.second);
+		const RuleRowWidgets rw = add_row_edit(lbl, QString::fromUtf8(init_rows[i].value.c_str()));
+		rule_rows->push_back(rw);
+		wire_row_edits(rw.label, rw.value);
 	}
 
 	QObject::connect(row_add_btn, &QPushButton::clicked, dock,
-			 [dock, card_id, label_edits, value_edits, add_row_edit, wire_row_edits, collect_rows,
-			  schedule_save, refresh_item]() {
-				 if (label_edits->size() >= kMaxCardRows)
+			 [dock, card_id, rule_rows, add_row_edit, wire_row_edits, collect_rows, schedule_save,
+			  refresh_item]() {
+				 if (rule_rows->size() >= kMaxCardRows)
 					 return;
-				 const size_t idx = label_edits->size();
+				 const size_t idx = rule_rows->size();
 				 const QString lbl = QStringLiteral("--zeile-%1").arg(idx + 1);
-				 auto pr = add_row_edit(lbl, QString());
-				 label_edits->push_back(pr.first);
-				 value_edits->push_back(pr.second);
-				 wire_row_edits(pr.first, pr.second);
+				 const RuleRowWidgets rw = add_row_edit(lbl, QString());
+				 rule_rows->push_back(rw);
+				 wire_row_edits(rw.label, rw.value);
 				 if (collect_rows())
 					 schedule_save();
 				 dock->update_search_entry(card_id);
@@ -674,9 +657,8 @@ void CardRowBuilder::fill_rows()
 			 });
 
 	QObject::connect(row_del_btn, &QPushButton::clicked, dock,
-			 [dock, card_id, label_edits, value_edits, move_btns, rows_layout, collect_rows, schedule_save,
-			  refresh_item]() {
-				 if (label_edits->size() <= 1)
+			 [dock, card_id, rule_rows, rows_layout, collect_rows, schedule_save, refresh_item]() {
+				 if (rule_rows->size() <= 1)
 					 return;
 				 // Letzte Zeilen-HLayout entfernen (Header-Layout bleibt index 0).
 				 QLayout *row_l = rows_layout->itemAt(rows_layout->count() - 1)->layout();
@@ -689,10 +671,7 @@ void CardRowBuilder::fill_rows()
 					 }
 					 delete row_l;
 				 }
-				 label_edits->pop_back();
-				 value_edits->pop_back();
-				 if (!move_btns->empty())
-					 move_btns->pop_back();
+				 rule_rows->pop_back();
 				 if (collect_rows())
 					 schedule_save();
 				 dock->update_search_entry(card_id);
@@ -868,28 +847,26 @@ void CardRowBuilder::make_css_state()
 		TextboxCard *c = dock->find_card_mut(card_id);
 		if (!c)
 			return false;
-		std::vector<TextboxStyleRule> rules;
-		std::vector<TextboxStyleRule> pending;
+		std::vector<TextboxStyleRule> raw;
+		raw.reserve(css_rows->size());
 		for (auto &r : *css_rows) {
 			TextboxStyleRule rule;
-			rule.name = textbox_html::sanitize_css_var_name(r.name_edit->text().toUtf8().toStdString());
+			rule.name = r.name_edit->text().toUtf8().toStdString();
 			rule.value = textbox_html::sanitize_css_value(r.getter().toUtf8().toStdString());
 			rule.type = r.type_combo->currentData().toString().toUtf8().toStdString();
-			if (rule.name.empty()) {
-				// Unbenannte Zeile (z.B. frisch per "+"): nicht in card.style —
-				// kein CSS/JSON —, aber im Dock behalten, bis sie benannt ist.
-				rule.name = r.name_edit->text().toUtf8().toStdString();
-				pending.push_back(rule);
-				continue;
-			}
-			rules.push_back(rule);
+			raw.push_back(std::move(rule));
 		}
+		// Unbenannte Zeilen (z.B. frisch per "+") kommen nicht in card.style —
+		// kein CSS/JSON —, bleiben aber im Dock, bis sie benannt sind.
+		tb::logic::RuleSplit split = tb::logic::split_valid_rules(raw, [](const std::string &n) {
+			return textbox_html::sanitize_css_var_name(n);
+		});
 		const QString pend_key = QString::fromStdString(card_id);
-		if (pending.empty())
+		if (split.pending.empty())
 			dock->m_css_pending.remove(pend_key);
 		else
-			dock->m_css_pending.insert(pend_key, pending);
-		c->style = std::move(rules);
+			dock->m_css_pending.insert(pend_key, split.pending);
+		c->style = std::move(split.valid);
 		apply_style_rules(*c); // bekannte Farb-/Deckkraft-Regeln auf Felder mappen
 		return true;
 	};
@@ -1095,10 +1072,7 @@ void CardRowBuilder::make_css_row_parts()
 			const int target = std::clamp(target_raw, 0, sz - 1);
 			for (auto &r : *css_rows)
 				set_dragged(r, false);
-			if (int(i) != target) {
-				const CssRuleRow r = (*css_rows)[i];
-				css_rows->erase(css_rows->begin() + i);
-				css_rows->insert(css_rows->begin() + target, r);
+			if (tb::logic::move_item(*css_rows, int(i), target)) {
 				// Layout-Zeile physisch verschieben (Index 0 = Kopfbar, Zeilen ab 1)
 				QLayoutItem *it = css_layout->takeAt(int(i) + 1);
 				css_layout->insertItem(target + 1, it);
@@ -1189,6 +1163,7 @@ void CardRowBuilder::make_css_rule_row_factory()
 		row->setSpacing(0);
 		auto *nedit = new QLineEdit(name, css_frame);
 		nedit->setPlaceholderText(QStringLiteral("--variable"));
+		nedit->setProperty(kRuleLabelProp, QStringLiteral("css"));
 		// Festes Name-Feld — bei Typwechsel (0-255 -> px -> 0-255)
 		// darf sich das Feld nie mitumstellen; alle Zeilen bekommen exakt
 		// dieselbe Breite.
@@ -1258,7 +1233,7 @@ void CardRowBuilder::make_css_rule_row_factory()
 				// Eine Zeile ziehen => alle generellen CSS-Zeilen
 				// der Sektion bekommen sofort exakt dieselbe Breite.
 				for (auto *e : css_frame->findChildren<QLineEdit *>())
-					if (e->placeholderText() == QStringLiteral("--variable"))
+					if (e->property(kRuleLabelProp).toString() == QLatin1String("css"))
 						e->setFixedWidth(cw);
 				dock->m_split_css_px = cw;
 				// Frame neu malen — die durchgehende Handle-Linie
@@ -1731,11 +1706,7 @@ void CardRowBuilder::wire_card_buttons()
 		dock->update_card_list_height();
 		dock->refresh_top_row();
 		dock->save_state();
-		bool any_text = !nc.zeile1.empty() || !nc.zeile2.empty() || !nc.zeile3.empty();
-		for (const auto &r : nc.rows)
-			if (!r.value.empty())
-				any_text = true;
-		if (any_text)
+		if (card_any_text_field(nc))
 			textbox_scene::send_to_current_scene(nc, dock->state_.settings);
 		else
 			textbox_scene::reload_everywhere(nc, dock->state_.settings);
@@ -1760,14 +1731,7 @@ void CardRowBuilder::wire_card_buttons()
 		std::filesystem::remove(std::filesystem::u8path(textbox_html::cards_dir() + "/" +
 								textbox_html::sanitize_card_id(card_id) + ".html"),
 					ec);
-		const bool had_text = [&c]() {
-			if (!c->zeile1.empty() || !c->zeile2.empty() || !c->zeile3.empty())
-				return true;
-			for (const auto &r : c->rows)
-				if (!r.value.empty())
-					return true;
-			return false;
-		}();
+		const bool had_text = card_any_text_field(*c);
 		c->id = new_id;
 		// Neue ID "boxN" sofort reservieren, damit sie auch im gespeicherten next_id steckt.
 		dock->state_.sync_next_id();

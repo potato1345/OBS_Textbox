@@ -3,15 +3,13 @@
  */
 
 #include "textbox-dock.hpp"
+#include "textbox-dock-logic.hpp"
 
 #include <QEasingCurve>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTimeLine>
 #include <QWheelEvent>
-
-#include <algorithm>
-#include <cstdlib>
 
 // ── CardListWidget method implementations ──────────────────────────────────
 
@@ -58,26 +56,20 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 		return;
 	}
 	const int delta = event->angleDelta().y();
-	const QPointF pd = event->pixelDelta();
-	const int step = (pd.y() != 0.0) ? static_cast<int>(pd.y()) : (delta / 120) * 60;
+	const int step = tb::logic::wheel_step(delta, event->pixelDelta().y());
 	if (delta == 0) {
 		QListWidget::wheelEvent(event);
 		return;
 	}
 	// Ein Wheel-Tick scrollt maximal eine Zeile (Pitch-Cap) —
 	// Sprünge von ersten auf letzte Karte kommen von riesigen pixelDelta-Werten.
-	int pitch = 40;
-	if (count() > 0) {
-		QSize sh = item(0)->sizeHint();
-		if (sh.height() > 0)
-			pitch = sh.height();
-	}
-	const int capped = std::clamp(std::abs(step), 1, pitch) * (step < 0 ? -1 : 1);
+	const int pitch = tb::logic::wheel_pitch(count() > 0 ? item(0)->sizeHint().height() : 0);
+	const int capped = tb::logic::capped_step(step, pitch);
 	// Kumulierter Target: schnelle Wheel-Bursts ketten an der laufenden
 	// Animation weiter (simple glide), statt aus dem Zwischenwert neu zu
 	// springen — sonst wirkt jeder Burst als Sprung ans Ende.
 	const int base = (scroll_anim_ && scroll_anim_->state() == QTimeLine::Running) ? scroll_target_ : bar->value();
-	const int target = std::clamp(base - capped, bar->minimum(), bar->maximum());
+	const int target = tb::logic::wheel_target(base, capped, bar->minimum(), bar->maximum());
 	scroll_target_ = target;
 	if (!scroll_anim_) {
 		scroll_anim_ = new QTimeLine(240, this);
