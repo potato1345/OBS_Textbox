@@ -30,7 +30,7 @@ inline constexpr std::array<std::string_view, 12> PROGRAM_POINTS = {
 	"Block 7", "Block 8", "Block 9", "Block 10", "Block 11", "Block 12",
 };
 
-// IMP-T: Laufzeit-Defaults statt hartkodierter Johann-Pfade (Portabilität);
+// Laufzeit-Defaults statt hartkodierter Benutzerpfade (Portabilität);
 // dieselbe Auflösung wie textbox-state.hpp.
 inline std::filesystem::path default_token_path()
 {

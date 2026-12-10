@@ -57,7 +57,7 @@ inline QColor shade(const QPalette &p, QPalette::ColorRole bg, QPalette::ColorRo
 }
 
 /* --- Abgeleitete Rollen (alle relativ zur aktuellen Palette) --- */
-/* Figma Runde 7 (Pixel-Boundary-Scan group1.png, Yami): Rahmen-Rolle = Button
+/* Figma (Pixel-Boundary-Scan group1.png, Yami): Rahmen-Rolle = Button
  * (Yami: border_color == button_bg == grey4). Karten-, Section-, Feld- und Chip-Rahmen. */
 inline QColor group_border(const QPalette &p = current())
 {
@@ -75,7 +75,7 @@ inline QColor item_fg(const QPalette &p = current())
 {
 	return p.color(QPalette::WindowText);
 }
-/* Figma Runde 7 — Fill-System (Rollen, keine Hex):
+/* Figma — Fill-System (Rollen, keine Hex):
  *   widget_bg  = Karten-/Section-Fuellung (Yami: Base, grey6)
  *   border     = group_border (Button, Yami: grey4) — auch Fuellung der Regel-Label-Chips */
 inline QColor widget_bg(const QPalette &p = current())
@@ -133,13 +133,13 @@ inline QColor placeholder(const QPalette &p = current())
 }
 /* Drag-Striche (Regelzeilen + Karten-Suche): immer die Active-Gruppe — die
  * Disabled-/Inactive-Gruppe der App-Palette folgt der Fensteraktivierung
- * (aktiv weiss, inaktiv grau); Johanns Regel: immer Normalzustand. */
+ * (aktiv weiss, inaktiv grau); Regel: immer Normalzustand. */
 inline QColor drag_line(const QPalette &p = current())
 {
 	return p.color(QPalette::Active, QPalette::Text);
 }
-/* Aussenradius der Header-/Toolbar-Baender. Runde 14 (Johann 09.12): eckig wie die
- * nativen OBS-Dock-Toolbars (vorher 3: Header oben, Toolbar unten gerundet). */
+/* Aussenradius der Header-/Toolbar-Baender: eckig wie die
+ * nativen OBS-Dock-Toolbars. */
 constexpr int kBandRadius = 0;
 
 inline QColor button_bg(const QPalette &p = current())
@@ -200,7 +200,7 @@ inline QString band_qss(const QPalette &p = current())
  * das Karten-Suche-Sortier-Popup malt dieselben Rollen selbst): Flaeche card_bg,
  * Rahmen chip_border, Eintraege als band_bg-Zeilen (Radius 3, wie die Zeilen im
  * Sortier-Popup), Text item_fg. Die Scrollbar bleibt die native OBS-Scrollbar
- * (wie die Dock-Scrollbar, Spur = card_bg der Flaeche). Johanns Regel:
+ * (wie die Dock-Scrollbar, Spur = card_bg der Flaeche). Regel:
  * hover/pressed/selected = Normalzustand.
  * scope = Selektor-Praefix ("QComboBox " im Dock-QSS; leer fuer das eigene
  * Stylesheet eines parentlosen Completer-Popups, das kein Dock-QSS erbt). */
@@ -232,11 +232,11 @@ inline QString search_popup_qss(const QPalette &p = current())
 		.arg(css(card_bg(p)), css(chip_border(p)), css(item_fg(p)));
 }
 
-/* Scoped Dock-QSS: identische Geometrie wie bisher, Farben vollstaendig aus der
- * Palette. Wird bei jedem Palette-Wechsel neu erzeugt. */
+/* Scoped Dock-QSS, Farben vollstaendig aus der Palette (Regel: Farben nur
+ * aus tb_palette). Wird bei jedem Palette-Wechsel neu erzeugt. */
 inline QString dock_qss(int btn_sz, const QPalette &p = current())
 {
-	/* Johanns Regel: keine Hover-/Click-/Selektions-Farbe. Alle Zustaende
+	/* Regel: keine Hover-/Click-/Selektions-Farbe. Alle Zustaende
 	 * (hover/pressed/focus/selected) sind farblich identisch zum Normalzustand. */
 	const QString btn = css(button_bg(p)), btn_fg = css(p.color(QPalette::ButtonText)),
 		      btn_bd = css(button_border(p)), dis_bg = css(button_disabled_bg(p)),
@@ -277,12 +277,12 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       .arg(base, scr_h) +
 	       /* Figma Group 1 (SVG-Grundtruth): Karte = card_bg + Rahmen chip_border.
 		* Header-/Toolbar-Band = band_bg + Rahmen (eigene Widgets ueber/unter dem
-		* Panel, an der Card-Flucht verankert). Runde 10: Header-Band oben, Toolbar-
+		* Panel, an der Card-Flucht verankert). Header-Band oben, Toolbar-
 		* Band unten mit Aussenradius kBandRadius (Figma ~2.5), Innenkanten eckig.
 		* Panel dazwischen: Fuellung card_bg + Seitenrahmen chip_border malt
 		* CardFramePanel selbst exakt in der Band-Flucht (kein QSS-Rand, sonst
 		* stuenden die Panel-Kanten an der Pane-Breite statt an der Card).
-		* Karten-Item = helle innere Flaeche (inner_frame, randlos). Runde 13: Item-
+		* Karten-Item = helle innere Flaeche (inner_frame, randlos). Item-
 		* padding 0 — das Karten-Widget fuellt das Item-Rect exakt (sonst rueckte
 		* das Theme-Item-Padding es 4 px ein und quetschte die Karte vertikal). */
 	       QStringLiteral(
@@ -299,7 +299,7 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 	       /* ID-Zeile: „ID"-Chip = solide accent-Fuellung, direkt (Gap 0) an das
 		* ID-Feld (inset_field + accent-Rahmen) angesetzt. tbFlat = randlose Glyphe.
 		* Felder in Section-Frames (tbInset) = inset_field + accent-Rahmen.
-		* Keine Hover-/Pressed-Farbe (Johanns Regel). */
+		* Regel: keine Hover-/Pressed-Farbe. */
 	       QStringLiteral(
 		       "QFrame#tbIdBar { background: transparent; border: none; }"
 		       "QLabel#tbIdPrefix { background-color: %1; color: %2; border: 1px solid %1;"
@@ -330,7 +330,7 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       " QLineEdit[tbInBar=\"true\"], QLineEdit[tbInBar=\"true\"]:hover,"
 		       " QLineEdit[tbInBar=\"true\"]:focus"
 		       " { background: transparent; border: none; }"
-		       /* Runde 9: Header-Combos (Schnellprofil + Karten-Suche) zeigen den
+		       /* Header-Combos (Schnellprofil + Karten-Suche) zeigen den
 			* nativen OBS-Combo-Pfeil (Theme-Glyph collapse.svg, Variante Dark/Light
 			* nach Palette) — explizit, damit kein Override ihn verdeckt. */
 		       "QComboBox[tbInBar=\"true\"]::drop-down, QComboBox[tbInBar=\"true\"]::drop-down:editable"
@@ -345,7 +345,7 @@ inline QString dock_qss(int btn_sz, const QPalette &p = current())
 		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px;"
 		       " padding: 0px 6px; }"
 		       "QPushButton[tbChip=\"true\"]:disabled { color: %4; }"
-		       /* Runde 11: die generische QPushButton-Regel setzt min-/max-height =
+		       /* Die generische QPushButton-Regel setzt min-/max-height =
 			* btn_sz als INHALTS-Hoehe; mit 1 px Rahmen wuerde ein Text-Chip
 			* (Rueckgaengig) 31 statt 29 hoch (SVG y522..551). Chips: Aussenhoehe
 			* = btn_sz, also Inhalt btn_sz - 2 (randloser Profil-Papierkorb: 27 =

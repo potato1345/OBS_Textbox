@@ -44,7 +44,7 @@ namespace textbox_import {
 namespace {
 
 // Text-Helfer (trim_str/utf8_casefold/...) und WinHTTP-RAII kommen aus
-// textbox-text-util.hpp — früher hier und in textbox-ai.cpp kopiert.
+// textbox-text-util.hpp (gemeinsam mit textbox-ai.cpp).
 using textbox_text::is_ascii_space;
 using textbox_text::split_char;
 using textbox_text::trim_str;
@@ -153,7 +153,7 @@ std::string format_http_error(DWORD status)
 		return "Google-API-Fehler 403 — Zugriff verweigert";
 	if (status == 404)
 		return "Google-API-Fehler 404 — Formular nicht gefunden";
-	// IMP-S: Rate-Limit und Serverfehler unterscheidbar machen.
+	// Rate-Limit und Serverfehler unterscheidbar machen.
 	if (status == 429)
 		return "Google-API-Fehler 429 — Rate Limit erreicht, erneut nach wenigen Sekunden";
 	if (status >= 500)
@@ -207,7 +207,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 		return std::nullopt;
 	}
 
-	// IMP-S: Token-/OAuth-Endpunkte verlangen HTTPS — ein downgrade auf http
+	// Token-/OAuth-Endpunkte verlangen HTTPS — ein downgrade auf http
 	// wäre Credential-Klartext im Netz.
 	if (require_https && uc.nScheme != INTERNET_SCHEME_HTTPS) {
 		if (out_error)
@@ -700,7 +700,7 @@ ImportError parse_csv_file(const std::filesystem::path &path, TextboxImportResul
 			*out_error = "CSV-Datei konnte nicht gelesen werden: " + path.u8string();
 		return ImportError::File;
 	}
-	// IMP-S: harte Size-Cap — sonst OOM bei pathological großen Dateien.
+	// Harte Size-Cap — sonst OOM bei pathologisch großen Dateien.
 	{
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
@@ -1092,8 +1092,8 @@ std::vector<std::string> parse_shared_strings_xml(std::string_view xml)
 
 int parse_col_index_from_ref(std::string_view r_attr)
 {
-	// IMP-T: Excel-Referenzen haben max. 3 Buchstaben; längere refs in präparierten
-	// XLSX liefen in signed-Overflow -> riesige/negative col_idx -> bad_alloc.
+	// Excel-Referenzen haben max. 3 Buchstaben; längere refs in präparierten
+	// XLSX laufen sonst in signed-Overflow -> riesige/negative col_idx -> bad_alloc.
 	int col = 0;
 	bool has_letters = false;
 	int letters = 0;
@@ -1376,7 +1376,7 @@ ImportError parse_xlsx_file(const std::filesystem::path &path, TextboxImportResu
 			*out_error = "XLSX-Datei konnte nicht gelesen werden: " + path.u8string();
 		return ImportError::File;
 	}
-	// IMP-S: Size-Cap gegen pathological große Dateien (OOM).
+	// Size-Cap gegen pathologisch große Dateien (OOM).
 	{
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
@@ -1474,7 +1474,7 @@ ImportError parse_zip_file(const std::filesystem::path &path, TextboxImportResul
 			*out_error = "ZIP-Datei konnte nicht gelesen werden: " + path.u8string();
 		return ImportError::File;
 	}
-	// IMP-S: Size-Cap gegen pathological große Dateien (OOM).
+	// Size-Cap gegen pathologisch große Dateien (OOM).
 	{
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
@@ -1684,7 +1684,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 				      "&client_secret=" + url_encode(client_secret);
 
 	const std::wstring headers = L"Content-Type: application/x-www-form-urlencoded\r\n";
-	// IMP-S: Token-Refresh nur über HTTPS — Credential-Klartext im POST-Body.
+	// Token-Refresh nur über HTTPS — Credential-Klartext im POST-Body.
 	auto resp = winhttp_request("POST", token_uri, headers, post_body, out_error, true);
 	if (!resp)
 		return std::nullopt;

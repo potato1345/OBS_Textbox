@@ -1,5 +1,5 @@
 /*
- * test-textbox-templates.cpp — Unit-Tests für die Textbox-Template-Engine (Spec F2a / Suite 8).
+ * test-textbox-templates.cpp — Unit-Tests für die Textbox-Template-Engine (Suite 8).
  *
  * Zweck:
  *   1. substitute_tokens(): vollständige Substitution aller Tokens, rgba-Formatierung, UTF-8, clear=true/false.
@@ -127,7 +127,7 @@ int main()
 		      "1b. substitute_tokens(clear=true): zeile1..3 leer und {{clear}}=\"1\"", out_clear);
 	}
 
-	// 1c. Double-Werte (anim_scale/box_scale seit e5a7821): ganze Zahlen ohne
+	// 1c. Double-Werte (anim_scale/box_scale): ganze Zahlen ohne
 	// Nachkomma, Bruchwerte sauber ("2.5", nicht "2.500000").
 	{
 		TextboxCard c;
@@ -210,7 +210,7 @@ int main()
 		std::filesystem::remove(tpl_file, ec);
 	}
 
-	// 4d/4e (IMP-H7): Vorlage per Pfad — voller Pfad as-is, Name mit ".html"
+	// 4d/4e: Vorlage per Pfad — voller Pfad as-is, Name mit ".html"
 	// im Vorlagen-Ordner, nicht existierender Pfad -> "" (classic-Fallback)
 	{
 		const std::string tdir = textbox_html::templates_dir();
@@ -361,7 +361,7 @@ int main()
 		const bool has_minimal = std::find(ids.begin(), ids.end(), "minimal") != ids.end();
 		const bool has_badge = std::find(ids.begin(), ids.end(), "badge") != ids.end();
 		const bool has_board = std::find(ids.begin(), ids.end(), "board") != ids.end();
-		// Stand 18.11: fünf Beispiel-Vorlagen geshiped (standard, display, minimal, badge, board).
+		// Fünf Beispiel-Vorlagen werden ausgeliefert (standard, display, minimal, badge, board).
 		std::string id_list;
 		for (const std::string &id : ids)
 			id_list += id + ",";
@@ -417,7 +417,7 @@ int main()
 		      "9e. standard.html enthält textbox_card_update-Listener (reload-free push)", builtin_dir);
 
 		// write_card(template_id="standard"): frisches Template + INJECT-Marker
-		// (IMP-L6: CSS-Regeln und Zeilen-Custom-Vars sind im written HTML baked).
+		// (CSS-Regeln und Zeilen-Custom-Vars sind im geschriebenen HTML baked).
 		c.template_id = "standard";
 		std::string out_path;
 		const bool wrote = textbox_html::write_card(c, out_path);
@@ -458,7 +458,7 @@ int main()
 		std::cerr << g_failures << " check(s) failed.\n";
 		return 1;
 	}
-	// 8) IMP-R: kontextabhaengiges Token-Escape (CSS-String vs. HTML)
+	// 8) kontextabhaengiges Token-Escape (CSS-String vs. HTML)
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		const std::filesystem::path css_tpl = std::filesystem::u8path(tdir) / "escape_test.html";
@@ -481,18 +481,18 @@ int main()
 		std::filesystem::remove(css_tpl, ec);
 	}
 
-	// 9) IMP-R: #RGB-Kurzform + negative Zahlen als num-Typ (Header ohne Namespace).
+	// 9) #RGB-Kurzform + negative Zahlen als num-Typ (Header ohne Namespace).
 	check(parse_hex_color("#f0a", 0) == 0xff00aa, "9a. parse_hex_color: #RGB-Kurzform expandiert");
 	check(infer_style_type("-12") == "num", "9b. infer_style_type: negative Zahl -> num");
 	check(infer_style_type("#ff00000") == "text", "9c. infer_style_type: 8-Zeichen-Hex -> text");
 
-	// 10) IMP-S: CSS-Value-Sanitizer lehnt url()/expression() ab.
+	// 10) CSS-Value-Sanitizer lehnt url()/expression() ab.
 	check(textbox_html::sanitize_css_value("url(javascript:alert(1))").empty(), "10a. url() wird verworfen");
 	check(textbox_html::sanitize_css_value("expression( x)").empty(), "10b. expression() wird verworfen");
 	check(textbox_html::sanitize_css_value("rgb(255 0 0)") == "rgb(255 0 0)",
 	      "10c. normale Funktionswerte bleiben erhalten");
 
-	// 11) IMP-S: relative Template-IDs können nicht traversieren.
+	// 11) relative Template-IDs können nicht traversieren.
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		// Datei oberhalb des Template-Dirs, würde ohne Guard getroffen.

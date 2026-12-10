@@ -103,7 +103,7 @@ obs_data_t *make_settings(const TextboxCard &card, const std::string &local_file
 	obs_data_set_int(settings, "width", kTextboxCardWidth);
 	obs_data_set_int(settings, "height", kBrowserCardHeight);
 	obs_data_set_int(settings, "fps", kBrowserFps);
-	// IMP-S: "Listen for events" — ohne dieses Setting ist der
+	// "Listen for events" — ohne dieses Setting ist der
 	// javascript_event-Proc ein No-Op und Live-Pushes erreichen den Render nie.
 	obs_data_set_bool(settings, "events_listen", true);
 	// WICHTIG: kein "shutdown"-Setting setzen — obs-browser interpretiert
@@ -140,7 +140,7 @@ void send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 			obs_sceneitem_set_visible(item, true);
 		obs_source_t *src = obs_sceneitem_get_source(item);
 		if (is_browser_source(src)) {
-			// IMP-S: ältere Quellen ohne "Listen for events" selbst-heilen,
+			// Ältere Quellen ohne "Listen for events" selbst-heilen,
 			// sonst bleibt der Live-Push (javascript_event) ein No-Op.
 			obs_data_t *sd = obs_source_get_settings(src);
 			if (sd && !obs_data_get_bool(sd, "events_listen")) {
@@ -215,7 +215,7 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 		disk_card.zeile1.clear();
 		disk_card.zeile2.clear();
 		disk_card.zeile3.clear();
-		// IMP-T: rows mit-leeren — effective_rows() bevorzugt rows, sonst behält
+		// rows mit-leeren — effective_rows() bevorzugt rows, sonst behält
 		// die Disk-HTML den Text und zeigt ihn nach jedem Reload wieder.
 		disk_card.rows.clear();
 	}
@@ -244,7 +244,7 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 // pushed Kartendaten (CSS-Vars + Event) in alle Szenen mit der Source.
 void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings)
 {
-	// IMP-S: Text-/Farbänderungen live ohne Reload in allen Szenen pushen.
+	// Text-/Farbänderungen live ohne Reload in allen Szenen pushen.
 	const std::string name = source_name(card.id);
 	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
 	const std::string dir = textbox_html::cards_dir();
@@ -287,8 +287,7 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 		obs_source_t *src = obs_sceneitem_get_source(item);
 		if (!is_browser_source(src))
 			continue;
-		// IMP-S: ältere Quellen ohne "Listen for events" selbst-heilen (vorher Teil
-		// des Szenenwechsel-Heals in send_to_current_scene).
+		// Ältere Quellen ohne "Listen for events" selbst-heilen.
 		obs_data_t *sd = obs_source_get_settings(src);
 		if (sd && !obs_data_get_bool(sd, "events_listen")) {
 			obs_data_set_bool(sd, "events_listen", true);
@@ -301,8 +300,8 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 			++reloaded;
 	}
 	// Karten ohne Szenen-Quelle (nie "Zu Szene") bekommen nur die HTML-Datei —
-	// kein "0 Browser-Quelle(n)"-Eintrag im OBS-Log (sah wie der fruehere
-	// Startup-Fehler aus, Reload vor dem Laden der Szenensammlung).
+	// kein "0 Browser-Quelle(n)"-Eintrag im OBS-Log (sieht wie ein
+	// Startup-Fehler aus: Reload vor dem Laden der Szenensammlung).
 	blog(reloaded > 0 ? LOG_INFO : LOG_DEBUG, "[textbox] Template-Reload für '%s': %d Browser-Quelle(n)",
 	     name.c_str(), reloaded);
 }
@@ -352,7 +351,7 @@ std::vector<SourcePlacement> remove_everywhere(const std::string &card_id)
 	const std::vector<obs_scene_t *> scenes = collect_all_scenes();
 
 	for (obs_scene_t *scene : scenes) {
-		// WICHTIG (32.2.2, in .deps verifiziert): obs_scene_find_source und
+		// WICHTIG (libobs 32.2.2, in .deps verifiziert): obs_scene_find_source und
 		// obs_sceneitem_get_source geben BORROWTE Pointer zurueck (kein addref).
 		// obs_sceneitem_remove entlaedt das Item (ref 1->0) und das Item gibt
 		// beim Destroys seine Source-Ref frei. Eine weitere obs_source_release

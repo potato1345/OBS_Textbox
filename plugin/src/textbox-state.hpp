@@ -79,7 +79,7 @@ std::string default_google_token_path();
 // Ermittelt den Standardpfad der optionalen Referenztabelle (obs_module_file-Auflösung falls
 // vorhanden, sonst leer).
 std::string default_referenz_path();
-// IMP-T: runtime-Auflösung statt hartkodierter Benutzerpfad (Animationsordner
+// Runtime-Auflösung statt hartkodiertem Benutzerpfad (Animationsordner
 // unter dem Plugin-Konfigverzeichnis).
 std::string default_animation_dir();
 void textbox_set_module_referenz_path(const std::string &path);
@@ -87,8 +87,8 @@ void textbox_set_module_referenz_path(const std::string &path);
 struct TextboxSettings {
 	std::string google_form_id = "";
 	std::string token_path = default_google_token_path();
-	// IMP-T: keine benutzerspezifischen Absolutpfade als Defaults — auf anderen
-	// Rechnern waren sie defekt und leakten die Benutzerstruktur. Persistierte
+	// Keine benutzerspezifischen Absolutpfade als Defaults — auf anderen
+	// Rechnern wären sie defekt und leakten die Benutzerstruktur. Persistierte
 	// Werte aus textbox-state.json bleiben unverändert übernommen.
 	std::string openrouter_key_path = "";
 	std::string markitdown_python = "";

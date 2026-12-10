@@ -58,9 +58,9 @@ constexpr const char *kRepoTextboxPath = TEXTBOX_DEV_REPO_PATH;
 constexpr const char *kRepoTextboxPath = "";
 #endif
 
-// IMP-U: Regenbogen-Magie liegt im HTML (plugin/data/index.html + Templates +
+// Regenbogen-Magie liegt im HTML (plugin/data/index.html + Templates +
 // Fallback-Template) und wird über --tb-rainbow / --triangle-background
-// gesteuert; das Plugin injectiert nur noch Variablen.
+// gesteuert; das Plugin injiziert nur Variablen.
 
 } // namespace
 
@@ -200,7 +200,7 @@ std::string escape_css_string(const std::string &input)
 		case '&':
 			out += "\\26 ";
 			break;
-		// IMP-S: Backtick/Term-Schützer escapen — sonst können in CSS-Strings
+		// Backtick/Term-Schützer escapen — sonst können in CSS-Strings
 		// Template-Literal-artige Inhalte stehen.
 		case '`':
 			out += "\\60 ";
@@ -241,8 +241,8 @@ std::string format_rgba(const std::string &hex, uint32_t fallback_rgb, int opaci
 
 // Zahlen-Token fuer CSS/HTML: ganze Werte ohne Nachkomma ("6" statt "6.000000"),
 // Bruchwerte mit bis zu 3 Nachkommastellen und ohne trailing Nullen ("2.5").
-// Noetig seit anim_scale/box_scale double sind (Commit e5a7821): std::to_string
-// lieferte "6.000000" und brach damit die exakte Token-Substitution.
+// Noetig, weil anim_scale/box_scale double sind: std::to_string
+// liefert "6.000000" und bricht damit die exakte Token-Substitution.
 std::string format_num(double v)
 {
 	if (v == std::floor(v) && std::abs(v) < 1e15)
@@ -544,7 +544,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 								      : parent_cand.generic_u8string();
 			}
 		}
-		// 15.11: Fallback auf den mitgelieferten Plugin-Animations-Ordner,
+		// Fallback auf den mitgelieferten Plugin-Animations-Ordner,
 		// falls die Datei im User-Ordner nicht existiert.
 		bool shipped_inside = false;
 		if (resolved.empty()) {
@@ -586,7 +586,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 		std::pair<std::filesystem::file_time_type, std::size_t> key_meta{};
 		bool cacheable = false;
 		{
-			// IMP-R: Stat und Cache-Look unter demselben Mutex (kein TOCTOU
+			// Stat und Cache-Look unter demselben Mutex (kein TOCTOU
 			// zwischen last_write_time und Lookup).
 			std::lock_guard<std::mutex> lk(s_cache_mtx);
 			const auto mtime = std::filesystem::last_write_time(img_path, ec);
@@ -630,8 +630,8 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 			const std::filesystem::path dest =
 				std::filesystem::u8path(copy_dir) /
 				std::filesystem::u8path(sanitize_basename(src.filename().u8string()));
-			// IMP-T: Kopie nur bei Änderung wiederverwendet — copy_file wurde vorher
-			// bei JEDEM push_update (pro getipptem Zeichen) durchgeführt.
+			// Kopie nur bei Änderung — sonst liefe copy_file bei JEDEM
+			// push_update (pro getipptem Zeichen).
 			const std::filesystem::file_time_type src_mtime = std::filesystem::last_write_time(src, ec);
 			if (!ec) {
 				std::error_code ec2;
@@ -688,7 +688,7 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 	    << "  --triangle-color-b: " << tri_col_b << ";\n"
 	    << "  --text-color: " << text_col << ";\n"
 	    << "  --box-opacity: " << box_opacity << ";\n";
-	// IMP-U: Regenbogen als CSS-Variable — die Magie (Pseudo-Elemente,
+	// Regenbogen als CSS-Variable — die Magie (Pseudo-Elemente,
 	// Animation) lebt im HTML; das Plugin liefert nur --tb-rainbow und
 	// schaltet im Regenbogenmodus den statischen Triangle-Hintergrund aus.
 	oss << "  --tb-rainbow: " << (card.rainbow_corners ? 1 : 0) << ";\n";
@@ -753,7 +753,7 @@ std::string render_card_html(const TextboxCard &card, const std::string &repo_ht
 	return out;
 }
 
-// IMP-P: Karten-ID wird als Dateiname unter cards/ verwendet. IDs aus
+// Karten-ID wird als Dateiname unter cards/ verwendet. IDs aus
 // geladenen State-/Backup-JSON sind unvalidiert — ohne Reinigung könnte
 // ein Wert wie "../../evil" Dateien außerhalb des Cards-Ordners schreiben.
 // Erlaubt ist dasselbe Muster wie im UI-Rename: [A-Za-z0-9_-], max 32.
@@ -894,7 +894,7 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 	const std::string clear_str = clear ? "1" : "0";
 
 	const std::pair<const char *, std::string> tokens[] = {
-		// IMP-R: Werte werden im Substitutionsloop kontextabhaengig escaped
+		// Werte werden im Substitutionsloop kontextabhaengig escaped
 		// (CSS-String vs. HTML) — hier bleiben sie roh.
 		{"{{zeile1}}", clear ? std::string() : card.zeile1},
 		{"{{zeile2}}", clear ? std::string() : card.zeile2},
@@ -926,7 +926,7 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 		const std::string &val = kv.second;
 		std::size_t pos = 0;
 		while ((pos = out.find(key, pos)) != std::string::npos) {
-			// IMP-R: User-Text (auch aus Google-Formularen) kontextabhaengig
+			// User-Text (auch aus Google-Formularen) kontextabhaengig
 			// escaped: innerhalb gequoteter CSS-Strings CSS-sicher, sonst
 			// HTML-sicher. Sonst verlaesst ein Quote die CSS-String
 			// (CSS-Injection) oder '<' bricht HTML (Script im Browser-Source).
@@ -943,7 +943,7 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 		const std::string val = (i < rows.size() && !clear) ? rows[i].value : std::string();
 		std::size_t pos = 0;
 		while ((pos = out.find(key, pos)) != std::string::npos) {
-			// IMP-R: kontextabhaengiges Escape wie oben.
+			// Kontextabhaengiges Escape wie oben.
 			const std::string esc = token_in_quoted_string(out, pos) ? escape_css_string(val)
 										 : escape_html(val);
 			out.replace(pos, key.size(), esc);
@@ -1034,7 +1034,7 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 	if (template_id.empty())
 		return "";
 
-	// IMP-H7: template_id ist ein Vorlagen-Pfad (User-Eingabe). Kandidaten:
+	// template_id ist ein Vorlagen-Pfad (User-Eingabe). Kandidaten:
 	// 1) Pfad as-is (absolut oder relativ), 2) Legacy-ID-Schema <dir>/<id>.html
 	// (user-Dir zuerst, überschreibt builtin), 3) <dir>/<id> für Namen mit
 	// ".html"-Endung. Fehlender Pfad -> "" (write_card fällt auf classic).
@@ -1042,7 +1042,7 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 	const std::string builtin_dir = builtin_templates_dir();
 	const bool ends_html = template_id.size() >= 5 && template_id.compare(template_id.size() - 5, 5, ".html") == 0;
 	std::vector<std::string> candidates;
-	// IMP-S: relative Template-IDs werden zu harmlosen Namen normalisiert
+	// Relative Template-IDs werden zu harmlosen Namen normalisiert
 	// (kein '/', '\\', keine Traversal); absolute Pfade bleiben erlaubt
 	// (vom Nutzer via GUI-Dateipicker gewählt).
 	if (std::filesystem::u8path(template_id).is_absolute())
@@ -1065,9 +1065,9 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 		const std::string tpl_html = read_utf8_file(tpl_path.c_str());
 		if (!tpl_html.empty()) {
 			std::string out = substitute_tokens(card, tpl_html, clear, settings, copy_dir);
-			// IMP-L6: Templates bekamen nur Token-baked Werte — generelle
+			// Templates bekommen sonst nur Token-baked Werte — generelle
 			// CSS-Regeln (--name) und Zeilen-Custom-Variablen fehlten im
-			// written HTML und wirkten erst nach einem Live-Push. Derselbe
+			// geschriebenen HTML und wirkten erst nach einem Live-Push. Derselbe
 			// :root-Inject-Block wie im Classic-Pfad, direkt hinter dem
 			// Template-Style (letzte Definition gewinnt).
 			if (!clear) {
@@ -1080,7 +1080,7 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 					const std::string style_block = "<style>\n" +
 									build_inject_css(card, settings, copy_dir) +
 									"\n</style>\n";
-					// IMP-U: Rainbow kommt als Variable aus build_inject_css;
+					// Rainbow kommt als Variable aus build_inject_css;
 					// Template-Magie (Klassen/Pseudo-Elemente) liegt im HTML.
 					out.insert(insert_pos, style_block);
 				}
@@ -1479,7 +1479,7 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 	if (dir.empty())
 		return false;
 
-	// IMP-P: ID vor Dateinamen-Bildung reinigen (Traversierung aus
+	// ID vor Dateinamen-Bildung reinigen (Traversierung aus
 	// geladenem/Importiertem JSON verhindern).
 	const std::string safe_id = sanitize_card_id(card.id);
 	if (safe_id.empty())
@@ -1647,7 +1647,7 @@ std::string sanitize_css_value(const std::string &raw)
 			continue;
 		out.push_back(ch);
 	}
-	// IMP-S: Funktions-/Schema-Werte ablehnen — url()/expression() wären CSS-
+	// Funktions-/Schema-Werte ablehnen — url()/expression() wären CSS-
 	// Data-Exfiltration (url() kann externe Requests auslösen).
 	std::string low = out;
 	for (auto &ch : low)

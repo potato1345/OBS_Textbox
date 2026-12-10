@@ -81,15 +81,15 @@ std::vector<std::string> list_template_ids();
 
 // Löst den Pfad der classic-Vorlage (index.html) auf: settings.textbox_path →
 // obs_module_file("index.html") → Repo-Fallback. Für "Vorlage aus classic
-// kopieren" (Spec F2b).
+// kopieren".
 std::string resolve_textbox_path(const TextboxSettings &settings = TextboxSettings());
 
-// Browser-Source-Reload über proc_handler "reload" (spec F2b: Template-Wechsel
+// Browser-Source-Reload über proc_handler "reload" (Template-Wechsel
 // -> Reload). false bei nullptr / ohne Reload-Prozedur / im Test-Modus.
 bool reload_browser_source(obs_source_t *source);
 
 // Entfernt alle vorhandenen "/* tb_reload N */"-Kommentare aus css und haengt genau
-// einen neuen mit nonce an (CSS waechst bei wiederholten Reloads nicht mehr).
+// einen neuen mit nonce an (CSS waechst bei wiederholten Reloads nicht).
 std::string css_with_reload_nonce(const std::string &css, int nonce);
 
 // Erzeugt das self-contained HTML der Karte (Template unten) und schreibt es nach
@@ -120,7 +120,7 @@ std::string sanitize_css_value(const std::string &raw);
 //   * Bilder (gif/png/jpg/jpeg/webp/bmp, ≤16 MB) → base64-DATA-URI
 //     ("data:<mime>;base64,...") — CEF 127 lädt file://-Seiten NICHT mit
 //     Sub-Ressourcen aus anderen Verzeichnisbäumen ("Not allowed to load
-//     local resource", M5.1-Bug); Data-URIs sind immer ladbar.
+//     local resource"); Data-URIs sind immer ladbar.
 //     Datei nicht lesbar → Fallback file-URL (best effort).
 //   * Videos (webm/mp4/mov) → falls copy_dir gesetzt und die Datei nicht bereits
 //     darin: Kopie nach copy_dir/<sanitierter-Name> (selbes Verzeichnis wie die
@@ -128,11 +128,11 @@ std::string sanitize_css_value(const std::string &raw);
 //   * sonstige Endungen → file-URL.
 // - Datei/Name nicht auflösbar → unverändert (relativ zur Card-HTML, Best-Effort).
 // file-URLs: Forward-Slashes, '%' -Encoding für alles außer Unreserved/':'/'/'
-// (u. a. Spaces → %20, Umlaute → %C3%BC, M5-1).
+// (u. a. Spaces → %20, Umlaute → %C3%BC).
 std::string normalize_anim_src(const std::string &raw, const TextboxSettings &settings = TextboxSettings(),
 			       const std::string &copy_dir = "");
 
-// 15.11: Der mit dem Plugin geshiped Animation-Ordner (Plugin-Data/animations).
+// Der mit dem Plugin ausgelieferte Animation-Ordner (Plugin-Data/animations).
 // leer, wenn kein solcher Ordner existiert.
 std::string shipped_animations_dir();
 
@@ -146,7 +146,7 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 // 1. repo_html leer → card_html(card) (Fallback-Template inkl. Rainbow-Pseudo-Elementen).
 // 2. sonst (Inhalt von plugin/data/index.html):
 //    a) vor dem LETZTEN "</head>": <style>\n + build_inject_css(card, settings) + "\n</style>\n
-//       (IMP-U: Rainbow wird über --tb-rainbow / --triangle-background gesteuert;
+//       (Rainbow wird über --tb-rainbow / --triangle-background gesteuert;
 //       die Pseudo-Element-Magie liegt im HTML).
 //    b) vor dem LETZTEN "</body>": Listener-Script für textbox_card_update.
 // 3. Fehlt ein Marker (</head> oder </body>) im repo_html → Fallback card_html(card).

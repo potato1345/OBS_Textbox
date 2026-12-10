@@ -87,10 +87,10 @@ public:
 	explicit CardListWidget(QWidget *parent = nullptr) : QListWidget(parent) {}
 	void set_viewport_margins(int l, int t, int r, int b) { setViewportMargins(l, t, r, b); }
 
-	// Johann 03.12: ausgeklappte Karten-Inhalte durften via viewportSizeHint die
-	// ScrollArea-Viewport-Breite permanent aufblaehen (Karten 326->334 px, Collapse
-	// setzte sie nicht zurueck). Breite wird auf die Viewport-Breite geklemmt;
-	// Hoehe bleibt wie bisher.
+	// Ausgeklappte Karten-Inhalte duerfen via viewportSizeHint die
+	// ScrollArea-Viewport-Breite nicht permanent aufblaehen (Collapse setzt sie
+	// nicht zurueck). Breite wird auf die Viewport-Breite geklemmt;
+	// Hoehe bleibt unveraendert.
 	QSize viewportSizeHint() const override
 	{
 		QSize s = QListWidget::viewportSizeHint();
@@ -146,7 +146,7 @@ public:
 	void setSearchPopup(SearchPopup *popup);
 
 	// Qt-Basis: showPopup/hidePopup sind öffentliche Slots — Override öffentlich,
-	// damit textEdited-Lambda + hide_popup_cb sie aufrufen können (C2248 Fix).
+	// damit textEdited-Lambda + hide_popup_cb sie aufrufen können (sonst MSVC C2248).
 	void showPopup() override;
 	void hidePopup() override;
 
@@ -156,8 +156,8 @@ private:
 
 /**
  * Haupt-UI-Panel des Plugins, eingebettet als QFrame in OBS Studio.
- * Derives directly from QFrame (like PTZControls in obs-ptz).
- * setObjectName("OBSDock") so the OBS theme matches and paints it.
+ * Leitet direkt von QFrame ab (wie PTZControls in obs-ptz).
+ * setObjectName("OBSDock"), damit das OBS-Theme es erkennt und malt.
  */
 class TextboxDock : public QFrame {
 	Q_OBJECT
@@ -200,15 +200,15 @@ private:
 	// Kompletter Neuaufbau (Undo, Loeschen) ohne Scroll-Sprung: Fokus aus den
 	// Karten nehmen und die dock_scroll_-Position ueber den Rebuild halten.
 	void rebuild_rows_keep_scroll();
-	// Johann 02.12: PTZ rechnet seine Button-Groesse erst nach dem Theme-Polish
-	// (QDockWidget font-size) im showEvent neu — unser Konstruktor maass den
-	// ungepolishten App-Font (30px). Diese Methode rechnet tb_icon_sz am
+	// PTZ rechnet seine Button-Groesse erst nach dem Theme-Polish
+	// (QDockWidget font-size) im showEvent neu — im Konstruktor ist der
+	// App-Font noch ungepolisht (30px). Diese Methode rechnet tb_icon_sz am
 	// gepolishten Font, resize alle IconSquareButtons/Combos/Edits und baut
 	// die Karten neu. showEvent ruft sie; refreshTheme ebenso.
 	void refresh_icon_sizes();
-	void apply_top_row_margins();   // Johann 02.12: Top-Row-Margins/Combo-Breite nach finaler Groesse
+	void apply_top_row_margins();   // Top-Row-Margins/Combo-Breite nach finaler Groesse
 	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
-	void rebuild_deferred();        // Johann 03.12: Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
+	void rebuild_deferred();        // Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
 	// Kartenliste: Mindesthoehe = Summe der Item-Hoehen (Qt-6.8-Scroll-Workaround,
 	// dock_scroll_ scrollt nur darueber). Nach JEDER Item-Hoehen-Aenderung rufen.
 	void update_card_list_height();
@@ -239,7 +239,7 @@ protected:
 	void on_add_card();
 
 	void on_open_import_dialog();
-	// 1.2.70: Schnell-Profile-Bedienung (Speichern/Übernehmen/Löschen) als Panel
+	// Schnell-Profile-Bedienung (Speichern/Übernehmen/Löschen) als Panel
 	// für den Tab „Profile“ im Einstellungen-Fenster; Meldungen gehen an status_lbl.
 	QWidget *build_quick_profiles_panel(QLabel *status_lbl);
 	void on_backup_state();
@@ -270,8 +270,8 @@ protected:
 	QString icon_dir_;
 	TextboxState state_;
 	QComboBox *profil_select_ = nullptr;
-	QWidget *tb_top_row_ = nullptr; // Johann 02.12: Top-Leiste fuer symmetrische Rand-Margins
-	QFrame *panel_ = nullptr;       // Runde 10: Kartenflaeche (CardFramePanel), Rahmen in Card-Flucht
+	QWidget *tb_top_row_ = nullptr; // Top-Leiste fuer symmetrische Rand-Margins
+	QFrame *panel_ = nullptr;       // Kartenflaeche (CardFramePanel) in der Card-Flucht
 	QFrame *header_bar_ = nullptr;  // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;
@@ -279,8 +279,8 @@ protected:
 	CardListWidget *tbCardList_ = nullptr;
 	QScrollArea *dock_scroll_ = nullptr;
 	QLabel *dock_status_lbl_ = nullptr;
-	QPushButton *dock_status_close_ = nullptr; // c1: Fehlermeldung per Hand schließen
-	QTimer *dock_status_timer_ = nullptr;      // c1: Auto-dismiss der Statusmeldung
+	QPushButton *dock_status_close_ = nullptr; // Fehlermeldung per Hand schließen
+	QTimer *dock_status_timer_ = nullptr;      // Auto-dismiss der Statusmeldung
 	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
 	// Letzter Speicherfehler (leer = zuletzt erfolgreich); Log nur bei Wechsel.
@@ -289,7 +289,7 @@ protected:
 	QString startup_warning_;
 	// Abbruch-Flag der Jobs des zuletzt geöffneten Import-Dialogs.
 	std::shared_ptr<std::atomic<bool>> import_job_cancel_;
-	// Johann 03.12: Collapse-Zustände pro Karte, überleben rebuild_rows
+	// Collapse-Zustände pro Karte, überleben rebuild_rows
 	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
 	QHash<QString, bool> m_rows_collapsed;
 	QHash<QString, bool> m_css_collapsed;
@@ -298,11 +298,11 @@ protected:
 	// Eintrag), ueberleben aber rebuild_rows; sobald sie einen gueltigen Namen
 	// haben, uebernimmt collect_css sie als echte Regel.
 	QHash<QString, std::vector<TextboxStyleRule>> m_css_pending;
-	// Runde 10: Stil-Bereich (Chevron in der ID-Zeile) pro Karte — ueberlebt
-	// rebuild_rows (vorher klappte jede Section-Umschaltung ihn wieder auf).
+	// Stil-Bereich (Chevron in der ID-Zeile) pro Karte — ueberlebt
+	// rebuild_rows (sonst klappte jede Section-Umschaltung ihn wieder auf).
 	QHash<QString, bool> m_style_collapsed;
 
-	// Johann 03.12: per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
+	// Per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
 	int m_split_rows_px = -1;
 	int m_split_css_px = -1;
 };
@@ -335,7 +335,7 @@ static int tb_icon_sz(const QWidget *w)
 		}
 	}
 	QLabel probe;
-	// Johann 03.12: 'die kleinen Buttons wie in OBS' -> live-Geometrie der
+	// Kleine Buttons wie in OBS: live-Geometrie der
 	// OBS-native Quelle-Kontrollknopfe ("Eigenschaften"/"Filter") uebernehmen
 	// (gemessen 46x46), NICHT die grossen PTZ-Knopfe. Quellen-Reihenfolge:
 	// OBS-native Kontrollknopf -> PTZControls-QToolButton -> Probe-Font.
@@ -347,7 +347,7 @@ static int tb_icon_sz(const QWidget *w)
 		if (b->objectName() == QLatin1String("propertiesButton") ||
 		    b->objectName() == QLatin1String("filterButton") || an.startsWith(QLatin1String("Eigenschaften")) ||
 		    an == QLatin1String("Filter")) {
-			// Johann 03.12: Text-Knopfe sind breit; unsere Quadrat-Buttons brauchen
+			// Text-Knoepfe sind breit; unsere Quadrat-Buttons brauchen
 			// deren VISUELLE Hoehe. OBS malt propertiesButton/filterButton mit ~3px
 			// Margin oben/unten (gemessen: Widget 36px, sichtbar 30px in Density
 			// Normal). Also Widget-Hoehe minus Margin, nie unter dem Density-Floor.
@@ -359,7 +359,7 @@ static int tb_icon_sz(const QWidget *w)
 			continue;
 		for (const QToolButton *b : t->findChildren<QToolButton *>()) {
 			if (b->isVisible() && b->width() > 0 && b->width() == b->height()) {
-				// Copy live PTZ size (Johann: not our invented size)
+				// Live-PTZ-Groesse uebernehmen (keine eigene erfundene Groesse)
 				return qMax(floor_sz, b->width());
 			}
 		}

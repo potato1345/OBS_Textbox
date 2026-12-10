@@ -228,7 +228,7 @@ int main()
 		check(ok, "8. profile_by_name(\"nicht da\") -> nullptr");
 	}
 
-	// 8b. IMP-N: textbox_ensure_profiles_available() — leere Profilliste
+	// 8b. textbox_ensure_profiles_available() — leere Profilliste
 	//     wird mit den 6 Standardprofilen nachgesät; nicht-leere bleibt unverändert.
 	{
 		std::vector<TextboxProfile> empty;
@@ -616,7 +616,7 @@ colors:
 		      err);
 	}
 
-	// 22. (M6-B2 #5, IMP-H5) Lookup: Custom vor Standard (materialisierte Profile
+	// 22. Lookup: Custom vor Standard (materialisierte Profile
 	// sind die Wahrheit; Standard nur Fallback), Custom gefunden, unbekannt -> nullptr
 	{
 		const std::vector<TextboxProfile> custom = {
@@ -645,7 +645,7 @@ colors:
 		check(alias3 != nullptr && alias3->name == "Karte Wald",
 		      "22d. F1 Alias lookup(\"Forest Green\") -> Karte Wald");
 
-		// 22e/22f (IMP-H5): Profilwechsel übernimmt Farb-Regeln, behält Nicht-Farb-Regeln;
+		// 22e/22f: Profilwechsel übernimmt Farb-Regeln, behält Nicht-Farb-Regeln;
 		// typisierte Profil-Stilregeln + profiles_seeded überleben den JSON-Roundtrip.
 		TextboxCard sc;
 		sc.style = {{"--tb-radius", "14px", "px"}, {"--tb-color-box", "#3D1806", "hex"}};
@@ -681,7 +681,7 @@ colors:
 			      ss2.color_profiles[0].style[0].type == "px" && ss2.profiles_seeded,
 		      "22f. IMP-H5 Profil-Stil (typisiert) + profiles_seeded JSON-Roundtrip");
 
-		// 22g (IMP-H6): Animations-CSS-Regeln mappen auf Kartenfelder.
+		// 22g: Animations-CSS-Regeln mappen auf Kartenfelder.
 		TextboxCard ac;
 		ac.style = {{"--anim-show", "1", "bool"},
 			    {"--anim-file", "spin.gif", "file"},
@@ -845,7 +845,7 @@ colors:
 		      err + " " + leg_err);
 	}
 
-	// 29. (IMP-X4/X2) settings.kopf_fields JSON-Roundtrip, operator== und Backward-Compat + leere Default-Form-ID
+	// 29. settings.kopf_fields JSON-Roundtrip, operator== und Backward-Compat + leere Default-Form-ID
 	{
 		const std::string path = (temp_dir / "roundtrip_x4_kopf_fields.json").u8string();
 		TextboxState s1;
@@ -872,7 +872,7 @@ colors:
 		      save_err + " " + load_err + " " + leg_err);
 	}
 
-	// 30. (IMP-X5) tb_event_log: ISO-Zeitstempel, Append und >1-MB-Trim auf <= 400 Zeilen
+	// 30. tb_event_log: ISO-Zeitstempel, Append und >1-MB-Trim auf <= 400 Zeilen
 	{
 		const std::filesystem::path log_dir = temp_dir / "event_log_test";
 		tb_event_log(log_dir, "Erste Meldung");

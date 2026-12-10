@@ -46,7 +46,7 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings);
 
 /** Schreibt die Karten-HTML neu und reloadt alle Browser-Quellen dieser Karte
- * in allen Szenen (Template-Wechsel, Spec F2b — Document-Neuerstellung). */
+ * in allen Szenen (Template-Wechsel = Document-Neuerstellung). */
 void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings());
 
 /** Entfernt alle Szenen-Items dieser Karte aus allen Szenen und gibt die Source frei.

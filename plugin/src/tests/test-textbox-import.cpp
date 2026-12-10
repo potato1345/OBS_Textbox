@@ -564,7 +564,7 @@ int main()
 		      csv_err + " " + zip_err);
 	}
 
-	// 22. (IMP-X4) CSV mit generischen Spalten + Block-Schema befüllt fields in Quellreihenfolge (ohne Block-Spalten / leere Werte)
+	// 22. CSV mit generischen Spalten + Block-Schema befüllt fields in Quellreihenfolge (ohne Block-Spalten / leere Werte)
 	{
 		const std::string csv_gen =
 			"Zeitstempel,Woche,Tag,Verantwortlich,Raum,Technik,LeerSpalte,Block 1 – Nr,Block 1 – Titel\n"
@@ -584,7 +584,7 @@ int main()
 		      gen_err);
 	}
 
-	// 23. (IMP-X4) API-Response fields: Zeitstempel + Fragetitel inkl. generischer Frage, ohne Block-Fragen
+	// 23. API-Response fields: Zeitstempel + Fragetitel inkl. generischer Frage, ohne Block-Fragen
 	{
 		const nlohmann::json title_map = {
 			{"q_woche", "Woche"},
@@ -619,7 +619,7 @@ int main()
 		check(ok, "23. IMP-X4 API fields: Zeitstempel + Fragetitel (inkl. generisch), ohne Block-Fragen");
 	}
 
-	// 24. (IMP-X4/X2) fields in XLSX & ZIP + import_from_api mit leerer form_id liefert Pflichthinweis
+	// 24. fields in XLSX & ZIP + import_from_api mit leerer form_id liefert Pflichthinweis
 	{
 		const std::filesystem::path xlsx_path =
 			std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx");

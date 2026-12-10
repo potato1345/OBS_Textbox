@@ -358,7 +358,7 @@ int main()
 			textbox_html::write_card(c_wr, tmp_path, st);
 		}
 
-		// 5f: IMP-P — sanitize_card_id + write_card gegen Pfad-Traversierung
+		// 5f: sanitize_card_id + write_card gegen Pfad-Traversierung
 		{
 			const std::string clean = textbox_html::sanitize_card_id("../evil");
 			const std::string keep = textbox_html::sanitize_card_id("box-6_x");
@@ -494,7 +494,7 @@ int main()
 		bool has_old_bug = script.find("if (d.vn && d.vn[i]) setVar(d.vn[i]") != std::string::npos;
 		bool has_separate_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)") !=
 					    std::string::npos;
-		// Find index of first positional setVar and vn-loop
+		// Position des ersten positionsbasierten setVar und der vn-Schleife
 		std::size_t pos_first_setvar = script.find("setVar(\"--zeile-\" + (i + 1)");
 		std::size_t pos_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)");
 		bool positional_before_vn = pos_first_setvar != std::string::npos && pos_vn_loop != std::string::npos &&

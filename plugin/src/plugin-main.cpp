@@ -4,7 +4,7 @@
  * Zweck:
  *   - Registriert das OBS-Modul (OBS_DECLARE_MODULE, obs_module_load, obs_module_unload).
  *   - Erzeugt und bindet das benutzerdefinierte QDockWidget (TextboxDock) über die
- *     OBS-Frontend-API ein. The dock inherits the OBS theme natively (PTZ-style).
+ *     OBS-Frontend-API ein. Das Dock erbt das OBS-Theme nativ (wie das PTZ-Dock).
  */
 
 #include <obs-module.h>
@@ -117,8 +117,8 @@ bool obs_module_load(void)
 		bfree(cfg_path);
 
 		/* Parent = Main-Window: Widget gehört zur OBS-Windows-Hierarchie.
-		 * Like obs-ptz ptz-controls.cpp line 60: use obs_frontend_add_dock_by_id
-		 * so OBS wraps the widget in its styled DockWidget (Hintergrund und
+		 * Wie obs-ptz (ptz-controls.cpp): obs_frontend_add_dock_by_id, damit
+		 * OBS das Widget in sein gestyltes DockWidget huellt (Hintergrund und
 		 * Ecken kommen aus dem in OBS gewaehlten Design). */
 		QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 		auto *dock_widget = new TextboxDock(state_path, mw);
@@ -156,8 +156,8 @@ void obs_module_unload(void)
 #endif
 #ifdef ENABLE_FRONTEND_API
 	/* Karten-Sources werden beim Entladen bewusst NICHT entfernt: Browser-Sources
-	 * sind eingebaut und bleiben in der Szene erhalten (Data-Loss-Fix — Quellen
-	 * durften beim Entladen nicht verschwinden). */
+	 * sind eingebaut und bleiben in der Szene erhalten (kein Datenverlust beim
+	 * Entladen). */
 #ifdef ENABLE_QT
 	g_textbox_dock = nullptr; /* QPointer — OBS-owned, no manual delete */
 #endif

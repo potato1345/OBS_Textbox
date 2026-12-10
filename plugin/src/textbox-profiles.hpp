@@ -126,7 +126,7 @@ inline const TextboxProfile *profile_by_name(const std::string &name)
 /**
  * Lookup-Reihenfolge: custom (materialisierte/editierte Profile) zuerst, dann
  * Hardcode-Defaults als Fallback. Gelöschte oder umbenannte Standardprofile
- * werden dadurch nicht mehr gegen die Nutzer-Version ausgewechselt.
+ * werden dadurch nicht gegen die Nutzer-Version ausgewechselt.
  */
 inline const TextboxProfile *textbox_profile_lookup(const std::string &name, const std::vector<TextboxProfile> &custom)
 {
@@ -157,7 +157,7 @@ inline bool textbox_is_default_profile(const std::string &name)
 // Typ einer CSS-Regel: aus dem Wert inferiert, wenn kein type gespeichert ist.
 inline std::string infer_style_type(const std::string &value)
 {
-	// IMP-R: echte #RRGGBB-Laenge (ohne value[6]!='x'-Trick) und negative
+	// Echte #RRGGBB-Laenge (ohne value[6]!='x'-Trick) und negative
 	// Zahlen als num klassifizieren.
 	if (value.size() == 7 && value[0] == '#')
 		return "hex";
@@ -212,7 +212,7 @@ template<typename CardT> inline void apply_style_rules(CardT &card)
 	};
 	// Double-Parse für Scale-Regeln ("2.5", "0.75", "6px"): Ziffern, optional
 	// Dezimalpunkt + Bruchziffern; Stop am ersten nicht-Ziffer-Zeichen.
-	// anim_scale/box_scale sind seit e5a7821 double -> Bruchwerte muessen
+	// anim_scale/box_scale sind double -> Bruchwerte muessen
 	// erhalt bleiben (parse_int würde 0.75 zu 0 truncieren).
 	auto parse_double = [](const std::string &v) -> double {
 		size_t i = 0;
@@ -360,7 +360,7 @@ template<typename CardT> inline void profile_switch(const TextboxProfile &prof, 
 }
 
 /**
- * IMP-N: Nach dem Löschen des letzten Farbprofils wären keine Profile mehr
+ * Nach dem Löschen des letzten Farbprofils wären keine Profile mehr
  * wählbar (State-Seeding verhindert Nachsaat). Diese Funktion säat die
  * Standardprofile nach, wenn die Liste leer ist, und liefert true, wenn
  * nachgesät wurde. Damit bleibt die Profilfunktion nach vollständiger

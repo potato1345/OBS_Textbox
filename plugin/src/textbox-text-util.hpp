@@ -2,9 +2,9 @@
  * textbox-text-util.hpp — Geteilte Text- und WinHTTP-Helfer.
  *
  * Zweck:
- *   - trim_str / utf8_casefold / is_ascii_space / split_char waren identisch in
- *     textbox-import.cpp und textbox-ai.cpp kopiert — hier zentral als inline.
- *   - WinHttpHandle (RAII) und utf8_to_wide waren ebenfalls doppelt; nur unter
+ *   - trim_str / utf8_casefold / is_ascii_space / split_char werden von
+ *     textbox-import.cpp und textbox-ai.cpp geteilt — hier zentral als inline.
+ *   - WinHttpHandle (RAII) und utf8_to_wide ebenso; nur unter
  *     _WIN32 verfügbar (windows.h + winhttp.h).
  *
  * Hinweis: Header-only, libobs- und Qt-frei; von textbox-import, textbox-ai
@@ -97,8 +97,7 @@ inline std::string utf8_casefold(std::string_view sv)
 	return out;
 }
 
-// Splitet bei delim; Semantik identisch zum früheren ai.cpp-Original
-// (leerer Input -> ein leeres Element).
+// Splitet bei delim (leerer Input -> ein leeres Element).
 inline std::vector<std::string> split_char(std::string_view sv, char delim)
 {
 	std::vector<std::string> parts;

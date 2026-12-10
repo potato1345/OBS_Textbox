@@ -226,7 +226,7 @@ nlohmann::json state_to_json(const TextboxState &s)
 
 	nlohmann::json cp_json = nlohmann::json::array();
 	for (const auto &cp : s.color_profiles) {
-		// IMP-H5: Profil-Stilregeln typisiert persistieren (wie Karten-Regeln).
+		// Profil-Stilregeln typisiert persistieren (wie Karten-Regeln).
 		nlohmann::json cp_style = nlohmann::json::array();
 		for (const auto &sr : cp.style)
 			cp_style.push_back({{"name", sr.name}, {"value", sr.value}, {"type", sr.type}});
@@ -397,7 +397,7 @@ std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 
 			loaded_cards.push_back(card_from_json(item));
 		}
-		// IMP-R: doppelte IDs machen remove/rename/HTML-Pfade inkonsistent
+		// Doppelte IDs machen remove/rename/HTML-Pfade inkonsistent
 		// (zwei Karten teilen sich dieselbe <id>.html). Ablehn statt Stillstand.
 		for (std::size_t i = 0; i < loaded_cards.size(); ++i) {
 			for (std::size_t j = i + 1; j < loaded_cards.size(); ++j) {
