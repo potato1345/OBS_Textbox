@@ -176,7 +176,9 @@ public:
 
 	const TextboxCard *find(const std::string &id) const;
 
-	TextboxCard &add_card();
+	// Hebt next_id über jede numerische "boxN"-ID der Karten (z. B. nach Umbenennen).
+	void sync_next_id();
+	TextboxCard &add_card(); // vergibt immer eine ID, die keine bestehende Karte trägt
 	bool remove_card(const std::string &id);
 
 	void save_quick_profile(const std::string &name);

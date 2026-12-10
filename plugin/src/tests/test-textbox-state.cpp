@@ -1122,6 +1122,75 @@ colors:
 		      "46. Undo bleibt gueltig, solange nichts weiter geaendert wurde");
 	}
 
+	// 47. Umbenennen auf box<next_id> -> nächste neue Karte bekommt eine andere ID
+	{
+		TextboxState s;
+		s.add_card();           // box1
+		s.add_card();           // box2, next_id = 3
+		s.cards[1].id = "box3"; // Umbenennung ohne Nachziehen von next_id
+		const std::string added = s.add_card().id;
+		check(added == "box4" && s.next_id == 5 && s.cards[1].id == "box3",
+		      "47. Umbenennen auf box<next_id>: add_card überspringt die vergebene ID", added);
+	}
+
+	// 48. Duplizieren nach Umbenennen auf eine höhere ID -> keine Doppelvergabe
+	{
+		TextboxState s;
+		s.add_card();           // box1
+		s.cards[0].id = "box9"; // next_id steht noch auf 2
+		TextboxCard copy = s.cards[0];
+		TextboxCard &nc = s.add_card(); // so legt der Duplizieren-Knopf die Karte an
+		const std::string new_id = nc.id;
+		nc = copy;
+		nc.id = new_id;
+		check(new_id == "box10" && s.cards[0].id != s.cards[1].id,
+		      "48. Duplizieren nach Umbenennen auf box9 -> box10", new_id);
+	}
+
+	// 49. sync_next_id: numerische boxN heben an, andere Namen lassen next_id unverändert
+	{
+		TextboxState s;
+		s.add_card(); // box1, next_id = 2
+		s.cards[0].id = "intro";
+		s.sync_next_id();
+		const int after_text = s.next_id;
+		s.cards[0].id = "box12";
+		s.sync_next_id();
+		const int after_num = s.next_id;
+		s.cards[0].id = "box3"; // kleiner: next_id läuft nie zurück
+		s.sync_next_id();
+		check(after_text == 2 && after_num == 13 && s.next_id == 13,
+		      "49. sync_next_id hebt nur an (boxN), nie zurück");
+	}
+
+	// 50. Alle IDs bleiben eindeutig, auch wenn mehrere Karten auf künftige IDs umbenannt sind
+	{
+		TextboxState s;
+		s.add_card(); // box1
+		s.add_card(); // box2
+		s.cards[0].id = "box3";
+		s.cards[1].id = "box4";
+		for (int i = 0; i < 3; ++i)
+			s.add_card();
+		bool unique = true;
+		for (std::size_t a = 0; a < s.cards.size(); ++a)
+			for (std::size_t b = a + 1; b < s.cards.size(); ++b)
+				if (s.cards[a].id == s.cards[b].id)
+					unique = false;
+		check(unique && s.cards.size() == 5 && s.cards[4].id == "box7",
+		      "50. Mehrere Umbenennungen: neue Karten box5..box7, alle IDs eindeutig");
+	}
+
+	// 51. Rückwärtskompatibel: alter State mit zu kleinem next_id lädt und vergibt freie IDs
+	{
+		TextboxState s;
+		const std::string err =
+			s.deserialize_json(R"({"next_id": 1, "cards": [{"id": "box1"}, {"id": "box2"}]})");
+		const std::string added = s.add_card().id;
+		check(err.empty() && added == "box3" && s.next_id == 4,
+		      "51. Alter State mit veraltetem next_id: neue Karte box3", err + " " + added);
+	}
+
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
 

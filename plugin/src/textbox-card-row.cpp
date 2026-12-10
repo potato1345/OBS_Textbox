@@ -1769,6 +1769,8 @@ void CardRowBuilder::wire_card_buttons()
 			return false;
 		}();
 		c->id = new_id;
+		// Neue ID "boxN" sofort reservieren, damit sie auch im gespeicherten next_id steckt.
+		dock->state_.sync_next_id();
 		dock->save_state();
 		// Vorhandene Quelle umbenennen (obs_source_set_name) statt löschen + neu
 		// anlegen: alle Szenen-Items behalten Transform, Filter, Crop und Ebene.

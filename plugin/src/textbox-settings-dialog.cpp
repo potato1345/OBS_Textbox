@@ -635,7 +635,7 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	connect(browse_referenz_btn, &QPushButton::clicked, &dlg, [&dlg, edit_referenz_path]() {
 		const QString chosen = QFileDialog::getOpenFileName(
 			&dlg, QStringLiteral("Referenz-Index-Datei wählen"), edit_referenz_path->text(),
-			QStringLiteral("Markdown-Dateien (*.md);;Alle Dateien (*.*)"));
+			QStringLiteral("Markdown-Dateien (*.md);;Alle Dateien (*.*)"), nullptr, dialog_options());
 		if (!chosen.isEmpty())
 			edit_referenz_path->setText(chosen);
 	});
@@ -842,16 +842,6 @@ void TextboxDock::on_backup_state()
 			},
 			Qt::QueuedConnection);
 	}).detach();
-}
-
-void TextboxDock::on_restore_state()
-{
-	const QString file_name = QFileDialog::getOpenFileName(this, QStringLiteral("JSON-Backup wiederherstellen"),
-							       QString(), QStringLiteral("JSON-Backup (*.json)"),
-							       nullptr, dialog_options());
-	if (file_name.isEmpty())
-		return;
-	restore_state_from_file(file_name);
 }
 
 void TextboxDock::restore_state_from_file(const QString &file_name)

@@ -797,8 +797,18 @@ const TextboxCard *TextboxState::find(const std::string &id) const
 	return nullptr;
 }
 
+void TextboxState::sync_next_id()
+{
+	update_next_id_from_cards(cards, next_id);
+}
+
 TextboxCard &TextboxState::add_card()
 {
+	// Eine Umbenennung auf "boxN" hebt next_id nicht zwingend an; ohne dieses
+	// Nachziehen würde die nächste Karte eine bereits vergebene ID bekommen.
+	sync_next_id();
+	while (find("box" + std::to_string(next_id)))
+		++next_id;
 	TextboxCard c;
 	c.id = "box" + std::to_string(next_id++);
 	c.profile = "Karte Dunkel";

@@ -252,7 +252,6 @@ protected:
 	// für den Tab „Profile“ im Einstellungen-Fenster; Meldungen gehen an status_lbl.
 	QWidget *build_quick_profiles_panel(QLabel *status_lbl);
 	void on_backup_state();
-	void on_restore_state();
 	// Stellt einen JSON-Backup aus file_name wieder her (Hintergrund-Thread).
 	void restore_state_from_file(const QString &file_name);
 	void on_open_settings_dialog();
