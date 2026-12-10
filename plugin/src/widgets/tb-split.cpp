@@ -51,6 +51,10 @@ void SplitHandle::mouseMoveEvent(QMouseEvent *event)
 {
 	if (!pressed_)
 		return;
+	if (!(event->buttons() & Qt::LeftButton)) {
+		pressed_ = false; // Release ging verloren: nicht ohne Taste weiterziehen
+		return;
+	}
 	const int dx = int(event->globalPosition().x() - grab_x_);
 	if (dx != 0) {
 		setter_(getter_() + dx);
@@ -58,10 +62,16 @@ void SplitHandle::mouseMoveEvent(QMouseEvent *event)
 	}
 }
 
-void SplitHandle::mouseReleaseEvent(QMouseEvent *)
+void SplitHandle::mouseReleaseEvent(QMouseEvent *event)
 {
-	pressed_ = false;
-	update();
+	if (event->button() == Qt::LeftButton)
+		pressed_ = false;
+}
+
+void SplitHandle::hideEvent(QHideEvent *event)
+{
+	pressed_ = false; // Section eingeklappt mitten im Ziehen
+	QWidget::hideEvent(event);
 }
 
 void SplitHandle::paintEvent(QPaintEvent *)

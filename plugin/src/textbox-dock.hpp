@@ -198,6 +198,10 @@ private:
 	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
 	void rebuild_deferred(const std::string &card_id); // Collapse/Add/Delete: Karte neu (naechster Event-Loop)
 	void rebuild_card(const std::string &card_id);     // nur diese Karte neu bauen, Scroll halten
+	// Kartenliste an die Reihenfolge in state_.cards angleichen; baut nur die
+	// verschobenen Karten neu (Such-Popup-Drag: ein Neuaufbau aller Karten fror
+	// das Dock sekundenlang ein, der Cursor blieb so lange die Hand).
+	void apply_card_order();
 	// Kartenliste: Mindesthoehe = Summe der Item-Hoehen (Qt-6.8-Scroll-Workaround,
 	// dock_scroll_ scrollt nur darueber). Nach JEDER Item-Hoehen-Aenderung rufen.
 	void update_card_list_height();

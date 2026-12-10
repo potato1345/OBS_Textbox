@@ -9,6 +9,7 @@
 
 #include <QDir>
 
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -136,6 +137,43 @@ void test_card_list_height()
 	check(card_list_min_height({}, 3, 3, 3, std::nullopt) == 6, "card_list_min_height: leere Liste = Padding");
 }
 
+void test_card_reorder()
+{
+	using V = std::vector<std::string>;
+	const auto none = cards_to_reinsert(V{"a", "b", "c"}, V{"a", "b", "c"});
+	check(none && none->empty(), "cards_to_reinsert: gleiche Reihenfolge baut nichts neu");
+	// Such-Popup-Drag: eine Karte wandert, nur sie wird neu gebaut.
+	const auto up = cards_to_reinsert(V{"a", "b", "c", "d"}, V{"d", "a", "b", "c"});
+	check(up && *up == std::vector<int>{0}, "cards_to_reinsert: letzte nach oben = nur diese",
+	      up ? join(*up) : "nullopt");
+	const auto down = cards_to_reinsert(V{"a", "b", "c", "d", "e"}, V{"b", "c", "d", "a", "e"});
+	check(down && *down == std::vector<int>{3}, "cards_to_reinsert: erste nach unten = nur diese",
+	      down ? join(*down) : "nullopt");
+	const auto rev = cards_to_reinsert(V{"a", "b", "c"}, V{"c", "b", "a"});
+	check(rev && rev->size() == 2, "cards_to_reinsert: umgedreht = alle bis auf eine",
+	      rev ? join(*rev) : "nullopt");
+	const auto empty = cards_to_reinsert(V{}, V{});
+	check(empty && empty->empty(), "cards_to_reinsert: leere Liste");
+	check(!cards_to_reinsert(V{"a", "b"}, V{"a", "b", "c"}), "cards_to_reinsert: andere Anzahl -> Neuaufbau");
+	check(!cards_to_reinsert(V{"a", "x"}, V{"a", "b"}), "cards_to_reinsert: fremde ID -> Neuaufbau");
+	check(!cards_to_reinsert(V{"a", "a"}, V{"a", "b"}), "cards_to_reinsert: doppelte ID angezeigt -> Neuaufbau");
+	check(!cards_to_reinsert(V{"a", "b"}, V{"a", "a"}), "cards_to_reinsert: doppelte ID gewuenscht -> Neuaufbau");
+	// Ergebnis anwenden muss genau wanted ergeben (wie TextboxDock::apply_card_order).
+	const V shown{"e", "a", "d", "b", "c", "f"};
+	const V wanted{"a", "b", "c", "d", "e", "f"};
+	const auto mv = cards_to_reinsert(shown, wanted);
+	V sim;
+	if (mv) {
+		for (const auto &id : shown)
+			if (std::none_of(mv->begin(), mv->end(), [&](int i) { return wanted[std::size_t(i)] == id; }))
+				sim.push_back(id);
+		for (int i : *mv)
+			sim.insert(sim.begin() + i, wanted[std::size_t(i)]);
+	}
+	check(mv && sim == wanted && mv->size() == 2, "cards_to_reinsert: Einfuegen aufsteigend ergibt wanted",
+	      mv ? join(*mv) : "nullopt");
+}
+
 void test_wheel()
 {
 	check(wheel_step(120, 0.0) == 60 && wheel_step(-120, 0.0) == -60 && wheel_step(240, 0.0) == 120,
@@ -255,6 +293,7 @@ int main()
 	test_move_item();
 	test_row_sort();
 	test_card_list_height();
+	test_card_reorder();
 	test_wheel();
 	test_search();
 	test_template_id();

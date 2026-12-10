@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QEvent>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
@@ -114,9 +115,19 @@ void DragBar::paintEvent(QPaintEvent *)
 	p.drawRect(x, y + pitch, bar_w, bar_h);
 }
 
+DragBar::~DragBar()
+{
+	// Mitten im Drag geloescht (Karte neu gebaut): die Zeilen nicht versetzt
+	// stehen lassen. Callbacks nicht mehr aufrufen, ihre Widgets sterben gerade.
+	if (pressed_ && sorter && sorter->active())
+		sorter->cancel();
+}
+
 void DragBar::mousePressEvent(QMouseEvent *event)
 {
 	if (event->button() == Qt::LeftButton) {
+		if (pressed_)
+			cancel_drag();
 		setCursor(Qt::ClosedHandCursor);
 		pressed_ = true;
 		update();
@@ -127,9 +138,11 @@ void DragBar::mousePressEvent(QMouseEvent *event)
 			if (start_row_ >= 0 && !sorter->begin(this, press_global_y_))
 				start_row_ = -1;
 		}
-		// qApp-Filter: der Drag läuft auch weiter, wenn der Cursor den
-		// kleinen Handle verlässt -> Verschieben über mehrere Zeilen
-		// (sonst nur eine Zeile weit verschiebbar).
+		// Move/Release kommen ueber Qts impliziten Maus-Grab hierher, auch wenn
+		// der Cursor den Handle verlaesst. Der qApp-Filter beobachtet nur
+		// Abbruch-Signale und schluckt keine Maus-Events: ein auf Fensterebene
+		// geschlucktes Release liess Qts Grab bestehen — Hand-Cursor blieb, Klicks
+		// liefen ins Leere.
 		qApp->installEventFilter(this);
 		event->accept();
 		return;
@@ -137,47 +150,100 @@ void DragBar::mousePressEvent(QMouseEvent *event)
 	IconSquareButton::mousePressEvent(event);
 }
 
+void DragBar::mouseMoveEvent(QMouseEvent *event)
+{
+	if (!pressed_) {
+		IconSquareButton::mouseMoveEvent(event);
+		return;
+	}
+	if (!(event->buttons() & Qt::LeftButton)) {
+		finish_drag(); // Release ging verloren
+		return;
+	}
+	if (sorter && start_row_ >= 0)
+		sorter->move(event->globalPosition().y());
+	event->accept();
+}
+
+void DragBar::mouseReleaseEvent(QMouseEvent *event)
+{
+	if (pressed_ && event->button() == Qt::LeftButton) {
+		event->accept();
+		finish_drag();
+		return;
+	}
+	IconSquareButton::mouseReleaseEvent(event);
+}
+
+void DragBar::hideEvent(QHideEvent *event)
+{
+	cancel_drag(); // Section eingeklappt / Dock versteckt mitten im Drag
+	IconSquareButton::hideEvent(event);
+}
+
 bool DragBar::eventFilter(QObject *obj, QEvent *ev)
 {
 	if (pressed_) {
-		if (ev->type() == QEvent::MouseMove) {
-			auto *me = static_cast<QMouseEvent *>(ev);
-			if (me->buttons() & Qt::LeftButton) {
-				if (sorter && start_row_ >= 0)
-					sorter->move(me->globalPosition().y());
-				return true; // schluckt Hover-Logik während des Drags
+		switch (ev->type()) {
+		case QEvent::KeyPress:
+			if (static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Escape) {
+				cancel_drag();
+				return true; // Esc beendet nur den Drag, nicht zusaetzlich das Fokus-Widget
 			}
-		} else if (ev->type() == QEvent::MouseButtonRelease) {
-			finish_drag();
-			return true;
+			break;
+		case QEvent::ApplicationStateChange:
+			if (QGuiApplication::applicationState() != Qt::ApplicationActive)
+				cancel_drag();
+			break;
+		case QEvent::MouseMove:
+			// Release ging an ein fremdes Fenster (Capture verloren): ohne
+			// gedrueckte Taste ist der Drag vorbei.
+			if (!(static_cast<QMouseEvent *>(ev)->buttons() & Qt::LeftButton))
+				finish_drag();
+			break;
+		default:
+			break;
 		}
 	}
 	return IconSquareButton::eventFilter(obj, ev);
 }
 
-void DragBar::mouseReleaseEvent(QMouseEvent *event)
+void DragBar::end_press()
 {
-	finish_drag();
-	IconSquareButton::mouseReleaseEvent(event);
+	qApp->removeEventFilter(this);
+	pressed_ = false;
+	start_row_ = -1;
+	setCursor(Qt::OpenHandCursor);
+	update();
+}
+
+void DragBar::cancel_drag()
+{
+	if (!pressed_)
+		return;
+	end_press();
+	if (sorter && sorter->active())
+		sorter->cancel();
 }
 
 void DragBar::finish_drag()
 {
 	if (!pressed_)
 		return;
-	qApp->removeEventFilter(this);
-	setCursor(Qt::OpenHandCursor);
-	pressed_ = false;
-	start_row_ = -1;
-	update();
+	end_press();
+	// Die Callbacks koennen die Karte neu bauen und damit dieses Handle loeschen:
+	// Kopien aufrufen und danach nur ueber den QPointer weiter.
+	const QPointer<DragBar> self(this);
+	const auto drag_to = drag_to_cb;
+	const auto drag_end = drag_end_cb;
 	if (sorter && sorter->active())
-		sorter->finish([this](int target) {
-			if (drag_to_cb)
-				drag_to_cb(target); // bestehende Umordnung (Vektoren + Layout), genau einmal
+		sorter->finish([drag_to](int target) {
+			if (drag_to)
+				drag_to(target); // bestehende Umordnung (Vektoren + Layout), genau einmal
 		});
 	// Save erst beim Loslassen — während des Drags nur live verschieben.
-	if (drag_end_cb)
-		drag_end_cb();
+	if (self && drag_end)
+		drag_end();
 }
 
 FixedHeightGuard::FixedHeightGuard(QWidget *w, int h) : QObject(w), h_(h)

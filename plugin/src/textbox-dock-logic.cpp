@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace tb::logic {
 
@@ -71,6 +73,49 @@ int card_list_min_height(const std::vector<int> &item_heights, int spacing, int 
 	if (measured_insets)
 		insets = std::max(insets, *measured_insets);
 	return h + insets;
+}
+
+std::optional<std::vector<int>> cards_to_reinsert(const std::vector<std::string> &shown,
+						  const std::vector<std::string> &wanted)
+{
+	if (shown.size() != wanted.size())
+		return std::nullopt;
+	std::unordered_map<std::string, int> pos;
+	for (int i = 0; i < int(wanted.size()); ++i)
+		if (!pos.emplace(wanted[static_cast<std::size_t>(i)], i).second)
+			return std::nullopt;
+	std::vector<int> seq; // Zielposition je angezeigtem Eintrag
+	seq.reserve(shown.size());
+	std::unordered_set<std::string> seen;
+	for (const auto &id : shown) {
+		const auto it = pos.find(id);
+		if (it == pos.end() || !seen.insert(id).second)
+			return std::nullopt;
+		seq.push_back(it->second);
+	}
+	// Laengste aufsteigende Teilfolge (Patience, O(n log n)) mit Rueckverfolgung.
+	std::vector<int> tails, tail_idx, prev(seq.size(), -1);
+	for (int i = 0; i < int(seq.size()); ++i) {
+		const int v = seq[static_cast<std::size_t>(i)];
+		const auto k = int(std::lower_bound(tails.begin(), tails.end(), v) - tails.begin());
+		if (k > 0)
+			prev[static_cast<std::size_t>(i)] = tail_idx[static_cast<std::size_t>(k - 1)];
+		if (k == int(tails.size())) {
+			tails.push_back(v);
+			tail_idx.push_back(i);
+		} else {
+			tails[static_cast<std::size_t>(k)] = v;
+			tail_idx[static_cast<std::size_t>(k)] = i;
+		}
+	}
+	std::vector<bool> keep(wanted.size(), false);
+	for (int i = tail_idx.empty() ? -1 : tail_idx.back(); i >= 0; i = prev[static_cast<std::size_t>(i)])
+		keep[static_cast<std::size_t>(seq[static_cast<std::size_t>(i)])] = true;
+	std::vector<int> out;
+	for (int i = 0; i < int(keep.size()); ++i)
+		if (!keep[static_cast<std::size_t>(i)])
+			out.push_back(i);
+	return out;
 }
 
 int wheel_step(int angle_delta_y, double pixel_delta_y)

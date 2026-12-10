@@ -49,16 +49,10 @@ void SearchReorderView::showEvent(QShowEvent *event)
 bool SearchReorderView::eventFilter(QObject *obj, QEvent *ev)
 {
 	// Viewport-MouseButtonRelease abfangen für Drag-Ende.
-	if (ev->type() == QEvent::MouseButtonRelease && obj == viewport() && (drag_active_ || drag_pending)) {
+	if (ev->type() == QEvent::MouseButtonRelease && obj == viewport() && in_drag()) {
 		auto *me = static_cast<QMouseEvent *>(ev);
 		if (me->button() == Qt::LeftButton) {
-			drag_active_ = false;
-			drag_pending = false;
-			drag_row_ = -1;
-			anim_timer_.invalidate();
-			viewport()->update();
-			if (end_cb)
-				end_cb();
+			end_drag();
 			ev->accept();
 			return true;
 		}
@@ -70,14 +64,21 @@ bool SearchReorderView::eventFilter(QObject *obj, QEvent *ev)
 		if (scroll_one_row_wheel(static_cast<QWheelEvent *>(ev)))
 			return true;
 	}
-	if (ev->type() == QEvent::Hide && obj == parentWidget() && drag_pending) {
-		drag_pending = false;
-		drag_active_ = false;
-		drag_row_ = -1;
-		if (end_cb)
-			end_cb();
-	}
+	if (ev->type() == QEvent::Hide && obj == parentWidget() && in_drag())
+		end_drag();
 	return QListView::eventFilter(obj, ev);
+}
+
+void SearchReorderView::end_drag()
+{
+	const bool reordered = drag_pending;
+	drag_row_ = -1;
+	drag_active_ = false;
+	drag_pending = false;
+	anim_timer_.invalidate();
+	viewport()->update();
+	if (reordered && end_cb)
+		end_cb();
 }
 
 void SearchReorderView::paintEvent(QPaintEvent *)
@@ -170,6 +171,9 @@ void SearchReorderView::mousePressEvent(QMouseEvent *event)
 
 void SearchReorderView::mouseMoveEvent(QMouseEvent *event)
 {
+	// Bewegung ohne gedrueckte Taste mitten im Drag: das Release kam nie an.
+	if (in_drag() && !(event->buttons() & Qt::LeftButton))
+		end_drag();
 	if (drag_row_ >= 0 && (event->buttons() & Qt::LeftButton)) {
 		drag_cursor_y_ = event->pos().y();
 		if ((event->pos() - drag_press_pos_).manhattanLength() > 6) {
@@ -216,22 +220,9 @@ void SearchReorderView::mouseMoveEvent(QMouseEvent *event)
 
 void SearchReorderView::mouseReleaseEvent(QMouseEvent *event)
 {
-	if (drag_active_ || drag_pending) {
-		const bool was_drag = drag_active_ || drag_pending;
-		drag_active_ = false;
-		drag_row_ = -1;
-		drag_pending = false;
-		anim_timer_.invalidate();
-		update();
-		if (was_drag && end_cb)
-			end_cb();
-		event->accept();
-		return;
-	}
-	if (drag_row_ >= 0) {
-		// Grip-Presse ohne Drag (Klick auf Handle): Drag-Zustand fallen
-		// lassen, keine Selektion committen.
-		drag_row_ = -1;
+	if (in_drag()) {
+		// Auch Grip-Presse ohne Drag (Klick auf Handle): keine Selektion committen.
+		end_drag();
 		event->accept();
 		return;
 	}
@@ -261,14 +252,8 @@ void SearchReorderView::mouseReleaseEvent(QMouseEvent *event)
 
 void SearchReorderView::hideEvent(QHideEvent *event)
 {
-	if (drag_pending) {
-		drag_pending = false;
-		drag_active_ = false;
-		drag_row_ = -1;
-		anim_timer_.invalidate();
-		if (end_cb)
-			end_cb();
-	}
+	if (in_drag())
+		end_drag();
 	QListView::hideEvent(event);
 }
 

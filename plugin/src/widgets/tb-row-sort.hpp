@@ -5,16 +5,17 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QLayout>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
+#include <QWidget>
 
 #include <functional>
 #include <unordered_map>
 #include <vector>
 
-class QLayout;
 class QVBoxLayout;
-class QWidget;
 
 namespace tb::ui {
 
@@ -45,12 +46,18 @@ public:
 	// (und noch laufende Zeilen) aus ihrer sichtbaren Position einrasten.
 	void finish(const std::function<void(int)> &commit);
 
+	// Abbruch (Esc, OBS inaktiv, Handle versteckt/geloescht): nichts committen,
+	// alle Zeilen gleiten in ihre unveraenderten Slots zurueck.
+	void cancel();
+
 private:
+	// QPointer: eine Zeile kann waehrend des Einrastens geloescht werden
+	// (Regel entfernt, Karte neu gebaut) — dann nicht mehr anfassen.
 	struct Row {
-		QLayout *lay = nullptr;
+		QPointer<QLayout> lay;
 		int base_top = 0;
 		int h = 0;
-		std::vector<QWidget *> ws;
+		std::vector<QPointer<QWidget>> ws;
 		double from = 0, to = 0, cur = 0;
 		qint64 t0 = 0;
 	};

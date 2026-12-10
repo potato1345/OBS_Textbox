@@ -10,6 +10,7 @@
 
 #include <functional>
 
+class QHideEvent;
 class QMouseEvent;
 class QPaintEvent;
 
@@ -27,7 +28,8 @@ public:
 protected:
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
-	void mouseReleaseEvent(QMouseEvent *) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 	void paintEvent(QPaintEvent *) override;
 
 private:

@@ -105,7 +105,8 @@ void RowSortAnimator::finish(const std::function<void(int)> &commit)
 	active_ = false;
 	std::unordered_map<QLayout *, double> shown;
 	for (const Row &r : rows_)
-		shown[r.lay] = r.base_top + r.cur;
+		if (r.lay)
+			shown[r.lay.data()] = r.base_top + r.cur;
 	const int from = drag_;
 	const int to = target_;
 	if (to != from && commit)
@@ -131,6 +132,23 @@ void RowSortAnimator::finish(const std::function<void(int)> &commit)
 		next.push_back(r);
 	}
 	rows_ = std::move(next);
+	drag_ = -1;
+	apply();
+	if (!timer_.isActive())
+		timer_.start();
+}
+
+void RowSortAnimator::cancel()
+{
+	if (!active_)
+		return;
+	active_ = false;
+	const qint64 now = clock_.elapsed();
+	for (Row &r : rows_) {
+		r.from = r.cur;
+		r.to = 0.0;
+		r.t0 = now;
+	}
 	drag_ = -1;
 	apply();
 	if (!timer_.isActive())
@@ -178,8 +196,12 @@ void RowSortAnimator::snap_all()
 void RowSortAnimator::apply()
 {
 	for (const Row &r : rows_) {
+		if (!r.lay)
+			continue;
 		const int top = r.lay->geometry().top() + int(std::lround(r.cur));
 		for (QWidget *w : r.ws) {
+			if (!w)
+				continue;
 			auto it = rel_y_.find(w);
 			const int rel = it != rel_y_.end() ? it->second : 0;
 			if (w->y() != top + rel)

@@ -63,6 +63,12 @@ protected:
 	void wheelEvent(QWheelEvent *e) override;
 
 private:
+	// Einziger Abbau des Drag-Zustands (Release, verlorenes Release, Popup
+	// versteckt): blieb ein Teil stehen, malte paintEvent die gezogene Zeile
+	// weiter am Cursor (Ghost) und der naechste Klick galt als Drop.
+	void end_drag();
+	bool in_drag() const { return drag_row_ >= 0 || drag_active_ || drag_pending; }
+
 	int drag_row_ = -1;
 	QPoint drag_press_pos_;
 	bool drag_active_ = false;

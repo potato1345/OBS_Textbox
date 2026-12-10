@@ -57,6 +57,14 @@ std::vector<double> sort_slot_offsets(const std::vector<SortRow> &rows, const st
 int card_list_min_height(const std::vector<int> &item_heights, int spacing, int pad_top, int pad_bottom,
 			 std::optional<int> measured_insets);
 
+// Neue Kartenreihenfolge (Such-Popup-Drag) mit moeglichst wenig Neuaufbau:
+// Indizes in wanted, deren Listen-Eintrag neu eingefuegt werden muss
+// (aufsteigend). Alle anderen bilden die laengste schon richtig geordnete
+// Teilfolge und behalten ihr Widget. nullopt = shown und wanted enthalten nicht
+// dieselben eindeutigen IDs -> kompletter Neuaufbau.
+std::optional<std::vector<int>> cards_to_reinsert(const std::vector<std::string> &shown,
+						  const std::vector<std::string> &wanted);
+
 // Mausrad der Kartenliste: Rohschritt aus angleDelta/pixelDelta.
 int wheel_step(int angle_delta_y, double pixel_delta_y);
 // Zeilen-Pitch (Höhe der ersten Karte; 0 = keine Karte -> 40).

@@ -553,10 +553,7 @@ void TextboxDock::build_card_list(QFrame *content)
 			const QString saved_search =
 				card_search_ && card_search_->lineEdit() ? card_search_->lineEdit()->text() : QString();
 			save_state();
-			tbCardList_->clear();
-			for (const auto &card : state_.cards)
-				create_row_item(card);
-			update_card_list_height();
+			apply_card_order();
 			if (card_search_ && card_search_->lineEdit() && !saved_search.isEmpty()) {
 				const QSignalBlocker blocker(card_search_);
 				card_search_->setCurrentIndex(-1);
@@ -1427,6 +1424,50 @@ void TextboxDock::rebuild_card(const std::string &card_id)
 		});
 	}
 	tb_log("rebuild_card " + card_id + ": " + std::to_string(t.elapsed()) + " ms");
+}
+
+void TextboxDock::apply_card_order()
+{
+	std::vector<std::string> shown;
+	for (int i = 0; i < tbCardList_->count(); ++i)
+		shown.push_back(tbCardList_->item(i)->data(Qt::UserRole).toString().toStdString());
+	std::vector<std::string> wanted;
+	for (const auto &c : state_.cards)
+		wanted.push_back(c.id);
+	const auto moves = tb::logic::cards_to_reinsert(shown, wanted);
+	if (!moves) {
+		rebuild_rows_keep_scroll();
+		return;
+	}
+	if (moves->empty())
+		return;
+	if (QWidget *fw = QApplication::focusWidget(); fw && tbCardList_->isAncestorOf(fw))
+		setFocus(Qt::OtherFocusReason); // sonst springt der Fokus (und der Scroll) in eine Nachbarkarte
+	QPointer<QScrollBar> vb = dock_scroll_ ? dock_scroll_->verticalScrollBar() : nullptr;
+	const int keep = vb ? vb->value() : 0;
+	for (int idx : *moves) {
+		const QString id_q = QString::fromUtf8(wanted[static_cast<std::size_t>(idx)].c_str());
+		for (int i = 0; i < tbCardList_->count(); ++i) {
+			QListWidgetItem *it = tbCardList_->item(i);
+			if (it->data(Qt::UserRole).toString() == id_q) {
+				tbCardList_->removeItemWidget(it);
+				delete tbCardList_->takeItem(i);
+				break;
+			}
+		}
+	}
+	// Aufsteigend einfuegen: alle Ziele davor stehen dann schon an ihrem Platz.
+	for (int idx : *moves)
+		create_row_item(state_.cards[static_cast<std::size_t>(idx)], idx);
+	update_card_list_height();
+	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	if (vb) {
+		vb->setValue(keep);
+		QTimer::singleShot(0, this, [vb, keep] {
+			if (vb)
+				vb->setValue(keep);
+		});
+	}
 }
 
 void TextboxDock::sync_profil_del_state()

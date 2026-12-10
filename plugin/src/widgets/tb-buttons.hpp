@@ -6,11 +6,13 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QPushButton>
 
 #include <functional>
 
 class QEvent;
+class QHideEvent;
 class QMouseEvent;
 class QPaintEvent;
 class QResizeEvent;
@@ -39,20 +41,27 @@ protected:
 
 class DragBar : public IconSquareButton {
 public:
-	RowSortAnimator *sorter = nullptr;   // gesetzt: animierte Sortierung (commit erst beim Loslassen)
+	// QPointer: der Animator ist ein aelteres Geschwister-Kind des Frames und
+	// wird beim Abbau der Karte vor den Handles geloescht.
+	QPointer<RowSortAnimator> sorter;    // gesetzt: animierte Sortierung (commit erst beim Loslassen)
 	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
 	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
 	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
 	explicit DragBar(int btn_sz, QWidget *parent = nullptr);
+	~DragBar() override;
 
 protected:
 	void paintEvent(QPaintEvent *) override;
 	void mousePressEvent(QMouseEvent *event) override;
-	bool eventFilter(QObject *obj, QEvent *ev) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
+	bool eventFilter(QObject *obj, QEvent *ev) override;
 
 private:
-	void finish_drag();
+	void finish_drag(); // Loslassen: Umordnung committen + speichern
+	void cancel_drag(); // Esc, OBS inaktiv, ausgeblendet: Zeilen zurueck, nichts committen
+	void end_press();   // gemeinsamer Abbau von Filter, Cursor und Zustand
 
 	qreal press_global_y_ = 0;
 	int start_row_ = -1;
