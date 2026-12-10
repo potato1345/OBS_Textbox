@@ -382,7 +382,7 @@ std::vector<SourcePlacement> remove_everywhere(const std::string &card_id)
 
 // legt die Karten-Source in den gesicherten Szenen mit gesicherter Platzierung neu an.
 int restore_source(const TextboxCard &card, const TextboxSettings &settings,
-		   const std::vector<SourcePlacement> &placements)
+		   const std::vector<SourcePlacement> &placements, bool replace_existing)
 {
 	if (placements.empty())
 		return 0;
@@ -414,10 +414,22 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 
 	// Nur Szenen überspringen, in denen die Quelle schon VOR dem Wiederherstellen
 	// lag — mehrere gesicherte Kopien derselben Szene kommen alle zurück.
+	// Beim Umbenennen-Fallback ist die vorhandene Quelle ein Überbleibsel: dessen
+	// Item in einer Zielszene muss weichen, sonst ginge die Kopie der Karte verloren.
+	std::set<std::string> target_scenes;
+	for (const SourcePlacement &p : placements)
+		target_scenes.insert(p.scene_name);
 	std::set<std::string> already;
 	for (const CardItem &ci : find_card_items(name, dir)) {
 		const char *sn = obs_source_get_name(obs_scene_get_source(ci.scene));
-		already.insert(sn ? sn : "");
+		const std::string scene_name = sn ? sn : "";
+		if (replace_existing && target_scenes.count(scene_name)) {
+			obs_sceneitem_remove(ci.item);
+			blog(LOG_INFO, "[textbox] Überbleibsel '%s' in Szene '%s' ersetzt", name.c_str(),
+			     scene_name.c_str());
+			continue;
+		}
+		already.insert(scene_name);
 	}
 	// Pro Szene aufsteigend nach Ebene einfügen, dann stimmen die gesicherten
 	// Indizes auch bei mehreren Kopien.

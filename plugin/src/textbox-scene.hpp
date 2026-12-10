@@ -59,9 +59,12 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings 
 std::vector<SourcePlacement> remove_everywhere(const std::string &card_id);
 
 /** Legt die Karten-Source in den gesicherten Szenen mit der gesicherten Platzierung
- * neu an (Undo eines Löschens). Liefert die Anzahl wiederhergestellter Items. */
+ * neu an (Undo eines Löschens). Liefert die Anzahl wiederhergestellter Items.
+ * replace_existing: Items einer schon vorhandenen gleichnamigen eigenen Quelle in
+ * diesen Szenen werden vorher entfernt (Umbenennen-Fallback: die umbenannte Karte
+ * gewinnt), sonst werden solche Szenen übersprungen. */
 int restore_source(const TextboxCard &card, const TextboxSettings &settings,
-		   const std::vector<SourcePlacement> &placements);
+		   const std::vector<SourcePlacement> &placements, bool replace_existing = false);
 
 /** Benennt die Source "Textbox <old_id>" in "Textbox <card.id>" um und stellt sie
  * auf die neue HTML-Datei um; alle Szenen-Items (Transform, Filter, Crop) bleiben.

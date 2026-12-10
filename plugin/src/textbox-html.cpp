@@ -678,13 +678,16 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 		oss << "  " << row_var_name(rows[i].label, i) << ": \"" << escape_css_string(rows[i].value) << "\";\n";
 	oss << "  --zeile-count: " << rows.size() << ";\n";
 	oss << "  --anim-file: \"" << escape_css_string(norm_anim) << "\";\n"
-	    << "  --show-anim: " << show_anim << ";\n"
-	    << "  --anim-scale: " << card.anim_scale << ";\n"
-	    << "  --anim-x: " << card.anim_x << "px;\n"
-	    << "  --anim-y: " << card.anim_y << "px;\n"
-	    << "  --box-x: " << card.box_x << "px;\n"
-	    << "  --box-y: " << card.box_y << "px;\n"
-	    << "  --box-scale: " << card.box_scale << ";\n"
+	    << "  --show-anim: " << show_anim
+	    << ";\n"
+	    // format_num wie im Template-/Push-Pfad: ostream schriebe "1e+15" bzw.
+	    // "0.333333" — ersteres ist kein gueltiges CSS-Zahlen-Token.
+	    << "  --anim-scale: " << format_num(card.anim_scale) << ";\n"
+	    << "  --anim-x: " << format_num(card.anim_x) << "px;\n"
+	    << "  --anim-y: " << format_num(card.anim_y) << "px;\n"
+	    << "  --box-x: " << format_num(card.box_x) << "px;\n"
+	    << "  --box-y: " << format_num(card.box_y) << "px;\n"
+	    << "  --box-scale: " << format_num(card.box_scale) << ";\n"
 	    << "  --box-bg: " << box_bg << ";\n"
 	    << "  --triangle-color-a: " << tri_col_a << ";\n"
 	    << "  --triangle-color-b: " << tri_col_b << ";\n"

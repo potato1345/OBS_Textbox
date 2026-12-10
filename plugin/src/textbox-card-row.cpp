@@ -1654,19 +1654,27 @@ void CardRowBuilder::build_actions()
 
 	QObject::connect(to_scene_btn, &QPushButton::clicked, dock, [dock, card_id]() {
 		if (TextboxCard *c = dock->find_card_mut(card_id)) {
-			blog(LOG_INFO, "[textbox] Sende Karte '%s' an aktuelle Szene", card_id.c_str());
+			// Abgelehnt wird vor jeder Zustandsaenderung: sonst hoebe ein nicht
+			// ausgefuehrtes "Zu Szene" das "Leeren" auf. Das Erfolgs-Log schreibt
+			// send_to_current_scene selbst (mit Szenenname).
+			if (textbox_scene::name_taken_by_foreign(card_id)) {
+				blog(LOG_INFO,
+				     "[textbox] Zu Szene für Karte '%s' abgelehnt: Name gehört einer fremden Quelle",
+				     card_id.c_str());
+				dock->set_dock_status(
+					QStringLiteral("„%1“ ist eine andere OBS-Quelle – nicht verändert")
+						.arg(QString::fromStdString(textbox_scene::source_name(card_id))),
+					true);
+				return;
+			}
 			// Explizites Senden hebt ein vorheriges "Leeren" auf und blendet das Item ein.
 			if (c->cleared) {
 				c->cleared = false;
 				dock->save_state();
 			}
-			if (!textbox_scene::name_taken_by_foreign(card_id))
-				textbox_scene::send_to_current_scene(*c, dock->state_.settings, true);
-			else
-				dock->set_dock_status(
-					QStringLiteral("„%1“ ist eine andere OBS-Quelle – nicht verändert")
-						.arg(QString::fromStdString(textbox_scene::source_name(card_id))),
-					true);
+			if (!textbox_scene::send_to_current_scene(*c, dock->state_.settings, true))
+				blog(LOG_INFO, "[textbox] Karte '%s' nicht an die aktuelle Szene gesendet",
+				     card_id.c_str());
 		}
 	});
 
@@ -1771,7 +1779,7 @@ void CardRowBuilder::wire_card_buttons()
 			// mitnehmen und unter dem neuen Namen wiederherstellen — so bleibt die Quelle
 			// auffindbar und behält Transform, Crop und Ebene.
 			const auto placements = textbox_scene::remove_everywhere(card_id);
-			if (textbox_scene::restore_source(*c, dock->state_.settings, placements) == 0) {
+			if (textbox_scene::restore_source(*c, dock->state_.settings, placements, true) == 0) {
 				if (had_text)
 					textbox_scene::send_to_current_scene(*c, dock->state_.settings);
 				else

@@ -149,6 +149,30 @@ int wheel_target(int base, int capped, int min_v, int max_v)
 	return std::clamp(base - capped, min_v, max_v);
 }
 
+int wheel_row_step(int angle_delta_y, int pixel_delta_y, int &accum, int pitch)
+{
+	if (angle_delta_y != 0 && pixel_delta_y == 0) {
+		accum = 0;
+		return angle_delta_y < 0 ? 1 : -1;
+	}
+	if (pixel_delta_y == 0)
+		return 0;
+	// Richtungswechsel verwirft den Rest, sonst haengt die Umkehr einen Schritt nach.
+	if ((accum < 0 && pixel_delta_y > 0) || (accum > 0 && pixel_delta_y < 0))
+		accum = 0;
+	accum += pixel_delta_y;
+	const int p = std::max(1, pitch);
+	if (accum <= -p) {
+		accum += p;
+		return 1;
+	}
+	if (accum >= p) {
+		accum -= p;
+		return -1;
+	}
+	return 0;
+}
+
 QString card_search_label(const QString &id, const QString &title)
 {
 	QString t = title.trimmed();

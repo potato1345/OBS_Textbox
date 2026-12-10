@@ -202,6 +202,18 @@ void test_wheel()
 	for (int i = 0; i < 5; ++i)
 		target = wheel_target(target, capped_step(wheel_step(-120, 0.0), 412), 0, 5000);
 	check(target == 1300, "wheel_target: 5 Ticks kumulieren auf das laufende Ziel", std::to_string(target));
+
+	int acc = 0;
+	check(wheel_row_step(-120, 0, acc, 24) == 1 && wheel_row_step(120, 0, acc, 24) == -1 && acc == 0,
+	      "wheel_row_step: Raster-Rad eine Zeile je Tick");
+	int moved = 0;
+	for (int i = 0; i < 6; ++i)
+		moved += wheel_row_step(0, -10, acc, 24);
+	check(moved == 2 && acc == -12, "wheel_row_step: reines pixelDelta sammelt bis zur Zeilenhoehe",
+	      std::to_string(moved) + "/" + std::to_string(acc));
+	check(wheel_row_step(0, 5, acc, 24) == 0 && acc == 5, "wheel_row_step: Richtungswechsel verwirft den Rest");
+	check(wheel_row_step(0, 30, acc, 24) == -1, "wheel_row_step: Touchpad nach oben");
+	check(wheel_row_step(0, 0, acc, 24) == 0, "wheel_row_step: kein Delta, kein Schritt");
 }
 
 void test_search()

@@ -74,6 +74,10 @@ int wheel_pitch(int first_item_h);
 int capped_step(int step, int pitch);
 // Ziel des Scrollbalkens: von base (laufendes Ziel oder aktueller Wert) aus.
 int wheel_target(int base, int capped, int min_v, int max_v);
+// Such-Popup (eine Zeile je Rad-Tick): +1 = naechste Zeile, -1 = vorige, 0 = noch
+// nicht genug. Touchpads melden nur pixelDelta in kleinen Stuecken; die werden in
+// accum gesammelt, bis eine Zeilenhoehe (pitch) erreicht ist.
+int wheel_row_step(int angle_delta_y, int pixel_delta_y, int &accum, int pitch);
 
 // ── Karten-Suche ──────────────────────────────────────────────────────────
 // "id · titel" (Titel getrimmt, auf 20 Zeichen = Graphem-Cluster gekürzt; leer = nur id).

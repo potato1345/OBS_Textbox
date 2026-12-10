@@ -125,6 +125,18 @@ int main()
 		check(css_empty.find("--box-bg: rgba(60,64,77,0.501961);") != std::string::npos &&
 			      css_empty.find("--box-opacity: 0;") != std::string::npos,
 		      "1e. build_inject_css (#7): leere Karte setzt --box-opacity: 0 bei unverändertem --box-bg");
+
+		// 1f. Zahlen wie im Template-Pfad (format_num): kein "1e+15", kein "0.333333".
+		TextboxCard nc = c;
+		nc.anim_scale = 1e15;
+		nc.box_scale = 1.0 / 3.0;
+		nc.anim_x = -120;
+		const std::string css_num = textbox_html::build_inject_css(nc);
+		check(css_num.find("--anim-scale: 1000000000000000;") != std::string::npos &&
+			      css_num.find("--box-scale: 0.333;") != std::string::npos &&
+			      css_num.find("--anim-x: -120px;") != std::string::npos &&
+			      css_num.find("e+") == std::string::npos,
+		      "1f. build_inject_css: Zahlen über format_num (keine Exponent-/6-Stellen-Ausgabe)");
 	}
 
 	// 2. card_html & #7-Konsistenz: leere Karte -> opacity:0 statt display:none auf <div id="box">;

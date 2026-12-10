@@ -4,6 +4,7 @@
  */
 
 #include "textbox-search-popup.hpp"
+#include "textbox-dock-logic.hpp"
 #include "textbox-dock-metrics.hpp"
 #include "textbox-log.hpp"
 #include "textbox-palette.hpp"
@@ -259,9 +260,17 @@ void SearchReorderView::hideEvent(QHideEvent *event)
 
 bool SearchReorderView::scroll_one_row_wheel(QWheelEvent *e)
 {
-	if (e->angleDelta().y() != 0) {
+	if (e->angleDelta().y() != 0 || e->pixelDelta().y() != 0) {
 		QScrollBar *vbar = verticalScrollBar();
 		if (vbar && vbar->maximum() > 0) {
+			const int pitch = model()->rowCount() > 0 ? sizeHintForRow(0) : 0;
+			const int dir = tb::logic::wheel_row_step(e->angleDelta().y(), e->pixelDelta().y(),
+								  wheel_pixel_accum_, pitch);
+			// Touchpad-Teilstueck: verbrauchen, sonst scrollte QListView pixelweise weiter.
+			if (dir == 0) {
+				e->accept();
+				return true;
+			}
 			const int vh = viewport()->height();
 			// Ermittle die aktuell oberste sichtbare Zeile
 			int top_visible = -1;
@@ -275,7 +284,6 @@ bool SearchReorderView::scroll_one_row_wheel(QWheelEvent *e)
 				}
 			}
 			if (top_visible >= 0) {
-				const int dir = (e->angleDelta().y() < 0) ? 1 : -1;
 				int next = top_visible + dir;
 				while (next >= 0 && next < model()->rowCount() && isRowHidden(next))
 					next += dir;

@@ -70,6 +70,7 @@ private:
 	bool in_drag() const { return drag_row_ >= 0 || drag_active_ || drag_pending; }
 
 	int drag_row_ = -1;
+	int wheel_pixel_accum_ = 0; // Touchpad-pixelDelta bis zur naechsten Zeile
 	QPoint drag_press_pos_;
 	bool drag_active_ = false;
 };
