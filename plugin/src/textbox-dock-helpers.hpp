@@ -5,16 +5,19 @@
 
 #pragma once
 
+#include "textbox-ai.hpp"
 #include "textbox-dock-logic.hpp"
 #include "textbox-state.hpp"
 
 #include <QFileDialog>
 #include <QString>
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 class QToolButton;
 class QWidget;
@@ -51,6 +54,9 @@ TextboxCard make_default_card(std::size_t i);
 
 // zeile1 der Karte i entspricht einem Standard-Eintrag.
 bool is_standard_card(const TextboxCard &c, std::size_t i);
+
+// AI-/Import-Punkte als zeile1..3 fuer apply_points_to_cards.
+std::vector<std::array<std::string, 3>> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points);
 
 // Profil-Referenzen nach dem Löschen eines Farbprofils bereinigen (true = nachgesät).
 bool reconcile_profiles_after_delete(TextboxState &state);

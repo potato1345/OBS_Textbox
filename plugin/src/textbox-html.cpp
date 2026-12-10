@@ -240,12 +240,17 @@ std::string format_rgba(const std::string &hex, uint32_t fallback_rgb, int opaci
 	return oss.str();
 }
 
+} // namespace
+
 // Zahlen-Token fuer CSS/HTML: ganze Werte ohne Nachkomma ("6" statt "6.000000"),
 // Bruchwerte mit bis zu 3 Nachkommastellen und ohne trailing Nullen ("2.5").
 // Noetig, weil anim_scale/box_scale double sind: std::to_string
 // liefert "6.000000" und bricht damit die exakte Token-Substitution.
 std::string format_num(double v)
 {
+	// inf/nan (nur aus kaputtem State) waeren kein gueltiges CSS-Token.
+	if (!std::isfinite(v))
+		return "0";
 	if (v == std::floor(v) && std::abs(v) < 1e15)
 		return std::to_string(static_cast<long long>(v));
 	std::ostringstream oss;
@@ -254,20 +259,16 @@ std::string format_num(double v)
 	std::string s = oss.str();
 	while (s.find('.') != std::string::npos && s.back() == '0')
 		s.pop_back();
+	// Ganze Werte >= 1e15 und Werte, die auf 0 Nachkommastellen runden, enden
+	// sonst auf "." ("1000000000000000.", "0.") — kein gueltiges Zahlen-Token.
+	if (!s.empty() && s.back() == '.')
+		s.pop_back();
+	if (s == "-0")
+		s = "0";
 	return s;
 }
 
-// Prüft, ob mindestens eine Zeile der Karte Text enthält (für box_opacity-Steuerung: 1 wenn sichtbar).
-bool has_any_text(const TextboxCard &card)
-{
-	if (!card.zeile1.empty() || !card.zeile2.empty() || !card.zeile3.empty())
-		return true;
-	for (const auto &r : card.rows) {
-		if (!r.value.empty())
-			return true;
-	}
-	return false;
-}
+namespace {
 
 // CSS-Var-Name aus frei eingegebenem Text: behält [A-Za-z0-9-], prefixt '--'. "" wenn leer.
 
@@ -664,7 +665,7 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 						  0xFCE647u, card.corner_opacity_a);
 	const std::string tri_col_b = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
 						  0xFCE647u, card.corner_opacity_b);
-	const int box_opacity = has_any_text(card) ? 1 : 0;
+	const int box_opacity = card_rows_have_text(card) ? 1 : 0;
 	const std::string norm_anim = normalize_anim_src(card.anim_file, settings, copy_dir);
 	const int show_anim = card.show_anim ? 1 : 0;
 
@@ -1334,7 +1335,7 @@ std::string card_html_body(const TextboxCard &card)
 	const std::string box_rgba = format_rgba(card.box_color, 0xFFFFFFu, box_alpha);
 	const std::string text_rgba = format_rgba(card.text_color, 0x000000u, card.text_opacity);
 
-	const bool visible = has_any_text(card);
+	const bool visible = card_rows_have_text(card);
 	std::string box_style = "background:" + box_rgba + ";";
 	if (!visible)
 		box_style += "opacity:0; pointer-events:none;";
@@ -1584,7 +1585,7 @@ void push_update(obs_source_t *src, const TextboxCard &card, bool clear, const T
 						  0xFCE647u, card.corner_opacity_a);
 	const std::string tri_col_b = format_rgba(card.corner_color_b.empty() ? "#fce647" : card.corner_color_b,
 						  0xFCE647u, card.corner_opacity_b);
-	const int box_opacity = clear ? 0 : (has_any_text(card) ? 1 : 0);
+	const int box_opacity = clear ? 0 : (card_rows_have_text(card) ? 1 : 0);
 	const int rainbow = card.rainbow_corners ? 1 : 0;
 	const std::string norm_anim = normalize_anim_src(card.anim_file, settings, copy_dir);
 	const int show_anim = card.show_anim ? 1 : 0;

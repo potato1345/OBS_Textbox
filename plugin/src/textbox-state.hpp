@@ -15,6 +15,7 @@
 
 #include "textbox-profiles.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -236,3 +237,11 @@ private:
 
 std::string textbox_profile_to_yaml(const TextboxProfile &p);
 bool textbox_yaml_to_profile(const std::string &text, TextboxProfile &out, std::string &err);
+
+// Import-/AI-Ergebnis auf die Karten anwenden — eine Regel fuer beide Wege:
+// fehlende Karten anlegen (IDs aus next_id), Karte i bekommt lines[i] (rows
+// geleert, sonst gewinnen sie in effective_rows und der Import waere unsichtbar;
+// "Leeren" aufgehoben). Ueberzaehlige Bestandskarten werden geleert, ihre zeile1
+// bleibt nur, wenn keep_zeile1(karte, index) zutrifft.
+void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);

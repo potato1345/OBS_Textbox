@@ -120,9 +120,13 @@ struct TextboxDock::ImportDialogUi {
 	std::function<void(const textbox_import::TextboxImportResult &, const QString &)> handle_success;
 	std::function<void(const std::string &)> handle_error;
 	QPointer<QDialog> dlg_ptr;
-	QPointer<TextboxDock> self_ptr;
+	QPointer<TextboxDock> self_ptr; // nur im GUI-Thread lesen
+	std::shared_ptr<tb_jobs::GuiTarget> gui;
 	std::shared_ptr<std::atomic<bool>> cancel;
 	std::shared_ptr<std::atomic<bool>> job_cancel;
+	// Alle Import-Ausloeser (URL, Datei, AI-Start, AI-Uebernehmen) gemeinsam:
+	// zwei parallele Jobs schrieben sonst beide dieselbe Kartenliste um.
+	std::function<void(bool)> set_jobs_enabled;
 };
 
 void TextboxDock::on_open_import_dialog()
@@ -221,8 +225,15 @@ void TextboxDock::on_open_import_dialog()
 
 	ui.dlg_ptr = dlg_ptr;
 	ui.self_ptr = self_ptr;
+	ui.gui = gui_target_;
 	ui.cancel = cancel;
 	ui.job_cancel = job_cancel;
+	ui.set_jobs_enabled = [btns = std::vector<QPointer<QPushButton>>{ui.api_btn, ui.csv_btn, ui.ai_start_btn,
+									 ui.ai_apply_btn}](bool on) {
+		for (const auto &b : btns)
+			if (b)
+				b->setEnabled(on);
+	};
 
 	make_import_handlers(ui);
 	wire_import_ai(dlg, ui);
@@ -918,9 +929,7 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 			const std::string python_exe = state_.settings.markitdown_python;
 			const std::string referenz_path = state_.settings.referenz_path;
 
-			api_btn->setEnabled(false);
-			csv_btn->setEnabled(false);
-			ai_start_btn->setEnabled(false);
+			ui.set_jobs_enabled(false);
 			ai_preview_group->setVisible(false);
 			error_lbl->clear();
 			error_lbl->setVisible(false);
@@ -936,32 +945,8 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 
 		capture_undo_snapshot();
 
-		const std::size_t total_items = pending_ai_res->items.size();
-		while (state_.cards.size() < total_items) {
-			state_.add_card(); // IDs aus next_id — indexbasierte IDs kollidierten nach Löschungen mit bestehenden Karten
-		}
-		if (static_cast<int>(state_.cards.size()) + 1 > state_.next_id)
-			state_.next_id = static_cast<int>(state_.cards.size()) + 1;
-
-		const std::size_t n = std::min(total_items, state_.cards.size());
-		const std::size_t ignored = (total_items > n) ? (total_items - n) : 0;
-
-		for (std::size_t i = 0; i < n; ++i) {
-			state_.cards[i].zeile1 = pending_ai_res->items[i].zeile1;
-			state_.cards[i].zeile2 = pending_ai_res->items[i].zeile2;
-			state_.cards[i].zeile3 = pending_ai_res->items[i].zeile3;
-			// rows fallen auf die neuen zeile1..3 zurueck.
-			state_.cards[i].rows.clear();
-			state_.cards[i].cleared = false; // neuer Inhalt hebt "Leeren" auf
-		}
-		// Überzählige Bestandskarten bereinigen, damit keine alten Einträge stehen bleiben.
-		for (std::size_t i = n; i < state_.cards.size(); ++i) {
-			if (!is_standard_card(state_.cards[i], i))
-				state_.cards[i].zeile1.clear();
-			state_.cards[i].zeile2.clear();
-			state_.cards[i].zeile3.clear();
-			state_.cards[i].rows.clear();
-		}
+		const std::size_t n = pending_ai_res->items.size();
+		apply_points_to_cards(state_, ai_points_to_lines(pending_ai_res->items), is_standard_card);
 
 		save_state();
 		for (std::size_t i = 0; i < state_.cards.size(); ++i) {
@@ -972,12 +957,7 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 		rebuild_rows();
 
 		const QString label_q = QString::fromUtf8(pending_ai_res->model_label.c_str());
-		QString dock_msg = QStringLiteral("AI-Import: %1 Einträge (Quelle: %2)").arg(n).arg(label_q);
-		if (ignored > 0) {
-			dock_msg +=
-				QStringLiteral(" — Übernommen: %1 Einträge (%2 weitere ignoriert)").arg(n).arg(ignored);
-		}
-		set_dock_status(dock_msg, false);
+		set_dock_status(QStringLiteral("AI-Import: %1 Einträge (Quelle: %2)").arg(n).arg(label_q), false);
 		dlg.accept();
 	});
 }
@@ -986,10 +966,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				      const std::string &api_key, const std::string &sys_prompt,
 				      const std::string &python_exe, const std::string &referenz_path)
 {
-	QPushButton *api_btn = ui.api_btn;
 	QLabel *status_lbl = ui.status_lbl;
-	QPushButton *csv_btn = ui.csv_btn;
-	QPushButton *ai_start_btn = ui.ai_start_btn;
 	QLabel *ai_status_lbl = ui.ai_status_lbl;
 	QGroupBox *ai_preview_group = ui.ai_preview_group;
 	QLabel *ai_source_lbl = ui.ai_source_lbl;
@@ -998,30 +975,30 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 	const auto pending_ai_res = ui.pending_ai_res;
 	const auto dlg_ptr = ui.dlg_ptr;
 	const auto self_ptr = ui.self_ptr;
+	const auto gui = ui.gui;
+	const auto set_jobs_enabled = ui.set_jobs_enabled;
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-	std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, ai_start_btn, ai_status_lbl, status_lbl,
-		     error_lbl, ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, api_key,
-		     sys_prompt, python_exe, referenz_path]() {
+	std::thread([cancel, job_cancel, self_ptr, gui, set_jobs_enabled, dlg_ptr, ai_status_lbl, status_lbl, error_lbl,
+		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, api_key, sys_prompt,
+		     python_exe, referenz_path]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
 		textbox_text::HttpCancelScope http_cancel(cancel.get(), job_cancel.get());
 
-		auto post_progress = [cancel, self_ptr, dlg_ptr, ai_status_lbl, status_lbl](const std::string &msg) {
-			if (*cancel || !self_ptr)
+		auto post_progress = [cancel, self_ptr, gui, dlg_ptr, ai_status_lbl,
+				      status_lbl](const std::string &msg) {
+			if (*cancel)
 				return;
 			const QString qmsg = QString::fromUtf8(msg.c_str());
-			QMetaObject::invokeMethod(
-				self_ptr.data(),
-				[cancel, self_ptr, dlg_ptr, ai_status_lbl, status_lbl, qmsg]() {
-					if (*cancel || !self_ptr || !dlg_ptr)
-						return;
-					ai_status_lbl->setText(qmsg);
-					status_lbl->setText(qmsg);
-				},
-				Qt::QueuedConnection);
+			gui->post([cancel, self_ptr, dlg_ptr, ai_status_lbl, status_lbl, qmsg]() {
+				if (*cancel || !self_ptr || !dlg_ptr)
+					return;
+				ai_status_lbl->setText(qmsg);
+				status_lbl->setText(qmsg);
+			});
 		};
 
 		textbox_ai::AiResult ai_res;
@@ -1084,54 +1061,48 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			fatal_err = ex.what();
 		}
 
-		if (*cancel || !self_ptr)
+		if (*cancel)
 			return;
 
-		QMetaObject::invokeMethod(
-			self_ptr.data(),
-			[cancel, self_ptr, dlg_ptr, api_btn, csv_btn, ai_start_btn, ai_status_lbl, status_lbl,
-			 error_lbl, ai_preview_group, ai_source_lbl, ai_table, pending_ai_res,
-			 ai_res = std::move(ai_res), fatal_err = std::move(fatal_err)]() mutable {
-				if (*cancel || !self_ptr || !dlg_ptr)
-					return;
-				api_btn->setEnabled(true);
-				csv_btn->setEnabled(true);
-				ai_start_btn->setEnabled(true);
+		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, ai_status_lbl, status_lbl, error_lbl,
+			   ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, ai_res = std::move(ai_res),
+			   fatal_err = std::move(fatal_err)]() mutable {
+			if (*cancel || !self_ptr || !dlg_ptr)
+				return;
+			set_jobs_enabled(true);
 
-				if (!fatal_err.empty()) {
-					const QString qerr = QString::fromUtf8(fatal_err.c_str());
-					error_lbl->setText(qerr);
-					error_lbl->setVisible(true);
-					ai_status_lbl->setText(qerr);
-					status_lbl->setText(qerr);
-					self_ptr->set_dock_status(qerr, true);
-					return;
-				}
+			if (!fatal_err.empty()) {
+				const QString qerr = QString::fromUtf8(fatal_err.c_str());
+				error_lbl->setText(qerr);
+				error_lbl->setVisible(true);
+				ai_status_lbl->setText(qerr);
+				status_lbl->setText(qerr);
+				self_ptr->set_dock_status(qerr, true);
+				return;
+			}
 
-				*pending_ai_res = std::move(ai_res);
-				const QString src_tag =
-					QStringLiteral("AI-Import (%1)")
-						.arg(QString::fromUtf8(pending_ai_res->model_label.c_str()));
-				ai_source_lbl->setText(src_tag);
+			*pending_ai_res = std::move(ai_res);
+			const QString src_tag = QStringLiteral("AI-Import (%1)")
+							.arg(QString::fromUtf8(pending_ai_res->model_label.c_str()));
+			ai_source_lbl->setText(src_tag);
 
-				ai_table->setRowCount(static_cast<int>(pending_ai_res->items.size()));
-				for (std::size_t r = 0; r < pending_ai_res->items.size(); ++r) {
-					const auto &pt = pending_ai_res->items[r];
-					ai_table->setItem(static_cast<int>(r), 0,
-							  new QTableWidgetItem(QString::fromUtf8(pt.zeile1.c_str())));
-					ai_table->setItem(static_cast<int>(r), 1,
-							  new QTableWidgetItem(QString::fromUtf8(pt.zeile2.c_str())));
-					ai_table->setItem(static_cast<int>(r), 2,
-							  new QTableWidgetItem(QString::fromUtf8(pt.zeile3.c_str())));
-				}
-				ai_preview_group->setVisible(true);
-				const QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
-							       .arg(pending_ai_res->items.size())
-							       .arg(src_tag);
-				ai_status_lbl->setText(ok_msg);
-				status_lbl->setText(ok_msg);
-			},
-			Qt::QueuedConnection);
+			ai_table->setRowCount(static_cast<int>(pending_ai_res->items.size()));
+			for (std::size_t r = 0; r < pending_ai_res->items.size(); ++r) {
+				const auto &pt = pending_ai_res->items[r];
+				ai_table->setItem(static_cast<int>(r), 0,
+						  new QTableWidgetItem(QString::fromUtf8(pt.zeile1.c_str())));
+				ai_table->setItem(static_cast<int>(r), 1,
+						  new QTableWidgetItem(QString::fromUtf8(pt.zeile2.c_str())));
+				ai_table->setItem(static_cast<int>(r), 2,
+						  new QTableWidgetItem(QString::fromUtf8(pt.zeile3.c_str())));
+			}
+			ai_preview_group->setVisible(true);
+			const QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
+						       .arg(pending_ai_res->items.size())
+						       .arg(src_tag);
+			ai_status_lbl->setText(ok_msg);
+			status_lbl->setText(ok_msg);
+		});
 	}).detach();
 }
 
@@ -1156,8 +1127,7 @@ void TextboxDock::wire_import_api(QDialog &dlg, const ImportDialogUi &ui)
 				return;
 			}
 
-			api_btn->setEnabled(false);
-			csv_btn->setEnabled(false);
+			ui.set_jobs_enabled(false);
 			error_lbl->clear();
 			error_lbl->setVisible(false);
 			status_lbl->setText(QStringLiteral("Lade …"));
@@ -1180,16 +1150,16 @@ void TextboxDock::wire_import_api(QDialog &dlg, const ImportDialogUi &ui)
 void TextboxDock::start_import_api_job(const ImportDialogUi &ui, const std::filesystem::path &cache_path,
 				       const std::filesystem::path &token_path, const std::string &form_id)
 {
-	QPushButton *api_btn = ui.api_btn;
-	QPushButton *csv_btn = ui.csv_btn;
+	const auto set_jobs_enabled = ui.set_jobs_enabled;
 	const auto handle_success = ui.handle_success;
 	const auto handle_error = ui.handle_error;
 	const auto dlg_ptr = ui.dlg_ptr;
 	const auto self_ptr = ui.self_ptr;
+	const auto gui = ui.gui;
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-	std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, cache_path, token_path, form_id,
+	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, cache_path, token_path, form_id,
 		     handle_success, handle_error]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
@@ -1200,24 +1170,20 @@ void TextboxDock::start_import_api_job(const ImportDialogUi &ui, const std::file
 		std::string err_msg;
 		auto res = textbox_import::import_from_api(&err_msg, cache_path, token_path, form_id);
 
-		if (*cancel || !self_ptr)
+		if (*cancel)
 			return;
 
-		QMetaObject::invokeMethod(
-			self_ptr.data(),
-			[cancel, self_ptr, dlg_ptr, api_btn, csv_btn, res = std::move(res),
-			 err_msg = std::move(err_msg), handle_success, handle_error]() {
-				if (*cancel || !self_ptr || !dlg_ptr)
-					return;
-				api_btn->setEnabled(true);
-				csv_btn->setEnabled(true);
-				if (res) {
-					handle_success(*res, QString());
-				} else {
-					handle_error(err_msg);
-				}
-			},
-			Qt::QueuedConnection);
+		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, res = std::move(res),
+			   err_msg = std::move(err_msg), handle_success, handle_error]() {
+			if (*cancel || !self_ptr || !dlg_ptr)
+				return;
+			set_jobs_enabled(true);
+			if (res) {
+				handle_success(*res, QString());
+			} else {
+				handle_error(err_msg);
+			}
+		});
 	}).detach();
 }
 
@@ -1238,8 +1204,7 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 			if (file_name.isEmpty())
 				return;
 
-			api_btn->setEnabled(false);
-			csv_btn->setEnabled(false);
+			ui.set_jobs_enabled(false);
 			error_lbl->clear();
 			error_lbl->setVisible(false);
 			status_lbl->setText(QStringLiteral("Importiere Datei …"));
@@ -1255,17 +1220,17 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
 					const QString &source_basename)
 {
-	QPushButton *api_btn = ui.api_btn;
-	QPushButton *csv_btn = ui.csv_btn;
+	const auto set_jobs_enabled = ui.set_jobs_enabled;
 	const auto handle_success = ui.handle_success;
 	const auto handle_error = ui.handle_error;
 	const auto dlg_ptr = ui.dlg_ptr;
 	const auto self_ptr = ui.self_ptr;
+	const auto gui = ui.gui;
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-	std::thread([cancel, job_cancel, self_ptr, dlg_ptr, api_btn, csv_btn, path, source_basename, handle_success,
-		     handle_error]() {
+	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, path, source_basename,
+		     handle_success, handle_error]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
@@ -1274,28 +1239,24 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 		std::string err_msg;
 		const auto err = textbox_import::parse_answers_file(path, res, nullptr, &err_msg);
 
-		if (*cancel || !self_ptr)
+		if (*cancel)
 			return;
 
-		QMetaObject::invokeMethod(
-			self_ptr.data(),
-			[cancel, self_ptr, dlg_ptr, api_btn, csv_btn, err, res = std::move(res),
-			 err_msg = std::move(err_msg), source_basename, handle_success, handle_error]() {
-				if (*cancel || !self_ptr || !dlg_ptr)
-					return;
-				api_btn->setEnabled(true);
-				csv_btn->setEnabled(true);
-				if (err == textbox_import::ImportError::None) {
-					handle_success(res, source_basename);
-				} else {
-					const std::string base_utf8 = source_basename.toUtf8().toStdString();
-					const std::string full_err =
-						(!base_utf8.empty() && err_msg.find(base_utf8) == std::string::npos)
-							? (base_utf8 + ": " + err_msg)
-							: err_msg;
-					handle_error(full_err);
-				}
-			},
-			Qt::QueuedConnection);
+		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, err, res = std::move(res),
+			   err_msg = std::move(err_msg), source_basename, handle_success, handle_error]() {
+			if (*cancel || !self_ptr || !dlg_ptr)
+				return;
+			set_jobs_enabled(true);
+			if (err == textbox_import::ImportError::None) {
+				handle_success(res, source_basename);
+			} else {
+				const std::string base_utf8 = source_basename.toUtf8().toStdString();
+				const std::string full_err =
+					(!base_utf8.empty() && err_msg.find(base_utf8) == std::string::npos)
+						? (base_utf8 + ": " + err_msg)
+						: err_msg;
+				handle_error(full_err);
+			}
+		});
 	}).detach();
 }

@@ -104,6 +104,10 @@ std::size_t prune_orphan_card_html(const std::vector<std::string> &live_ids);
 // Reines String-Template (für Testbarkeit), ohne Dateizugriff.
 std::string card_html(const TextboxCard &card);
 
+// Zahlen-Token fuer CSS/HTML: ganze Werte ohne Nachkomma ("6"), sonst bis zu
+// 3 Nachkommastellen ohne trailing Nullen ("2.5"); nie mit "." am Ende.
+std::string format_num(double v);
+
 // Formatiert "#RRGGBB" + Opacity (0..255) als "rgba(r,g,b,a)".
 std::string hex_to_rgba(const std::string &hex, int opacity_0_255);
 

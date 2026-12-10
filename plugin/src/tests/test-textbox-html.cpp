@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
@@ -530,6 +531,44 @@ int main()
 		      "8c. css_with_reload_nonce: doppelte Alt-Kommentare werden bereinigt", r3);
 		check(textbox_html::css_with_reload_nonce("", 3) == "/* tb_reload 3 */",
 		      "8d. css_with_reload_nonce: leeres CSS");
+	}
+
+	// 9. format_num: nie ein "." am Ende, inf/nan als 0
+	{
+		using textbox_html::format_num;
+		check(format_num(6.0) == "6" && format_num(-25.0) == "-25" && format_num(0.0) == "0",
+		      "9a. format_num: ganze Werte ohne Nachkomma");
+		check(format_num(2.5) == "2.5" && format_num(-3.25) == "-3.25" && format_num(1.0 / 3.0) == "0.333",
+		      "9b. format_num: Bruchwerte, max. 3 Stellen, ohne trailing Nullen");
+		check(format_num(1e15) == "1000000000000000" && format_num(-1e15) == "-1000000000000000",
+		      "9c. format_num: ganze Werte >= 1e15 ohne Punkt am Ende", format_num(1e15));
+		check(format_num(1e20) == "100000000000000000000", "9d. format_num: sehr grosse ganze Werte",
+		      format_num(1e20));
+		check(format_num(0.0004) == "0" && format_num(-0.0004) == "0",
+		      "9e. format_num: auf 0 gerundet ohne Punkt und ohne -0", format_num(-0.0004));
+		check(format_num(std::numeric_limits<double>::infinity()) == "0" &&
+			      format_num(std::numeric_limits<double>::quiet_NaN()) == "0",
+		      "9f. format_num: inf/nan -> 0");
+	}
+
+	// 10. BUG 1: Sichtbarkeit folgt den gerenderten Zeilen (effective_rows) — rows
+	// gesetzt, aber leer, mit Alt-Text in zeile1 rendert keinen Text, also unsichtbar.
+	{
+		TextboxCard c;
+		c.id = "box10";
+		c.rows = {{"--zeile-1", ""}, {"--zeile-2", ""}};
+		c.zeile1 = "alt";
+		check(textbox_html::build_inject_css(c).find("--box-opacity: 0;") != std::string::npos,
+		      "10a. build_inject_css: rows leer + Alt-zeile1 -> --box-opacity: 0");
+		check(textbox_html::card_html(c).find("opacity:0; pointer-events:none;") != std::string::npos,
+		      "10b. card_html: rows leer + Alt-zeile1 -> Box unsichtbar");
+		textbox_html::push_update(reinterpret_cast<obs_source_t *>(0x1), c, false);
+		const nlohmann::json j = nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
+		check(j.is_object() && j.value("box_opacity", -1) == 0,
+		      "10c. push_update: rows leer + Alt-zeile1 -> box_opacity 0");
+		c.rows[1].value = "neu";
+		check(textbox_html::build_inject_css(c).find("--box-opacity: 1;") != std::string::npos,
+		      "10d. build_inject_css: ein rows-Wert -> sichtbar");
 	}
 
 	if (g_failures > 0) {

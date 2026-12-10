@@ -1220,3 +1220,29 @@ LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t
 	v.skip_prune = v.suspect || (file_exists && file_size > 0 && cards_empty);
 	return v;
 }
+
+void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1)
+{
+	while (state.cards.size() < lines.size())
+		state.add_card(); // indexbasierte IDs kollidierten nach Loeschungen mit bestehenden Karten
+	if (static_cast<int>(state.cards.size()) + 1 > state.next_id)
+		state.next_id = static_cast<int>(state.cards.size()) + 1;
+	for (std::size_t i = 0; i < lines.size(); ++i) {
+		TextboxCard &c = state.cards[i];
+		c.zeile1 = lines[i][0];
+		c.zeile2 = lines[i][1];
+		c.zeile3 = lines[i][2];
+		c.rows.clear();
+		c.cleared = false; // neuer Inhalt hebt "Leeren" auf
+	}
+	// Keine alten Eintraege auf ueberzaehligen Karten stehen lassen.
+	for (std::size_t i = lines.size(); i < state.cards.size(); ++i) {
+		TextboxCard &c = state.cards[i];
+		if (!keep_zeile1 || !keep_zeile1(c, i))
+			c.zeile1.clear();
+		c.zeile2.clear();
+		c.zeile3.clear();
+		c.rows.clear();
+	}
+}

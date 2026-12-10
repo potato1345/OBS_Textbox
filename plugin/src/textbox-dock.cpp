@@ -1049,6 +1049,8 @@ bool TextboxDock::eventFilter(QObject *watched, QEvent *event)
 
 TextboxDock::~TextboxDock()
 {
+	// Zuerst: ab hier postet kein Worker mehr an dieses Objekt.
+	gui_target_->detach();
 	if (qApp)
 		qApp->removeEventFilter(this);
 	// Normalfall: bei OBS_FRONTEND_EVENT_EXIT schon abgemeldet (No-Op).
@@ -1696,40 +1698,15 @@ void TextboxDock::apply_import_result(const textbox_import::TextboxImportResult 
 	capture_undo_snapshot();
 	const auto &punkte = !res.punkte.empty() ? res.punkte : res.service.punkte;
 	blog(LOG_INFO, "[textbox] Import übernommen: %zu Einträge", punkte.size());
-	const std::size_t total_items = punkte.size();
-	while (state_.cards.size() < total_items) {
-		state_.add_card(); // IDs aus next_id — indexbasierte IDs kollidierten nach Löschungen mit bestehenden Karten
-	}
-	if (static_cast<int>(state_.cards.size()) + 1 > state_.next_id)
-		state_.next_id = static_cast<int>(state_.cards.size()) + 1;
-
 	std::vector<textbox_ai::AiPoint> enriched;
-	enriched.reserve(total_items);
-	for (std::size_t i = 0; i < total_items; ++i) {
-		enriched.push_back(textbox_ai::AiPoint{punkte[i].nr, punkte[i].zeilen, punkte[i].titel});
-	}
+	enriched.reserve(punkte.size());
+	for (const auto &pt : punkte)
+		enriched.push_back(textbox_ai::AiPoint{pt.nr, pt.zeilen, pt.titel});
 	const auto ref_table = load_reference_table(state_.settings.referenz_path);
 	if (!ref_table.empty()) {
 		textbox_ai::enrich_titles_from_reference(enriched, ref_table);
 	}
-
-	for (std::size_t i = 0; i < total_items; ++i) {
-		state_.cards[i].zeile1 = enriched[i].zeile1;
-		state_.cards[i].zeile2 = enriched[i].zeile2;
-		state_.cards[i].zeile3 = enriched[i].zeile3;
-		// Importierte Zeilen überschreiben alte rows (rows gewinnen
-		// sonst in effective_rows und der Import wäre unsichtbar).
-		state_.cards[i].rows.clear();
-		state_.cards[i].cleared = false; // neuer Inhalt hebt "Leeren" auf
-	}
-	// Überzählige Bestandskarten bereinigen, damit keine alten Einträge stehen bleiben.
-	for (std::size_t i = total_items; i < state_.cards.size(); ++i) {
-		if (!is_standard_card(state_.cards[i], i))
-			state_.cards[i].zeile1.clear();
-		state_.cards[i].zeile2.clear();
-		state_.cards[i].zeile3.clear();
-		state_.cards[i].rows.clear();
-	}
+	apply_points_to_cards(state_, ai_points_to_lines(enriched), is_standard_card);
 
 	save_state();
 	for (std::size_t i = 0; i < state_.cards.size(); ++i) {

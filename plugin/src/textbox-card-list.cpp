@@ -56,11 +56,14 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 		return;
 	}
 	const int delta = event->angleDelta().y();
-	const int step = tb::logic::wheel_step(delta, event->pixelDelta().y());
-	if (delta == 0) {
+	const int px = event->pixelDelta().y();
+	// Touchpads/hochaufloesende Raeder liefern teils nur pixelDelta: auch dann
+	// glaetten und kappen; nur ohne jede Y-Bewegung an die Basis durchreichen.
+	if (delta == 0 && px == 0) {
 		QListWidget::wheelEvent(event);
 		return;
 	}
+	const int step = tb::logic::wheel_step(delta, px);
 	// Ein Wheel-Tick scrollt maximal eine Zeile (Pitch-Cap) —
 	// Sprünge von ersten auf letzte Karte kommen von riesigen pixelDelta-Werten.
 	const int pitch = tb::logic::wheel_pitch(count() > 0 ? item(0)->sizeHint().height() : 0);

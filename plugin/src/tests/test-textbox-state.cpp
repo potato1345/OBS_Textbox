@@ -21,6 +21,7 @@
 #include <iterator>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <set>
 #include <string>
 
 namespace {
@@ -1305,6 +1306,39 @@ colors:
 
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
+
+	// 57. apply_points_to_cards: gemeinsame Import-/AI-Regel (Q3)
+	{
+		TextboxState st;
+		st.cards.clear();
+		st.next_id = 1;
+		for (int k = 0; k < 3; ++k) {
+			TextboxCard &c = st.add_card();
+			c.zeile1 = "a" + std::to_string(k);
+			c.zeile2 = "b";
+			c.zeile3 = "c";
+			c.rows = {{"--zeile-1", "r"}};
+			c.cleared = true;
+		}
+		const std::string id0 = st.cards[0].id;
+		apply_points_to_cards(st, {{"1", "2", "3"}},
+				      [](const TextboxCard &c, std::size_t i) { return i == 1 && c.zeile1 == "a1"; });
+		check(st.cards.size() == 3 && st.cards[0].id == id0 && st.cards[0].zeile1 == "1" &&
+			      st.cards[0].zeile3 == "3" && st.cards[0].rows.empty() && !st.cards[0].cleared,
+		      "57a. apply_points: Karte 0 bekommt den Punkt, rows leer, Leeren aufgehoben");
+		check(st.cards[1].zeile1 == "a1" && st.cards[1].zeile2.empty() && st.cards[1].rows.empty() &&
+			      st.cards[2].zeile1.empty() && st.cards[2].zeile3.empty(),
+		      "57b. apply_points: ueberzaehlige Karten geleert, zeile1 nur per keep_zeile1");
+		const int before = st.next_id;
+		apply_points_to_cards(st, {{"x", "", ""}, {"y", "", ""}, {"z", "", ""}, {"w", "", ""}, {"v", "", ""}},
+				      nullptr);
+		std::set<std::string> ids;
+		for (const auto &c : st.cards)
+			ids.insert(c.id);
+		check(st.cards.size() == 5 && ids.size() == 5 && st.cards[4].zeile1 == "v" && st.next_id > before &&
+			      st.next_id >= 6,
+		      "57c. apply_points: fehlende Karten mit eindeutigen IDs angelegt, next_id waechst");
+	}
 
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";

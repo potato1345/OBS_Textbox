@@ -816,31 +816,28 @@ void TextboxDock::on_backup_state()
 	const std::string out_path = file_name.toUtf8().toStdString();
 	const TextboxState snap = state_;
 	const auto cancel = cancel_;
-	QPointer<TextboxDock> self_ptr(this);
+	QPointer<TextboxDock> self_ptr(this); // nur im GUI-Thread lesen
+	const auto gui = gui_target_;
 
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-	std::thread([cancel, self_ptr, snap, out_path, file_name]() {
+	std::thread([cancel, self_ptr, gui, snap, out_path, file_name]() {
 		ActiveJobGuard job_guard;
 		if (*cancel)
 			return;
 		const std::string err = snap.save(out_path);
-		if (*cancel || !self_ptr)
+		if (*cancel)
 			return;
-		QMetaObject::invokeMethod(
-			self_ptr.data(),
-			[cancel, self_ptr, err, file_name]() {
-				if (*cancel || !self_ptr)
-					return;
-				if (err.empty()) {
-					self_ptr->set_dock_status(QStringLiteral("Backup nach %1").arg(file_name),
-								  false);
-				} else {
-					self_ptr->set_dock_status(QStringLiteral("Backup fehlgeschlagen: %1")
-									  .arg(QString::fromUtf8(err.c_str())),
-								  true);
-				}
-			},
-			Qt::QueuedConnection);
+		gui->post([cancel, self_ptr, err, file_name]() {
+			if (*cancel || !self_ptr)
+				return;
+			if (err.empty()) {
+				self_ptr->set_dock_status(QStringLiteral("Backup nach %1").arg(file_name), false);
+			} else {
+				self_ptr->set_dock_status(
+					QStringLiteral("Backup fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
+					true);
+			}
+		});
 	}).detach();
 }
 
@@ -851,49 +848,46 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 
 	const std::string in_path = file_name.toUtf8().toStdString();
 	const auto cancel = cancel_;
-	QPointer<TextboxDock> self_ptr(this);
+	QPointer<TextboxDock> self_ptr(this); // nur im GUI-Thread lesen
+	const auto gui = gui_target_;
 
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
-	std::thread([cancel, self_ptr, in_path, file_name]() {
+	std::thread([cancel, self_ptr, gui, in_path, file_name]() {
 		ActiveJobGuard job_guard;
 		if (*cancel)
 			return;
 		TextboxState restored;
 		const std::string err = restored.restore_backup(in_path);
-		if (*cancel || !self_ptr)
+		if (*cancel)
 			return;
-		QMetaObject::invokeMethod(
-			self_ptr.data(),
-			[cancel, self_ptr, err, restored = std::move(restored), file_name]() mutable {
-				if (*cancel || !self_ptr)
-					return;
-				if (!err.empty()) {
-					self_ptr->set_dock_status(QStringLiteral("Restore fehlgeschlagen: %1")
-									  .arg(QString::fromUtf8(err.c_str())),
-								  true);
-					return;
-				}
+		gui->post([cancel, self_ptr, err, restored = std::move(restored), file_name]() mutable {
+			if (*cancel || !self_ptr)
+				return;
+			if (!err.empty()) {
+				self_ptr->set_dock_status(
+					QStringLiteral("Restore fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
+					true);
+				return;
+			}
 
-				std::vector<std::string> prev_ids;
-				prev_ids.reserve(self_ptr->state_.cards.size());
-				for (const auto &c : self_ptr->state_.cards)
-					prev_ids.push_back(c.id);
+			std::vector<std::string> prev_ids;
+			prev_ids.reserve(self_ptr->state_.cards.size());
+			for (const auto &c : self_ptr->state_.cards)
+				prev_ids.push_back(c.id);
 
-				// Undo stellt den kompletten Vorher-Stand her (Karten, Einstellungen,
-				// Schnell- und Farbprofile) — Restore ersetzt sie alle.
-				TextboxUndoData prev = self_ptr->state_.undo_data();
-				self_ptr->state_ = std::move(restored);
-				self_ptr->state_.undo_capture_from(std::move(prev));
-				self_ptr->sync_undo_button();
-				self_ptr->save_state();
-				self_ptr->sync_all_cards_live(prev_ids);
-				if (*cancel)
-					return;
-				self_ptr->rebuild_rows();
-				self_ptr->set_dock_status(QStringLiteral("Restore erfolgreich: %1").arg(file_name),
-							  false);
-			},
-			Qt::QueuedConnection);
+			// Undo stellt den kompletten Vorher-Stand her (Karten, Einstellungen,
+			// Schnell- und Farbprofile) — Restore ersetzt sie alle.
+			TextboxUndoData prev = self_ptr->state_.undo_data();
+			self_ptr->state_ = std::move(restored);
+			self_ptr->state_.undo_capture_from(std::move(prev));
+			self_ptr->sync_undo_button();
+			self_ptr->save_state();
+			self_ptr->sync_all_cards_live(prev_ids);
+			if (*cancel)
+				return;
+			self_ptr->rebuild_rows();
+			self_ptr->set_dock_status(QStringLiteral("Restore erfolgreich: %1").arg(file_name), false);
+		});
 	}).detach();
 }
 

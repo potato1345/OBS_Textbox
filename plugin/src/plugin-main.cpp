@@ -15,8 +15,6 @@
 #include "textbox-scene.hpp"
 #include "textbox-jobs.hpp"
 
-#include <cstdlib>
-
 #ifdef ENABLE_FRONTEND_API
 #include <obs-frontend-api.h>
 #endif
@@ -87,14 +85,6 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
  */
 bool obs_module_load(void)
 {
-	// GPU-Process-Konflikt mit OBS-GFX/NVIDIA Overlay führt zu Crashes;
-	// Software-Render für Text-Karten ist genug.
-#ifdef _WIN32
-	_putenv_s("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --disable-gpu-compositing --in-process-gpu");
-#else
-	setenv("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu --disable-gpu-compositing --in-process-gpu", 1);
-#endif
-
 	blog(LOG_INFO, "[textbox] Plugin erfolgreich geladen (Version %s)", PLUGIN_VERSION);
 
 	// Optionale Referenztabelle im Plugin-Data-Verzeichnis via obs_module_file auflösen

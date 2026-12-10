@@ -13,6 +13,7 @@
 
 #include "textbox-ai.hpp"
 #include "textbox-import.hpp"
+#include "textbox-jobs.hpp"
 #include "textbox-scene.hpp"
 #include "textbox-state.hpp"
 
@@ -317,6 +318,8 @@ protected:
 	QString startup_warning_;
 	// Abbruch-Flag der Jobs des zuletzt geöffneten Import-Dialogs.
 	std::shared_ptr<std::atomic<bool>> import_job_cancel_;
+	// Ergebnis-Ziel der Worker-Threads (statt QPointer-Lesen im Worker).
+	std::shared_ptr<tb_jobs::GuiTarget> gui_target_ = std::make_shared<tb_jobs::GuiTarget>(this);
 	// Collapse-Zustände pro Karte, überleben rebuild_rows
 	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
 	QHash<QString, bool> m_rows_collapsed;
