@@ -796,6 +796,46 @@ std::string cards_dir()
 	return out;
 }
 
+namespace {
+
+std::string lower_ascii(std::string s)
+{
+	for (char &ch : s)
+		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+	return s;
+}
+
+} // namespace
+
+bool is_card_html_path(const std::string &file, const std::string &dir)
+{
+	if (file.empty())
+		return false;
+	const std::filesystem::path f = std::filesystem::u8path(file).lexically_normal();
+	if (lower_ascii(f.extension().generic_u8string()) != ".html")
+		return false;
+	const std::string parent = lower_ascii(f.parent_path().generic_u8string());
+	if (!dir.empty()) {
+		std::string d = lower_ascii(std::filesystem::u8path(dir).lexically_normal().generic_u8string());
+		while (!d.empty() && d.back() == '/')
+			d.pop_back();
+		if (parent == d)
+			return true;
+	}
+	// Config-Ordner kann verschoben sein (portable/anderes Profil): eigene Quellen
+	// dort trotzdem als Plugin-Quellen erkennen, sonst blieben sie beim Löschen liegen.
+	const std::string suffix = "/textbox-studio/cards";
+	return parent.size() >= suffix.size() &&
+	       parent.compare(parent.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::pair<float, float> centered_pos(std::uint32_t canvas_w, std::uint32_t canvas_h, std::uint32_t w, std::uint32_t h)
+{
+	const float x = (static_cast<float>(canvas_w) - static_cast<float>(w)) / 2.0f;
+	const float y = (static_cast<float>(canvas_h) - static_cast<float>(h)) / 2.0f;
+	return {x < 0.0f ? 0.0f : x, y < 0.0f ? 0.0f : y};
+}
+
 std::size_t prune_orphan_card_html(const std::vector<std::string> &live_ids)
 {
 	const std::string dir = cards_dir();

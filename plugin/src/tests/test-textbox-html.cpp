@@ -571,6 +571,32 @@ int main()
 		      "10d. build_inject_css: ein rows-Wert -> sichtbar");
 	}
 
+	// 11. Gruppe 4: Plugin-Eigentum einer Browser-Quelle und Zentrierung neuer Items.
+	{
+		using textbox_html::is_card_html_path;
+		const std::string dir = "C:/Users/x/obs-studio/plugin_config/textbox-studio/cards";
+		check(is_card_html_path(dir + "/box1.html", dir), "11a. Karten-HTML im cards-Ordner");
+		check(is_card_html_path("c:\\users\\X\\obs-studio\\plugin_config\\textbox-studio\\cards\\Box1.HTML",
+					dir),
+		      "11b. Backslashes und andere Schreibweise");
+		check(is_card_html_path(dir + "/../cards/box1.html", dir), "11c. lexikalisch normalisiert");
+		check(is_card_html_path("D:/portable/config/obs-studio/plugin_config/textbox-studio/cards/box2.html",
+					dir),
+		      "11d. verschobener Config-Ordner bleibt Plugin-Quelle");
+		check(!is_card_html_path("C:/Users/x/Desktop/overlay.html", dir),
+		      "11e. fremde HTML ist keine Plugin-Quelle");
+		check(!is_card_html_path(dir + "/sub/box1.html", dir), "11f. Unterordner zählt nicht");
+		check(!is_card_html_path(dir + "/box1.png", dir), "11g. nur .html");
+		check(!is_card_html_path("", dir), "11h. leerer Pfad (URL-Quelle) ist fremd");
+		check(!is_card_html_path("C:/x/my-textbox-studio/cards/box1.html", dir),
+		      "11i. ähnlicher Ordnername ist fremd");
+
+		const auto c = textbox_html::centered_pos(1920, 1080, 800, 600);
+		check(c.first == 560.0f && c.second == 240.0f, "11j. 800x600 im 1080p-Canvas zentriert");
+		const auto big = textbox_html::centered_pos(640, 360, 800, 600);
+		check(big.first == 0.0f && big.second == 0.0f, "11k. größer als Canvas -> 0/0 statt Unterlauf");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " check(s) failed.\n";
 		return 1;

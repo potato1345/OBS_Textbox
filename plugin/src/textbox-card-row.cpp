@@ -1660,7 +1660,13 @@ void CardRowBuilder::build_actions()
 				c->cleared = false;
 				dock->save_state();
 			}
-			textbox_scene::send_to_current_scene(*c, dock->state_.settings, true);
+			if (!textbox_scene::name_taken_by_foreign(card_id))
+				textbox_scene::send_to_current_scene(*c, dock->state_.settings, true);
+			else
+				dock->set_dock_status(
+					QStringLiteral("„%1“ ist eine andere OBS-Quelle – nicht verändert")
+						.arg(QString::fromStdString(textbox_scene::source_name(card_id))),
+					true);
 		}
 	});
 
@@ -1734,6 +1740,15 @@ void CardRowBuilder::wire_card_buttons()
 			id_edit->setText(QString::fromUtf8(card_id.c_str()));
 			return;
 		}
+		// Eine fremde Quelle trägt den Zielnamen: umbenennen ginge nicht und eine
+		// neu angelegte Quelle hieße "Textbox X 2" — ID daher nicht übernehmen.
+		if (textbox_scene::name_taken_by_foreign(new_id)) {
+			id_edit->setText(QString::fromUtf8(card_id.c_str()));
+			dock->set_dock_status(QStringLiteral("„%1“ ist eine andere OBS-Quelle – ID nicht geändert")
+						      .arg(QString::fromStdString(textbox_scene::source_name(new_id))),
+					      true);
+			return;
+		}
 		TextboxCard *c = dock->find_card_mut(card_id);
 		if (!c)
 			return;
@@ -1752,12 +1767,16 @@ void CardRowBuilder::wire_card_buttons()
 		if (textbox_scene::rename_source(card_id, *c, dock->state_.settings)) {
 			textbox_scene::update_everywhere(*c, false, dock->state_.settings);
 		} else if (textbox_scene::source_exists(card_id)) {
-			// Fallback (neuer Name schon belegt): entfernen und neu anlegen.
-			textbox_scene::remove_everywhere(card_id);
-			if (had_text)
-				textbox_scene::send_to_current_scene(*c, dock->state_.settings);
-			else
-				textbox_scene::reload_everywhere(*c, dock->state_.settings);
+			// Fallback (Zielname von einer verwaisten eigenen Quelle belegt): Platzierungen
+			// mitnehmen und unter dem neuen Namen wiederherstellen — so bleibt die Quelle
+			// auffindbar und behält Transform, Crop und Ebene.
+			const auto placements = textbox_scene::remove_everywhere(card_id);
+			if (textbox_scene::restore_source(*c, dock->state_.settings, placements) == 0) {
+				if (had_text)
+					textbox_scene::send_to_current_scene(*c, dock->state_.settings);
+				else
+					textbox_scene::reload_everywhere(*c, dock->state_.settings);
+			}
 		} else {
 			// Keine Quelle vorhanden: nur HTML unter der neuen ID schreiben.
 			textbox_scene::reload_everywhere(*c, dock->state_.settings);

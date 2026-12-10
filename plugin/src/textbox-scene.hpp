@@ -2,7 +2,7 @@
  * textbox-scene.hpp — Verwaltung von OBS-Szenenquellen für Textbox-Karten (v3).
  *
  * Zweck:
- *   - Erzeugt und aktualisiert Videoquellen (textbox_card bzw. browser_source) in OBS-Szenen.
+ *   - Erzeugt und aktualisiert Browser-Quellen (browser_source) in OBS-Szenen und Gruppen.
  *   - Synchronisiert Kartendaten (Texte, Farben, Deckkraft) in aktive und inaktive Szenen.
  *   - Entfernt gelöschte Karten sauber aus allen Szenen.
  */
@@ -34,8 +34,9 @@ struct SourcePlacement {
 
 /** Legt die Text-Quelle in der aktuellen Szene an oder aktualisiert sie dort.
  * make_visible=true (nur expliziter "Zu Szene"-Klick) blendet ein vorhandenes,
- * ausgeblendetes Item ein; neu angelegte Items sind immer sichtbar. */
-void send_to_current_scene(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings(),
+ * ausgeblendetes Item ein; neu angelegte Items sind immer sichtbar und zentriert.
+ * false, wenn keine Szene da ist oder der Name einer fremden Quelle gehört. */
+bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings(),
 			   bool make_visible = false);
 
 /** Aktualisiert alle bereits platzierten Kopien dieser Karte in allen Szenen. */
@@ -52,7 +53,8 @@ void push_live(const TextboxCard &card, const TextboxSettings &settings);
  * in allen Szenen (Template-Wechsel = Document-Neuerstellung). */
 void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings = TextboxSettings());
 
-/** Entfernt alle Szenen-Items dieser Karte aus allen Szenen und gibt die Source frei.
+/** Entfernt alle Szenen-Items dieser Karte aus allen Szenen und Gruppen; nur eigene
+ * Quellen (Browser-Quelle mit Karten-HTML), gleichnamige fremde bleiben.
  * Liefert die bisherigen Platzierungen (Szene/Transform/Crop/Sichtbarkeit/Ebene). */
 std::vector<SourcePlacement> remove_everywhere(const std::string &card_id);
 
@@ -66,7 +68,10 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
  * false, wenn keine Source existiert oder der neue Name belegt ist. */
 bool rename_source(const std::string &old_id, const TextboxCard &card, const TextboxSettings &settings);
 
-/** True, wenn mindestens eine Browser-Quelle "Textbox <card_id>" in irgendeiner Szene existiert. */
+/** True, wenn die eigene Quelle "Textbox <card_id>" in irgendeiner Szene oder Gruppe liegt. */
 bool source_exists(const std::string &card_id);
+
+/** True, wenn eine fremde (nicht vom Plugin angelegte) Quelle "Textbox <card_id>" heißt. */
+bool name_taken_by_foreign(const std::string &card_id);
 
 } // namespace textbox_scene

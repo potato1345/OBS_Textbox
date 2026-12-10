@@ -13,7 +13,9 @@
 
 #include "textbox-state.hpp"
 #include <obs.h>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace textbox_html {
@@ -103,6 +105,14 @@ std::size_t prune_orphan_card_html(const std::vector<std::string> &live_ids);
 
 // Reines String-Template (für Testbarkeit), ohne Dateizugriff.
 std::string card_html(const TextboxCard &card);
+
+// True, wenn file eine Karten-HTML des Plugins ist: <dir>/<name>.html oder
+// .../textbox-studio/cards/<name>.html (verschobener Config-Ordner). Vergleich
+// ohne Groß-/Kleinschreibung, Windows-Pfade sind case-insensitiv.
+bool is_card_html_path(const std::string &file, const std::string &dir);
+
+// Linke obere Ecke, die ein w x h großes Item im Canvas zentriert; nie negativ.
+std::pair<float, float> centered_pos(std::uint32_t canvas_w, std::uint32_t canvas_h, std::uint32_t w, std::uint32_t h);
 
 // Zahlen-Token fuer CSS/HTML: ganze Werte ohne Nachkomma ("6"), sonst bis zu
 // 3 Nachkommastellen ohne trailing Nullen ("2.5"); nie mit "." am Ende.
