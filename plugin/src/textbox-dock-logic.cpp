@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QTextBoundaryFinder>
 
 #include <algorithm>
 #include <cstdlib>
@@ -120,7 +121,15 @@ std::optional<std::vector<int>> cards_to_reinsert(const std::vector<std::string>
 
 int wheel_step(int angle_delta_y, double pixel_delta_y)
 {
-	return (pixel_delta_y != 0.0) ? static_cast<int>(pixel_delta_y) : (angle_delta_y / 120) * 60;
+	if (pixel_delta_y != 0.0)
+		return static_cast<int>(pixel_delta_y);
+	// Anteilig statt ganzer Rasten: hochaufloesende Raeder melden Teil-Rasten
+	// (z. B. 15), die frueher 0 ergaben und dann 1 px in die falsche Richtung
+	// liefen. Jede Bewegung mindestens 1 px in ihre Richtung.
+	const int step = angle_delta_y * 60 / 120;
+	if (step == 0 && angle_delta_y != 0)
+		return angle_delta_y < 0 ? -1 : 1;
+	return step;
 }
 
 int wheel_pitch(int first_item_h)
@@ -130,7 +139,9 @@ int wheel_pitch(int first_item_h)
 
 int capped_step(int step, int pitch)
 {
-	return std::clamp(std::abs(step), 1, pitch) * (step < 0 ? -1 : 1);
+	if (step == 0)
+		return 0; // keine Bewegung bleibt keine Bewegung (frueher +1 = falsche Richtung)
+	return std::clamp(std::abs(step), 1, std::max(1, pitch)) * (step < 0 ? -1 : 1);
 }
 
 int wheel_target(int base, int capped, int min_v, int max_v)
@@ -141,8 +152,18 @@ int wheel_target(int base, int capped, int min_v, int max_v)
 QString card_search_label(const QString &id, const QString &title)
 {
 	QString t = title.trimmed();
-	if (t.size() > 20)
-		t = t.left(20);
+	// 20 sichtbare Zeichen (Graphem-Cluster), nicht 20 UTF-16-Einheiten: left(20)
+	// zerschnitt Emoji (Surrogatpaare) und Akzent-Kombinationen.
+	QTextBoundaryFinder bf(QTextBoundaryFinder::Grapheme, t);
+	qsizetype cut = 0;
+	for (int n = 0; n < 20; ++n) {
+		const qsizetype next = bf.toNextBoundary();
+		if (next < 0)
+			break;
+		cut = next;
+	}
+	if (cut < t.size())
+		t.truncate(cut);
 	return t.isEmpty() ? id : QStringLiteral("%1 · %2").arg(id, t);
 }
 

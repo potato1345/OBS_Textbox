@@ -533,7 +533,8 @@ void TextboxDock::build_card_list(QFrame *content)
 					const QString id_q = QString::fromUtf8(state_.cards[i].id.c_str());
 					card_search_->setItemText(
 						i, card_search_label(
-							   id_q, QString::fromUtf8(state_.cards[i].zeile3.c_str())));
+							   id_q, QString::fromUtf8(
+									 card_search_title(state_.cards[i]).c_str())));
 					// UserRole muss mitziehen, sonst greift der Drag beim
 					// zweiten Move die alte ID der Zeile (Kaskaden-Reorder).
 					card_search_->setItemData(i, id_q, Qt::UserRole);
@@ -1344,8 +1345,8 @@ void TextboxDock::update_search_entry(const std::string &card_id)
 	if (!c)
 		return;
 	const QString id_q = QString::fromUtf8(card_id.c_str());
-	// Gleiche Regel wie refresh_top_row/Reorder: id + zeile3.
-	const QString label = card_search_label(id_q, QString::fromUtf8(c->zeile3.c_str()));
+	// Gleiche Regel wie refresh_top_row/Reorder: id + Zeile --zeile-3.
+	const QString label = card_search_label(id_q, QString::fromUtf8(card_search_title(*c).c_str()));
 	const QSignalBlocker blocker(card_search_);
 	const QString prev_text = card_search_->lineEdit() ? card_search_->lineEdit()->text() : QString();
 	for (int j = 0; j < card_search_->count(); ++j) {
@@ -1565,7 +1566,8 @@ void TextboxDock::refresh_top_row()
 		card_search_->clear();
 		for (const auto &card : state_.cards) {
 			const QString id_q = QString::fromUtf8(card.id.c_str());
-			card_search_->addItem(card_search_label(id_q, QString::fromUtf8(card.zeile3.c_str())), id_q);
+			card_search_->addItem(
+				card_search_label(id_q, QString::fromUtf8(card_search_title(card).c_str())), id_q);
 		}
 		card_search_->setCurrentIndex(-1);
 		if (card_search_->lineEdit())

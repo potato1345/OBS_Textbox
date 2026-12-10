@@ -37,6 +37,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSlider>
 #include <QStringList>
 #include <QTimer>
@@ -74,6 +75,26 @@ struct RuleRowWidgets {
 // Split-Handles finden die Namensfelder ihrer Sektion über diese Eigenschaft
 // (Wert "rows" bzw. "css") statt über den Platzhaltertext.
 constexpr char kRuleLabelProp[] = "tbRuleLabel";
+
+// Die Spaltenbreite ist dock-weit geteilt (m_split_rows_px / m_split_css_px):
+// live auf die Namensfelder ALLER Karten anwenden, ohne Neuaufbau — vorher
+// folgte nur die gezogene Karte, die anderen erst nach einem Rebuild.
+void apply_split_width_all(QWidget *list_viewport, const QString &kind, int w)
+{
+	if (!list_viewport)
+		return;
+	QSet<QWidget *> frames;
+	for (auto *e : list_viewport->findChildren<QLineEdit *>()) {
+		if (e->property(kRuleLabelProp).toString() != kind)
+			continue;
+		if (e->minimumWidth() != w || e->maximumWidth() != w)
+			e->setFixedWidth(w);
+		if (QWidget *f = e->parentWidget())
+			frames.insert(f);
+	}
+	for (QWidget *f : frames)
+		f->update(); // durchgehende Handle-Linie folgt dem neuen Spaltenzentrum
+}
 
 // Gemeinsamer Zustand einer Kartenzeile: die Regelzeilen-Listen und die Lambdas,
 // die Signal-Handler der Zeile spaeter aufrufen. Kind des Karten-Widgets, lebt
@@ -533,15 +554,10 @@ void CardRowBuilder::make_row_editor()
 			fh, card_widget, [ledit]() { return ledit->width(); },
 			[dock, ledit, card_widget, rows_frame](int w) {
 				const int cw = std::clamp(w, 24, card_widget->width() - 150);
-				// Eine Zeile ziehen => alle Regelzeilen der Karte
-				// bekommen sofort exakt dieselbe Breite (alle gleich groß).
-				for (auto *e : card_widget->findChildren<QLineEdit *>())
-					if (e->property(kRuleLabelProp).toString() == QLatin1String("rows"))
-						e->setFixedWidth(cw);
 				dock->m_split_rows_px = cw;
-				// Frame neu malen — die durchgehende Handle-Linie
-				// folgt dem neuen Spaltenzentrum. Die Handles sitzen nach der
-				// Layout-Installation in rows_frame, nicht in card_widget.
+				apply_split_width_all(dock->tbCardList_ ? dock->tbCardList_->viewport() : card_widget,
+						      QStringLiteral("rows"), cw);
+				// Die Handles sitzen nach der Layout-Installation in rows_frame.
 				rows_frame->update();
 			});
 		if (*rows_collapsed)
@@ -1230,14 +1246,9 @@ void CardRowBuilder::make_css_rule_row_factory()
 			fh, css_frame, [nedit]() { return nedit->width(); },
 			[dock, nedit, css_frame](int w) {
 				const int cw = std::clamp(w, 24, css_frame->width() - 170);
-				// Eine Zeile ziehen => alle generellen CSS-Zeilen
-				// der Sektion bekommen sofort exakt dieselbe Breite.
-				for (auto *e : css_frame->findChildren<QLineEdit *>())
-					if (e->property(kRuleLabelProp).toString() == QLatin1String("css"))
-						e->setFixedWidth(cw);
 				dock->m_split_css_px = cw;
-				// Frame neu malen — die durchgehende Handle-Linie
-				// folgt dem neuen Spaltenzentrum.
+				apply_split_width_all(dock->tbCardList_ ? dock->tbCardList_->viewport() : css_frame,
+						      QStringLiteral("css"), cw);
 				css_frame->update();
 			});
 		if (*css_collapsed)

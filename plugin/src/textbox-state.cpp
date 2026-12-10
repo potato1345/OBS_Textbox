@@ -1184,6 +1184,15 @@ std::vector<TextboxRow> effective_rows(const TextboxCard &card)
 	return rows;
 }
 
+std::string card_search_title(const TextboxCard &card)
+{
+	const auto rows = effective_rows(card);
+	for (const auto &r : rows)
+		if (r.label == kTextboxRowLabels[2])
+			return r.value;
+	return rows.size() > 2 ? rows[2].value : std::string();
+}
+
 bool card_rows_have_text(const TextboxCard &card)
 {
 	for (const auto &r : effective_rows(card))

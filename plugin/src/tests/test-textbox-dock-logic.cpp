@@ -178,13 +178,21 @@ void test_wheel()
 {
 	check(wheel_step(120, 0.0) == 60 && wheel_step(-120, 0.0) == -60 && wheel_step(240, 0.0) == 120,
 	      "wheel_step: Raster-Rad 60 px je Tick");
-	check(wheel_step(60, 0.0) == 0 && wheel_step(-119, 0.0) == 0, "wheel_step: Teil-Tick ohne pixelDelta = 0");
+	check(wheel_step(60, 0.0) == 30 && wheel_step(-119, 0.0) == -59 && wheel_step(-15, 0.0) == -7,
+	      "wheel_step: Teil-Raste ohne pixelDelta anteilig, Vorzeichen bleibt");
+	check(wheel_step(1, 0.0) == 1 && wheel_step(-1, 0.0) == -1 && wheel_step(0, 0.0) == 0,
+	      "wheel_step: kleinste Teil-Raste mind. 1 px in ihre Richtung");
 	check(wheel_step(120, -37.9) == -37 && wheel_step(0, 15.0) == 15, "wheel_step: pixelDelta hat Vorrang");
+	check(wheel_step(0, -40.0) == -40 && capped_step(wheel_step(0, -900.0), 412) == -412,
+	      "wheel_step: reines pixelDelta (Touchpad) wird geglaettet und gekappt");
 	check(wheel_pitch(0) == 40 && wheel_pitch(-3) == 40 && wheel_pitch(412) == 412,
 	      "wheel_pitch: erste Karte, sonst 40");
 	check(capped_step(60, 412) == 60 && capped_step(-60, 412) == -60, "capped_step: kleiner Schritt unverändert");
 	check(capped_step(5000, 412) == 412 && capped_step(-5000, 412) == -412, "capped_step: höchstens ein Pitch");
-	check(capped_step(0, 412) == 1, "capped_step: 0 wird zu +1 (mindestens 1 px)");
+	check(capped_step(0, 412) == 0, "capped_step: 0 bleibt 0 (kein Schritt in falsche Richtung)");
+	// Hochaufloesendes Rad, Teil-Raste nach unten: Ziel waechst (frueher 1 px nach oben).
+	check(wheel_target(500, capped_step(wheel_step(-15, 0.0), 412), 0, 2000) > 500,
+	      "wheel_target: Teil-Raste nach unten scrollt nach unten");
 	check(wheel_target(500, 60, 0, 2000) == 440 && wheel_target(500, -60, 0, 2000) == 560,
 	      "wheel_target: Rad hoch = kleinerer Wert");
 	check(wheel_target(30, 60, 0, 2000) == 0 && wheel_target(1990, -60, 0, 2000) == 2000,
@@ -207,6 +215,27 @@ void test_search()
 	      "card_search_label: auf 20 gekürzt, ohne Auslassungszeichen");
 	check(card_search_label("box2", QStringLiteral("Übermorgen ÄÖÜ")) == QStringLiteral("box2 · Übermorgen ÄÖÜ"),
 	      "card_search_label: Umlaute");
+	{
+		// 19 Zeichen + Emoji an Stelle 20: das Surrogatpaar bleibt ganz (left(20) halbierte es).
+		const QString emoji = QString::fromUtf8("\xF0\x9F\x98\x80"); // U+1F600
+		const QString t = QString(19, QLatin1Char('a')) + emoji + QStringLiteral("bcd");
+		const QString got = card_search_label("box3", t);
+		check(got == QStringLiteral("box3 · ") + QString(19, QLatin1Char('a')) + emoji,
+		      "card_search_label: Emoji an der Schnittstelle bleibt ganz", got.toStdString());
+		bool lone = false;
+		for (qsizetype i = 0; i < got.size(); ++i)
+			if (got.at(i).isHighSurrogate() && (i + 1 >= got.size() || !got.at(i + 1).isLowSurrogate()))
+				lone = true;
+		check(!lone, "card_search_label: kein einzelnes Surrogat");
+		const QString many = emoji.repeated(25);
+		check(card_search_label("box4", many) == QStringLiteral("box4 · ") + emoji.repeated(20),
+		      "card_search_label: 20 Emoji = 20 Zeichen (40 UTF-16-Einheiten)");
+		// e + kombinierender Akut = ein sichtbares Zeichen
+		const QString e_acute = QStringLiteral("e") + QChar(0x0301);
+		check(card_search_label("box5", e_acute.repeated(25)) ==
+			      QStringLiteral("box5 · ") + e_acute.repeated(20),
+		      "card_search_label: Akzent-Kombination wird nicht getrennt");
+	}
 
 	check(search_matches("", "box1 · Hallo", "box1"), "search_matches: leere Suche zeigt alles");
 	check(search_matches("hal", "box1 · Hallo", "box1"), "search_matches: Text, ohne Groß-/Kleinschreibung");

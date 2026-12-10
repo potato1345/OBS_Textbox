@@ -68,6 +68,10 @@ void CardListWidget::wheelEvent(QWheelEvent *event)
 	// Sprünge von ersten auf letzte Karte kommen von riesigen pixelDelta-Werten.
 	const int pitch = tb::logic::wheel_pitch(count() > 0 ? item(0)->sizeHint().height() : 0);
 	const int capped = tb::logic::capped_step(step, pitch);
+	if (capped == 0) {
+		event->accept();
+		return;
+	}
 	// Kumulierter Target: schnelle Wheel-Bursts ketten an der laufenden
 	// Animation weiter (simple glide), statt aus dem Zwischenwert neu zu
 	// springen — sonst wirkt jeder Burst als Sprung ans Ende.

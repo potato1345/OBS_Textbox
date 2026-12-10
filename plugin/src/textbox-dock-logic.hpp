@@ -65,17 +65,18 @@ int card_list_min_height(const std::vector<int> &item_heights, int spacing, int 
 std::optional<std::vector<int>> cards_to_reinsert(const std::vector<std::string> &shown,
 						  const std::vector<std::string> &wanted);
 
-// Mausrad der Kartenliste: Rohschritt aus angleDelta/pixelDelta.
+// Mausrad der Kartenliste: Rohschritt aus angleDelta/pixelDelta (pixelDelta
+// gewinnt; angleDelta anteilig 60 px je Raste, Teil-Rasten mind. 1 px in ihre Richtung).
 int wheel_step(int angle_delta_y, double pixel_delta_y);
 // Zeilen-Pitch (Höhe der ersten Karte; 0 = keine Karte -> 40).
 int wheel_pitch(int first_item_h);
-// Ein Tick scrollt höchstens einen Pitch (riesige pixelDelta sprangen sonst ans Ende).
+// Ein Tick scrollt höchstens einen Pitch (riesige pixelDelta sprangen sonst ans Ende); 0 bleibt 0.
 int capped_step(int step, int pitch);
 // Ziel des Scrollbalkens: von base (laufendes Ziel oder aktueller Wert) aus.
 int wheel_target(int base, int capped, int min_v, int max_v);
 
 // ── Karten-Suche ──────────────────────────────────────────────────────────
-// "id · titel" (Titel getrimmt, auf 20 Zeichen gekürzt; leer = nur id).
+// "id · titel" (Titel getrimmt, auf 20 Zeichen = Graphem-Cluster gekürzt; leer = nur id).
 QString card_search_label(const QString &id, const QString &title);
 // Filter der Such-Liste; query ist bereits getrimmt.
 bool search_matches(const QString &query, const QString &text, const QString &id);

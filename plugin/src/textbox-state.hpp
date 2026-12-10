@@ -81,6 +81,11 @@ struct TextboxCard {
  */
 std::vector<TextboxRow> effective_rows(const TextboxCard &card);
 
+// Titel fuer die Karten-Suche: Wert der Zeile mit dem Label "--zeile-3" — nach
+// dem Umsortieren steht sie nicht mehr an Position 3 (zeile3 spiegelt die
+// Position). Ohne so benannte Zeile: die dritte Zeile, sonst leer.
+std::string card_search_title(const TextboxCard &card);
+
 // Zwei bewusst getrennte "Karte hat Text"-Prüfungen; sie weichen ab, sobald rows
 // gesetzt sind und zeile1..3 noch anderen (Alt-)Text tragen.
 // Laut effective_rows (rows, sonst zeile1..3): Szenen-Abgleich nach Undo/Restore.

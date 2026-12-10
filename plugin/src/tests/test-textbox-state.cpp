@@ -1340,6 +1340,26 @@ colors:
 		      "57c. apply_points: fehlende Karten mit eindeutigen IDs angelegt, next_id waechst");
 	}
 
+	// 58. card_search_title: Zeile mit Label --zeile-3, nicht Position 3
+	{
+		TextboxCard c;
+		c.rows = {{"--zeile-3", "t4"}, {"--zeile-1", "104"}, {"--zeile-2", "1-2"}};
+		c.zeile1 = "t4";
+		c.zeile2 = "104";
+		c.zeile3 = "1-2"; // Positions-Spiegel nach dem Umsortieren
+		check(card_search_title(c) == "t4", "58a. card_search_title: umsortierte rows -> Zeile --zeile-3",
+		      card_search_title(c));
+		TextboxCard legacy;
+		legacy.zeile3 = "Titel";
+		check(card_search_title(legacy) == "Titel", "58b. card_search_title: Legacy zeile3");
+		TextboxCard renamed;
+		renamed.rows = {{"--a", "1"}, {"--b", "2"}, {"--c", "3"}, {"--d", "4"}};
+		check(card_search_title(renamed) == "3", "58c. card_search_title: ohne --zeile-3 die dritte Zeile");
+		TextboxCard short_rows;
+		short_rows.rows = {{"--a", "1"}};
+		check(card_search_title(short_rows).empty(), "58d. card_search_title: weniger als 3 Zeilen -> leer");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;
