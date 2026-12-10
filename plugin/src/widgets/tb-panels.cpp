@@ -23,7 +23,7 @@ QScrollArea *tb_make_dialog_page(const QString &obj_name, const QMargins &margin
 	content->setObjectName(obj_name + QStringLiteral("Content"));
 	out_layout = new QVBoxLayout(content);
 	out_layout->setContentsMargins(margins);
-	out_layout->setSpacing(12);
+	out_layout->setSpacing(tb_dialog_metrics::kPageSpacing);
 	scroll->setWidget(content);
 	return scroll;
 }

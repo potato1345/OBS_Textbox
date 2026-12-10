@@ -59,6 +59,12 @@ if(ENABLE_QT)
       src/textbox-dock.cpp
       src/textbox-dock-metrics.hpp
       src/textbox-dock-metrics.cpp
+      src/textbox-dock-helpers.hpp
+      src/textbox-dock-helpers.cpp
+      src/textbox-dock-scene.cpp
+      src/textbox-settings-dialog.cpp
+      src/textbox-import-dialog.cpp
+      src/textbox-card-row.cpp
       src/textbox-palette.hpp
       src/textbox-palette.cpp
       src/textbox-card-list.cpp

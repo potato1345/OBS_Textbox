@@ -41,6 +41,7 @@
 #include <QKeyEvent>
 #include <QWheelEvent>
 
+#include <filesystem>
 #include <functional>
 #include <atomic>
 #include <map>
@@ -57,9 +58,14 @@ class QListWidgetItem;
 class QMenu;
 class QToolButton;
 class QScrollArea;
+class QVBoxLayout;
+class QDialog;
 class SearchReorderView;
 class SearchPopup;
 class SearchCombo;
+namespace tb::ui {
+class CardRowBuilder;
+}
 
 /**
  * CardListWidget — Kartenliste des Docks.
@@ -115,6 +121,8 @@ public:
 	// Shutdown (OBS_FRONTEND_EVENT_EXIT / Destruktor): offene Debounce-Änderungen
 	// sofort speichern — sonst gingen die letzten 150 ms Bearbeitung verloren.
 	void flush_pending_save();
+	// Frontend-Event-Callback (Heal, Sammlungswechsel, Exit) anmelden.
+	void register_frontend_callbacks();
 	// Frontend-Event-Callback genau einmal abmelden, solange die Frontend-API
 	// noch lebt (bei EXIT); spätere Aufrufe sind No-Ops.
 	void remove_frontend_callback();
@@ -132,11 +140,34 @@ protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+	// Baut die Kartenzeilen (textbox-card-row.cpp) und braucht dafuer den Dock-Zustand.
+	friend class tb::ui::CardRowBuilder;
 #ifdef ENABLE_FRONTEND_API
 	// Frontend-Event-Callback (C-Signatur fuer obs_frontend_add_event_callback)
 	// pflegt frontend_loaded_ und removed_placements_.
 	friend void textbox_self_heal_event(enum obs_frontend_event event, void *data);
 #endif
+	// Aufbau im Konstruktor, in dieser Reihenfolge (Widget- und Fokus-Reihenfolge
+	// haengen daran).
+	struct ToolbarButtons {
+		QPushButton *add = nullptr;
+		QPushButton *undo = nullptr;
+		QPushButton *import = nullptr;
+		QPushButton *settings = nullptr;
+	};
+	QVBoxLayout *build_scroll_viewport();
+	void build_header_band(QVBoxLayout *root_layout);
+	void build_profile_combo(QWidget *tbTopRow, int tb_btn_sz);
+	void build_card_search(QWidget *tbTopRow, int tb_btn_sz);
+	void build_dock_status(QWidget *tbTopRow, QVBoxLayout *tb_layout);
+	void build_card_list(QFrame *content);
+	ToolbarButtons build_toolbar_band(QVBoxLayout *root_layout, QFrame *content);
+	void wire_undo(QPushButton *tool_undo);
+	void wire_header_signals();
+	// Zustand laden; beschaedigte Datei sichern und auf .bak / Standardkarten ausweichen.
+	void load_state_with_recovery();
+	// Standard-Farbprofile einmalig anlegen bzw. nachsaeen.
+	void seed_profiles();
 	// Undo-Button an den Undo-Zustand angleichen.
 	void sync_undo_button();
 	// Vorher-Stand fuer einstufiges Undo sichern und den Undo-Button aktivieren.
@@ -197,6 +228,26 @@ protected:
 	void on_add_card();
 
 	void on_open_import_dialog();
+	// Datenarchiv (textbox-import-dialog.cpp): eine Methode je Seite und je Job.
+	struct ImportDialogUi;
+	void build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, ImportDialogUi &ui);
+	void build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, ImportDialogUi &ui);
+	void build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, ImportDialogUi &ui);
+	// Einreichungs-/Kopfdaten-Ansicht (geteilte Lambdas der URL-Seite).
+	void make_import_service_views(ImportDialogUi &ui);
+	void wire_import_services(QDialog &dlg, const ImportDialogUi &ui);
+	// Erfolg/Fehler eines URL- oder Datei-Imports im UI-Thread anzeigen.
+	void make_import_handlers(ImportDialogUi &ui);
+	void wire_import_ai(QDialog &dlg, const ImportDialogUi &ui);
+	void start_import_ai_job(const ImportDialogUi &ui, const std::string &file_utf8, const std::string &api_key,
+				 const std::string &sys_prompt, const std::string &python_exe,
+				 const std::string &referenz_path);
+	void wire_import_api(QDialog &dlg, const ImportDialogUi &ui);
+	void start_import_api_job(const ImportDialogUi &ui, const std::filesystem::path &cache_path,
+				  const std::filesystem::path &token_path, const std::string &form_id);
+	void wire_import_file(QDialog &dlg, const ImportDialogUi &ui);
+	void start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
+				   const QString &source_basename);
 	// Schnell-Profile-Bedienung (Speichern/Übernehmen/Löschen) als Panel
 	// für den Tab „Profile“ im Einstellungen-Fenster; Meldungen gehen an status_lbl.
 	QWidget *build_quick_profiles_panel(QLabel *status_lbl);
@@ -205,6 +256,22 @@ protected:
 	// Stellt einen JSON-Backup aus file_name wieder her (Hintergrund-Thread).
 	void restore_state_from_file(const QString &file_name);
 	void on_open_settings_dialog();
+	// Einstellungen-Fenster (textbox-settings-dialog.cpp): ein Builder je Tab.
+	struct SettingsDialogUi;
+	void build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_general, SettingsDialogUi &ui);
+	void build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_templates);
+	void build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, const TextboxSettings &def_settings,
+				   SettingsDialogUi &ui);
+	void build_settings_colors_tab(QDialog &dlg, QVBoxLayout *page_colors, SettingsDialogUi &ui);
+	void build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl);
+	// Farbprofil-Liste verdrahten; liefert den Refresh fuer Liste und YAML-Combo.
+	std::function<void()> wire_settings_color_profiles(QDialog &dlg, const SettingsDialogUi &ui,
+							   QLabel *status_lbl);
+	void wire_settings_yaml(QDialog &dlg, const SettingsDialogUi &ui, QLabel *status_lbl,
+				const std::function<void()> &refresh_profiles_ui);
+	// Footer (Standardwerte/Speichern) und Datei-Picker der Pfadfelder; liefert „Speichern“.
+	QPushButton *build_settings_footer(QDialog &dlg, QVBoxLayout *root, const SettingsDialogUi &ui,
+					   const TextboxSettings &def_settings);
 	void on_open_templates_folder();
 	void on_copy_template_from_classic();
 	// Spiegelt die template_id aller Karten in die Edit-Felder (nach externer Änderung).

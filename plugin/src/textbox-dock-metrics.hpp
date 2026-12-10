@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <QMargins>
+
 class QWidget;
 
 namespace tb::ui {
@@ -90,7 +92,24 @@ constexpr int kSplitLineInset = kSplitW / 2;
 constexpr int kIdChipW = 28;     // „ID"-Chip x12.5..40.5, direkt am ID-Feld (Gap 0)
 constexpr int kDragHandleW = 23; // Drag-Striche 23x2 fuellen das Widget (keine unsichtbare Randspalte)
 constexpr int kRuleLabelW = 72;  // Regel-Label-Chip x16.5..88.9 (Default ohne Split)
+// Mindestgroesse des Docks: kleiner wird das Karten-Layout unbedienbar.
+constexpr int kDockMinW = 360;
+constexpr int kDockMinH = 240;
 } // namespace tb_metrics
+
+// Raster der Plugin-Dialoge (Einstellungen, Datenarchiv): ein Wert je Rolle,
+// damit alle Gruppen und Zeilen der Dialoge gleich aussehen.
+namespace tb_dialog_metrics {
+constexpr QMargins kGroupMargins{12, 16, 12, 12}; // QGroupBox-Innenrand (oben Platz fuer den Titel)
+constexpr int kGroupSpacing = 8;                  // Zeilen innerhalb einer Gruppe
+constexpr int kRowSpacing = 8;                    // Feld | Button nebeneinander
+constexpr int kCompactSpacing = 6;                // dichte Unterzeilen (Kopfdaten, Prompt, Dateiwahl)
+constexpr int kPageSpacing = 12;                  // Gruppen untereinander auf einer Seite
+constexpr int kRailW = 220;                       // Kategorie-Schiene links (wie OBS-Einstellungen)
+constexpr QMargins kImportPageMargins{24, 24, 24, 16};
+constexpr QMargins kSettingsPageMargins{8, 16, 8, 8};
+constexpr QMargins kSettingsRootMargins{16, 8, 16, 16};
+} // namespace tb_dialog_metrics
 
 /* Hoehe eines randlosen Felds IN einer gerahmten tbInsetBar. Die Bar
  * (QFrame, 1 px QSS-Rahmen = frameWidth) hat die volle Bar-Hoehe (SVG 29,
