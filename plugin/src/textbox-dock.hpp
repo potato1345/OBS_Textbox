@@ -122,6 +122,10 @@ public:
 	~SearchPopup() override;
 	void setView(SearchReorderView *view);
 	SearchReorderView *view() const { return view_; }
+	// Combo, die das Popup oeffnet: ein Klick darauf schaltet das Popup nur um
+	// (schliessen + Klick verwerfen), jeder andere Outside-Klick erreicht sein Ziel.
+	void setAnchor(QWidget *anchor) { anchor_ = anchor; }
+	bool anchorContains(const QPoint &global_pos) const;
 
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
@@ -133,6 +137,7 @@ protected:
 
 private:
 	SearchReorderView *view_ = nullptr;
+	QPointer<QWidget> anchor_;
 };
 
 /**
@@ -149,6 +154,11 @@ public:
 	// damit textEdited-Lambda + hide_popup_cb sie aufrufen können (sonst MSVC C2248).
 	void showPopup() override;
 	void hidePopup() override;
+
+protected:
+	// Esc im Suchfeld: Der Tastaturfokus bleibt beim Tippen im Feld (das Popup
+	// wird nie aktiviert), SearchPopup::keyPressEvent sieht die Taste also nicht.
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
 	SearchPopup *search_popup_ = nullptr;
@@ -193,8 +203,12 @@ private:
 	// Durchsucht state_.cards nach der ID; nullptr bei Nichtfund (mutable access).
 	TextboxCard *find_card_mut(const std::string &id);
 	// Baut die komplette Qt-Widget-Zeile für eine Karte (ID-Bar, Zeilen, CSS-Regeln, Profil, Aktionen)
-	// und fügt sie als QListWidgetItem in tbCardList_ ein. Gibt das Item zurück.
-	QListWidgetItem *create_row_item(const TextboxCard &card);
+	// und fügt sie als QListWidgetItem in tbCardList_ ein (row < 0: ans Ende). Gibt das Item zurück.
+	QListWidgetItem *create_row_item(const TextboxCard &card, int row = -1);
+	// Item-Hoehe eines Karten-Widgets an dessen aktuellen sizeHint angleichen
+	// (ausgeloest von QEvent::LayoutRequest des Karten-Widgets, gebuendelt).
+	void schedule_item_resync(QWidget *card_widget);
+	void sync_item_height(QWidget *card_widget);
 	// Entfernt alle Zeilen-Widgets und baut sie aus state_.cards neu auf.
 	void rebuild_rows();
 	// Kompletter Neuaufbau (Undo, Loeschen) ohne Scroll-Sprung: Fokus aus den
@@ -208,7 +222,8 @@ private:
 	void refresh_icon_sizes();
 	void apply_top_row_margins();   // Top-Row-Margins/Combo-Breite nach finaler Groesse
 	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
-	void rebuild_deferred();        // Collapse/Add/Delete bauen die Karten neu (naechster Event-Loop)
+	void rebuild_deferred(const std::string &card_id); // Collapse/Add/Delete: Karte neu (naechster Event-Loop)
+	void rebuild_card(const std::string &card_id);     // nur diese Karte neu bauen, Scroll halten
 	// Kartenliste: Mindesthoehe = Summe der Item-Hoehen (Qt-6.8-Scroll-Workaround,
 	// dock_scroll_ scrollt nur darueber). Nach JEDER Item-Hoehen-Aenderung rufen.
 	void update_card_list_height();

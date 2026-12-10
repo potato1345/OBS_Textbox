@@ -799,7 +799,8 @@ constexpr int kDefaultCardCount = 12;
 // (Regelzeilen-Pitch 38 = 29 + kRuleRowGap). Hier nur Abstaende/Raender.
 namespace tb_metrics {
 // Figma Group 1 — SVG-Grundtruth (figma/group1.svg, 1x = Dock-Pixel 404x557).
-// Hoehen: tb_bar_h() = 29 (Felder/Chips/Combos), Pill = tb_icon_sz() = 30.
+// Hoehen: EINE Hoehe pro Zeile, tb_bar_h() = 29 fuer Felder, Combos, Chips,
+// Section-Pills und Text-Buttons; Icon-Chips quadratisch 29x29 auf allen Ebenen.
 // Abstaende wie bei den nativen OBS-Docks
 // (Live-Messung OBS 33 Yami: Steuerung Dock-Rand -> Buttons 6, Button-Luecke 4;
 // PTZ Dock-Rand -> Buttons 4; Quellen-Toolbar ohne Innenrand).
@@ -867,10 +868,8 @@ constexpr int kRuleColGap = kSpaceSection;  // Elemente einer Regelzeile
 // kleiner, damit die SICHTBARE Luecke Feld|Linie|Feld kSpaceSection bleibt.
 constexpr int kSplitW = 5;
 constexpr int kSplitLineInset = kSplitW / 2;
-constexpr int kChipExtraW = 1;     // Aktions-Chips 30 breit bei Hoehe 29 (ID-Zeile, Section, VORLAGE)
 constexpr int kRuleFieldExtra = 0; // Wertfeld 29 hoch wie der Label-Chip
 constexpr int kIdChipW = 28;       // „ID"-Chip x12.5..40.5, direkt am ID-Feld (Gap 0)
-constexpr int kActionExtra = 2;    // Aktions-Buttons 31 = Bar 29 + 2
 constexpr int kDragHandleW = 23;   // Drag-Striche 23x2 fuellen das Widget (keine unsichtbare Randspalte)
 constexpr int kRuleLabelW = 72;    // Regel-Label-Chip x16.5..88.9 (Default ohne Split)
 } // namespace tb_metrics
@@ -1062,7 +1061,7 @@ static QToolButton *make_section_toolbtn(const QString &text, QWidget *parent)
 	btn->setText(text);
 	btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
 	btn->setContentsMargins(0, 0, 0, 0);
-	btn->setFixedHeight(tb_icon_sz(parent)); // Hoehe aus tb_icon_sz (einzige Quelle)
+	btn->setFixedHeight(tb_bar_h(parent)); // so hoch wie die Chips derselben Kopfzeile
 	return btn;
 }
 
@@ -1572,8 +1571,12 @@ SearchPopup::SearchPopup(QWidget *parent)
 }
 
 // Outside-Klick schließen: Qt::Tool-Popup hat keine Popup-Grab-Semantik, also
-// schließen wir das Popup selbst, wenn ein Klick außerhalb stattfindet
-// (Qt-Popup-Verhalten: Klick wird konsumiert, nicht durchgereicht).
+// schließen wir das Popup selbst, wenn ein Klick außerhalb stattfindet. Anders
+// als ein natives Qt-Popup verwirft das Plugin den Klick NICHT: er erreicht sein
+// Ziel (z. B. einen Section-Kopf), sonst wirkt der erste Klick nach dem Popup
+// verschluckt. Ausnahme ist die Such-Combo selbst (Pfeil/Feld): dort schaltet
+// der Klick das Popup nur zu — durchgereicht wuerde die Combo es sofort wieder
+// oeffnen.
 // qApp-Filter: Klicks auf Qt-Widgets. Native-Filter: Klicks auf OBS-eigene
 // Child-HWNDs (Preview-GL-Window), die Qt nie als Qt-Event sieht.
 namespace {
@@ -1585,9 +1588,11 @@ public:
 		Q_UNUSED(obj);
 		if (popup && popup->isVisible() && ev->type() == QEvent::MouseButtonPress) {
 			auto *me = static_cast<QMouseEvent *>(ev);
-			if (!popup->geometry().contains(me->globalPosition().toPoint())) {
+			const QPoint gp = me->globalPosition().toPoint();
+			if (!popup->geometry().contains(gp)) {
+				const bool on_anchor = popup->anchorContains(gp);
 				popup->hide();
-				return true; // Outside-Klick konsumieren (Qt-Popup-Semantik)
+				return on_anchor; // nur der Klick auf die Combo wird verworfen
 			}
 		}
 		return false;
@@ -1614,16 +1619,28 @@ public:
 		HWND popupHwnd = reinterpret_cast<HWND>(popup->winId());
 		if (msg->hwnd == popupHwnd || GetAncestor(msg->hwnd, GA_ROOT) == popupHwnd)
 			return false;
+		// Klick auf die Such-Combo: der qApp-Filter schliesst und verwirft ihn
+		// (Umschalten). Hier schon zu schliessen liesse die Combo das Popup im
+		// selben Klick wieder oeffnen.
+		if (popup->anchorContains(QCursor::pos()))
+			return false;
 		tb_log("native outside press (hwnd) -> hide");
 		popup->hide();
-		// Nicht konsumieren — OBS-Preview etc. soll den Klick normal sehen;
-		// Qt-Widget-Klicks werden vom qApp-Filter bereits konsumiert.
+		// Nicht konsumieren — der Klick soll sein Ziel (OBS-Preview, Dock-Widget)
+		// normal erreichen.
 		return false;
 	}
 };
 PopupNativePressFilter g_popup_native_press;
 #endif
 } // namespace
+
+bool SearchPopup::anchorContains(const QPoint &global_pos) const
+{
+	if (!anchor_ || !anchor_->isVisible())
+		return false;
+	return QRect(anchor_->mapToGlobal(QPoint(0, 0)), anchor_->size()).contains(global_pos);
+}
 
 void SearchPopup::showEvent(QShowEvent *event)
 {
@@ -1748,6 +1765,30 @@ SearchCombo::SearchCombo(QWidget *parent) : QComboBox(parent) {}
 void SearchCombo::setSearchPopup(SearchPopup *popup)
 {
 	search_popup_ = popup;
+	if (search_popup_)
+		search_popup_->setAnchor(this);
+	// Editierbare Combo: der Fokus liegt auf der Combo (Fokus-Proxy), die Tasten
+	// erreichen das Feld ueber sie — beide beobachten.
+	installEventFilter(this);
+	if (lineEdit())
+		lineEdit()->installEventFilter(this);
+}
+
+bool SearchCombo::eventFilter(QObject *watched, QEvent *event)
+{
+	// Esc im Suchfeld schliesst das offene Popup wie Esc im Popup selbst; der
+	// getippte Filtertext bleibt stehen. ShortcutOverride annehmen, damit kein
+	// Fenster-Shortcut die Taste vorher abfaengt.
+	if ((watched == this || watched == lineEdit()) && search_popup_ && search_popup_->isVisible() &&
+	    (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+	    static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape &&
+	    static_cast<QKeyEvent *>(event)->modifiers() == Qt::NoModifier) {
+		event->accept();
+		if (event->type() == QEvent::KeyPress)
+			hidePopup();
+		return true;
+	}
+	return QComboBox::eventFilter(watched, event);
 }
 
 void SearchCombo::showPopup()
@@ -2163,7 +2204,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	dock_status_lbl_->setMinimumHeight(dock_status_lbl_->fontMetrics().lineSpacing() + 4);
 	dock_status_lbl_->setVisible(false);
 	{
-		const int sz = tb_icon_sz(this);
+		const int sz = tb_bar_h(this); // wie refreshTheme (sonst erst 30, dann 29)
 		dock_status_close_ = new IconSquareButton(sz, tbTopRow);
 	}
 	dock_status_close_->setAttribute(Qt::WA_StyledBackground, true);
@@ -2479,6 +2520,13 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 	connect(card_search_, QOverload<int>::of(&QComboBox::activated), this, [this](int idx) {
 		if (idx < 0)
 			return;
+		// Die editierbare Combo meldet "activated" auch, wenn das Suchfeld den
+		// Fokus verliert und der Text einem Eintrag entspricht. Kommt das vom
+		// Mausdruck auf ein anderes Widget, wuerde flash_row das Dock zwischen
+		// Press und Release scrollen — der Release laege neben dem Ziel und der
+		// Klick (z. B. auf einen Section-Kopf) waere verloren. Dann kein Sprung.
+		if (QGuiApplication::mouseButtons() != Qt::NoButton && !card_search_->underMouse())
+			return;
 		const QString id_q = card_search_->itemData(idx).toString();
 		if (!id_q.isEmpty())
 			flash_row(id_q.toUtf8().toStdString());
@@ -2785,6 +2833,11 @@ bool TextboxDock::eventFilter(QObject *watched, QEvent *event)
 	// Dock-Fenster (OBS-Hauptfenster oder schwebendes Dock) bewegt: Popup zu.
 	if (event->type() == QEvent::Move && search_popup_ && search_popup_->isVisible() && watched == window())
 		hide_search_popup("window moved");
+	// Karten-Widget hat sein Layout neu angefordert (Polish, Schrift, Zeilen):
+	// Item-Hoehe nachziehen.
+	if (event->type() == QEvent::LayoutRequest && tbCardList_ && watched->isWidgetType() &&
+	    static_cast<QWidget *>(watched)->parentWidget() == tbCardList_->viewport())
+		schedule_item_resync(static_cast<QWidget *>(watched));
 	if (watched == profil_select_ && profil_select_ &&
 	    (event->type() == QEvent::Resize || event->type() == QEvent::Show))
 		position_profil_del_btn();
@@ -2834,7 +2887,7 @@ QIcon TextboxDock::palette_icon(const char *name) const
 	return tb_palette::tinted_icon(icon_dir_ + QLatin1Char('/') + QLatin1String(name));
 }
 
-QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
+QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card, int row)
 {
 	const int btn_sz = tb_bar_h(this);  // Figma Group 1 (SVG): Chips/Felder 29
 	const int fh = tb_bar_h(this);      // alle Inputs/Dropdowns gleich groß wie die Icon-Buttons
@@ -2899,7 +2952,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	style_toggle_btn->setAccessibleName(QStringLiteral("Stil-Optionen einklappen"));
 	style_toggle_btn->setProperty("class", "iconbtn");
 	style_toggle_btn->setProperty("tbChip", true);
-	style_toggle_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 
 	auto *dup_btn = new IconSquareButton(btn_sz, id_bar);
 	dup_btn->setObjectName(QStringLiteral("tbDupBtn"));
@@ -2910,7 +2962,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	dup_btn->setAccessibleName(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
 	dup_btn->setProperty("class", "iconbtn");
 	dup_btn->setProperty("tbChip", true);
-	dup_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 
 	auto *del_btn = new IconSquareButton(btn_sz, id_bar);
 	del_btn->setObjectName(QStringLiteral("tbDelBtn"));
@@ -2921,12 +2972,11 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	del_btn->setAccessibleName(QStringLiteral("Karte löschen"));
 	del_btn->setProperty("tbDanger", true);
 	del_btn->setProperty("tbChip", true);
-	del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 
 	// Figma: „ID"-Chip, Feld-Bar, dann Kopieren/Duplizieren/Löschen als
-	// separate gerahmte Chips außerhalb der Feld-Bar.
-	// Figma Group 1 (SVG): „ID"-Chip sitzt OHNE Luecke am ID-Feld (x40.5), danach
-	// Gap 7 zu den drei 30x29-Chips (x276.5 / 313.5 / 350.5).
+	// separate gerahmte Chips außerhalb der Feld-Bar. „ID"-Chip sitzt OHNE Luecke
+	// am ID-Feld, danach die drei quadratischen Icon-Chips (tb_bar_h x tb_bar_h
+	// wie alle Icon-Chips im Dock).
 	auto *id_pair = new QHBoxLayout();
 	id_pair->setContentsMargins(0, 0, 0, 0);
 	id_pair->setSpacing(0);
@@ -3041,7 +3091,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	row_add_btn->setAccessibleName(QStringLiteral("Zeile hinzufügen (max 8)"));
 	row_add_btn->setProperty("class", "iconbtn");
 	row_add_btn->setProperty("tbChip", true);
-	row_add_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	auto *row_del_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_del_btn->setObjectName(QStringLiteral("tbRowDel"));
 	row_del_btn->setIcon(palette_icon("trash.svg"));
@@ -3051,7 +3100,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	row_del_btn->setProperty("class", "iconbtn");
 	row_del_btn->setProperty("tbDanger", true);
 	row_del_btn->setProperty("tbChip", true);
-	row_del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	rows_bar->addWidget(lbl_rows);
 	rows_bar->addStretch(1);
 	// Figma (SVG): Pill 30 hoch (y119), Chips 29 hoch (y120) — unten buendig.
@@ -3071,9 +3119,9 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		const QString title = *rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
 						      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN");
 		lbl_rows->setText(title);
-		// Kompletter Rebuild — Item-Höhe folgt dem neuen
+		// Karte neu bauen — Item-Höhe folgt dem neuen
 		// sizeHint (versteckte Zeilen allein schrumpfen die Hint nicht).
-		rebuild_deferred();
+		rebuild_deferred(card_id);
 	});
 
 	auto collect_rows = [this, card_id, label_edits, value_edits]() -> bool {
@@ -3326,7 +3374,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_add_btn->setAccessibleName(QStringLiteral("CSS-Regel hinzufügen (--variable = wert)"));
 	css_add_btn->setProperty("class", "iconbtn");
 	css_add_btn->setProperty("tbChip", true);
-	css_add_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	auto *css_del_btn = new IconSquareButton(btn_sz, css_frame);
 	css_del_btn->setObjectName(QStringLiteral("tbCssDel"));
 	css_del_btn->setIcon(palette_icon("trash.svg"));
@@ -3336,7 +3383,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	css_del_btn->setProperty("class", "iconbtn");
 	css_del_btn->setProperty("tbDanger", true);
 	css_del_btn->setProperty("tbChip", true);
-	css_del_btn->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	css_bar->addWidget(lbl_css);
 	css_bar->addStretch(1);
 	css_bar->addWidget(css_add_btn, 0, Qt::AlignBottom);
@@ -3423,8 +3469,8 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
 						     : QStringLiteral("▼ GENERELLE CSS-REGELN");
 		lbl_css->setText(title);
-		// Collapse/Expand baut die Box komplett neu auf (sonst halb leere Box).
-		rebuild_deferred();
+		// Collapse/Expand baut die Karte neu auf (sonst halb leere Box).
+		rebuild_deferred(card_id);
 	});
 
 	auto collect_css = [this, card_id, css_rows]() -> bool {
@@ -3901,7 +3947,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			schedule_save();
 		// Eingeklappt waere die neue Zeile unsichtbar: Section aufklappen.
 		m_css_collapsed[QString::fromStdString(card_id)] = false;
-		rebuild_deferred(); // neue Zeile -> Box neu aufbauen
+		rebuild_deferred(card_id); // neue Zeile -> Box neu aufbauen
 	});
 
 	connect(css_del_btn, &QPushButton::clicked, this,
@@ -3924,7 +3970,7 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 			css_rows->pop_back();
 			if (collect_css())
 				schedule_save();
-			rebuild_deferred(); // geloeschte Zeile -> Box neu aufbauen
+			rebuild_deferred(card_id); // geloeschte Zeile -> Box neu aufbauen
 		});
 
 	// Karten-Vorlage per Pfad-Eingabe (statt Dropdown). leer =
@@ -3991,7 +4037,6 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	tpl_pick->setAccessibleName(QStringLiteral("Vorlagen-Datei (.html) auswählen"));
 	tpl_pick->setProperty("class", "iconbtn");
 	tpl_pick->setProperty("tbChip", true);
-	tpl_pick->set_fixed_w(btn_sz + tb_metrics::kChipExtraW); // Figma: 30x29
 	tpl_row->addWidget(tpl_edit, 1);
 	tpl_row->addWidget(tpl_pick);
 	tpl_grp_layout->addLayout(tpl_row);
@@ -4056,29 +4101,28 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 
 	auto *to_scene_btn = new QPushButton(QStringLiteral("Zu Szene"), card_widget);
 	to_scene_btn->setObjectName(QStringLiteral("tbBtnGreen"));
-	to_scene_btn->setFixedHeight(fh + tb_metrics::kActionExtra); // Figma Group 1 (SVG): 31
+	to_scene_btn->setFixedHeight(fh); // so hoch wie Felder und Chips
 	to_scene_btn->setToolTip(
 		QStringLiteral("Karte als Text-Quelle in die aktuelle Szene legen oder aktualisieren"));
 
 	auto *clear_src_btn = new QPushButton(QStringLiteral("Leeren"), card_widget);
 	clear_src_btn->setObjectName(QStringLiteral("tbBtnRed"));
-	clear_src_btn->setFixedHeight(fh + tb_metrics::kActionExtra); // Figma Group 1 (SVG): 31
+	clear_src_btn->setFixedHeight(fh);
 	clear_src_btn->setToolTip(QStringLiteral("Text der Quelle auf leer setzen — die Quelle bleibt in der Szene"));
 	clear_src_btn->setProperty("tbDanger", true);
 	{
 		/* dock_qss begrenzt QPushButton auf die Bar-Hoehe (max-height) —
 		 * die Aktions-Buttons lokal freigeben, nur Hoehe. QSS-min/max-height
 		 * ist die INHALTS-Hoehe (ohne 1-px-Rahmen) — wie bei den Chips Aussenhoehe =
-		 * setFixedHeight, sonst waere der Button 33 statt 31 hoch und saesse 5 px tiefer
-		 * im Layout-Slot (Karten-Unterrand 5 statt kSpaceCard). */
-		const QString h_qss = QStringLiteral("QPushButton { min-height: %1px; max-height: %1px; }")
-					      .arg(fh + tb_metrics::kActionExtra - 2);
+		 * setFixedHeight, sonst waere der Button 2 px hoeher und saesse tiefer
+		 * im Layout-Slot (Karten-Unterrand nicht mehr kSpaceCard). */
+		const QString h_qss = QStringLiteral("QPushButton { min-height: %1px; max-height: %1px; }").arg(fh - 2);
 		to_scene_btn->setStyleSheet(h_qss);
 		clear_src_btn->setStyleSheet(h_qss);
 		// Nach dem Polish (QSS setzt min/max) die Aussenhoehe fest
 		// machen — max < min liess QLayout den Button im Slot versetzen.
 		for (QPushButton *b : {to_scene_btn, clear_src_btn})
-			new FixedHeightGuard(b, fh + tb_metrics::kActionExtra);
+			new FixedHeightGuard(b, fh);
 	}
 
 	// Figma Group 1: exakt gleiche Breiten (50/50) unabhaengig von der Textlaenge.
@@ -4248,9 +4292,53 @@ QListWidgetItem *TextboxDock::create_row_item(const TextboxCard &card)
 	if (vw0 > 0)
 		sh0.setWidth(vw0); // Breiten-Cap wie refresh_item
 	item->setSizeHint(sh0);
-	tbCardList_->addItem(item);
+	if (row >= 0)
+		tbCardList_->insertItem(row, item);
+	else
+		tbCardList_->addItem(item);
 	tbCardList_->setItemWidget(item, card_widget);
+	// Item-Hoehe folgt dem Karten-Layout (LayoutRequest -> sync_item_height):
+	// sh0 oben misst das noch ungepolishte Widget. Je nach Startzeitpunkt
+	// (Theme-Schrift/QSS schon da oder nicht) war es live 6 px zu hoch, und
+	// QBoxLayout verteilte die Luft auf die Luecken (Karte 333 statt 327).
+	card_widget->installEventFilter(this);
 	return item;
+}
+
+void TextboxDock::schedule_item_resync(QWidget *card_widget)
+{
+	// Mehrere LayoutRequests im selben Durchlauf zu einer Messung buendeln;
+	// gemessen wird erst danach, wenn das Karten-Layout aktiviert ist.
+	if (card_widget->property("tbResyncPending").toBool())
+		return;
+	card_widget->setProperty("tbResyncPending", true);
+	QPointer<QWidget> w(card_widget);
+	QTimer::singleShot(0, this, [this, w]() {
+		if (!w)
+			return;
+		w->setProperty("tbResyncPending", QVariant());
+		sync_item_height(w);
+	});
+}
+
+void TextboxDock::sync_item_height(QWidget *card_widget)
+{
+	for (int i = 0; i < tbCardList_->count(); ++i) {
+		QListWidgetItem *it = tbCardList_->item(i);
+		if (tbCardList_->itemWidget(it) != card_widget)
+			continue;
+		card_widget->layout()->activate();
+		QSize sh = card_widget->sizeHint();
+		const int vw = tbCardList_->width() - tb_metrics::kCardWidthInset;
+		if (vw > 0)
+			sh.setWidth(vw); // Breiten-Kappe wie refresh_item
+		if (sh != it->sizeHint()) {
+			it->setSizeHint(sh);
+			update_card_list_height();
+			tbCardList_->viewport()->update();
+		}
+		break;
+	}
 }
 
 void TextboxDock::rebuild_rows()
@@ -4305,9 +4393,10 @@ void TextboxDock::refresh_icon_sizes()
 		if (auto *sb = dynamic_cast<IconSquareButton *>(b))
 			sb->set_square_size(sz);
 		else if (auto *g = b->findChild<QObject *>(QStringLiteral("tbFixedHeightGuard"),
-							   Qt::FindDirectChildrenOnly);
-			 g && b->objectName() == QLatin1String("tbToolUndo"))
-			static_cast<FixedHeightGuard *>(g)->set_height(b, sz); // Guard folgt der neuen Groesse
+							   Qt::FindDirectChildrenOnly))
+			// Guard folgt der neuen Groesse — ein blosses setFixedHeight wuerde der
+			// Guard beim naechsten Polish wieder auf die alte Hoehe zuruecksetzen.
+			static_cast<FixedHeightGuard *>(g)->set_height(b, sz);
 		else
 			b->setFixedHeight(sz);
 	}
@@ -4499,19 +4588,56 @@ void TextboxDock::hideEvent(QHideEvent *event)
 	QFrame::hideEvent(event);
 }
 
-void TextboxDock::rebuild_deferred()
+void TextboxDock::rebuild_deferred(const std::string &card_id)
 {
-	// Karten-Layout-Aenderungen (Collapse/Expand, Regel add/delete,
-	// Profil-Wechsel) bauen alle Karten im naechsten Event-Loop neu — hide/show +
-	// refresh_item liess Items mit altem SizeHint (halb leere Box). Deferred, damit
+	// Karten-Layout-Aenderungen (Collapse/Expand, Regel add/delete) bauen die
+	// betroffene Karte im naechsten Event-Loop neu — hide/show + refresh_item
+	// liess Items mit altem SizeHint (halb leere Box). Nur diese EINE Karte: ein
+	// Rebuild aller Karten kostete live 5-6 s (UI eingefroren). Deferred, damit
 	// Signal-Handler ihre eigenen Widgets nicht mitten in der Execution loeschen.
-	const int sv = tbCardList_->verticalScrollBar()->value();
-	QTimer::singleShot(0, this, [this, sv]() {
-		// Gescrollt wird dock_scroll_: Position halten, sonst sprang die Ansicht
-		// beim Auf-/Zuklappen oder "+" (Fokus wanderte in eine andere Karte).
-		rebuild_rows_keep_scroll();
-		tbCardList_->verticalScrollBar()->setValue(sv);
-	});
+	QTimer::singleShot(0, this, [this, card_id]() { rebuild_card(card_id); });
+}
+
+void TextboxDock::rebuild_card(const std::string &card_id)
+{
+	QElapsedTimer t;
+	t.start();
+	const TextboxCard *card = state_.find(card_id);
+	const QString id_q = QString::fromUtf8(card_id.c_str());
+	int row = -1;
+	for (int i = 0; i < tbCardList_->count(); ++i) {
+		QWidget *w = tbCardList_->itemWidget(tbCardList_->item(i));
+		if (w && w->property("tbCardId").toString() == id_q) {
+			row = i;
+			break;
+		}
+	}
+	if (!card || row < 0) {
+		rebuild_rows_keep_scroll(); // Karte nicht (mehr) eindeutig: wie bisher alles
+		return;
+	}
+	QListWidgetItem *old_item = tbCardList_->item(row);
+	QWidget *old_widget = tbCardList_->itemWidget(old_item);
+	// Fokus in der alten Karte: aufs Dock setzen, sonst schob Qt ihn beim Loeschen
+	// in die naechste Karte und dock_scroll_ sprang dorthin.
+	if (QWidget *fw = QApplication::focusWidget(); fw && old_widget && old_widget->isAncestorOf(fw))
+		setFocus(Qt::OtherFocusReason);
+	QPointer<QScrollBar> vb = dock_scroll_ ? dock_scroll_->verticalScrollBar() : nullptr;
+	const int keep = vb ? vb->value() : 0;
+	tbCardList_->removeItemWidget(old_item); // loescht das alte Karten-Widget
+	delete tbCardList_->takeItem(row);
+	create_row_item(*card, row);
+	update_card_list_height();
+	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	if (vb) {
+		vb->setValue(keep);
+		// Die neue Content-Hoehe kommt erst mit dem naechsten Layout-Durchlauf an.
+		QTimer::singleShot(0, this, [vb, keep] {
+			if (vb)
+				vb->setValue(keep);
+		});
+	}
+	tb_log("rebuild_card " + card_id + ": " + std::to_string(t.elapsed()) + " ms");
 }
 
 void TextboxDock::sync_profil_del_state()
@@ -5037,7 +5163,8 @@ void TextboxDock::on_open_import_dialog()
 	lbl_service_select->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *service_combo = new QComboBox(kopf_group);
 	service_combo->setObjectName(QStringLiteral("tbServiceSelect"));
-	service_combo->setFixedHeight(tb_icon_sz(this));
+	// Keine feste Hoehe: die OBS-Theme-Combo (Rand im QSS) ist so hoch wie die
+	// Felder und Buttons des Dialogs; 30 fest malte sie sichtbar 4 px kleiner.
 	service_combo->setAccessibleName(QStringLiteral("Einreichungsauswahl"));
 	// Sehr lange Einreichungs-Items würden sonst das Content-Widget auf
 	// mehrere tausend Pixel Breite aufblähen (QComboBox::minimumSizeHint =
@@ -5981,7 +6108,7 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 	list_layout->setSpacing(8);
 
 	auto *combo = new QComboBox(list_group);
-	combo->setFixedHeight(tb_icon_sz(this));
+	// Keine feste Hoehe: Theme-Hoehe wie Felder/Buttons des Dialogs (siehe Import).
 	combo->setAccessibleName(QStringLiteral("Schnellprofil-Auswahl"));
 
 	auto *action_row = new QHBoxLayout();
@@ -6373,7 +6500,7 @@ void TextboxDock::on_open_settings_dialog()
 	auto *yaml_combo = new QComboBox(profiles_group);
 	yaml_combo->setObjectName(QStringLiteral("tbYamlProfileCombo"));
 	yaml_combo->setAccessibleName(QStringLiteral("YAML-Profil-Auswahl"));
-	yaml_combo->setFixedHeight(tb_icon_sz(this));
+	// Keine feste Hoehe: Theme-Hoehe wie Felder/Buttons des Dialogs (siehe Import).
 
 	auto *yaml_btn_row = new QHBoxLayout();
 	yaml_btn_row->setSpacing(8);

@@ -127,9 +127,18 @@ inline QColor inner_frame(const QPalette &p = current())
 {
 	return mix(p.color(QPalette::Button), accent(p), 1.0 / 3.0);
 }
+/* OBS uebernimmt die Disabled-Gruppe des Themes nicht bei jedem Start in die
+ * App-Palette (Live-Log OBS 33 Yami: Disabled-Text mal #969696, mal #FFFFFF =
+ * Active-Text, je OBS-Start ohne Palette-Wechsel-Event). Ist sie nicht gesetzt,
+ * wuerde ein deaktivierter Chip (Rueckgaengig) wie aktiv gemalt. Dann wird der
+ * Ton aus stabilen Rollen abgeleitet: Text 70 % Richtung Shadow (Yami: #FFFFFF
+ * -> #696969 ergibt genau das Theme-#969696). */
 inline QColor placeholder(const QPalette &p = current())
 {
-	return p.color(QPalette::Disabled, QPalette::Text);
+	const QColor dis = p.color(QPalette::Disabled, QPalette::Text);
+	if (dis != p.color(QPalette::Active, QPalette::Text))
+		return dis;
+	return mix(p.color(QPalette::Active, QPalette::Text), p.color(QPalette::Active, QPalette::Shadow), 0.7);
 }
 /* Drag-Striche (Regelzeilen + Karten-Suche): immer die Active-Gruppe — die
  * Disabled-/Inactive-Gruppe der App-Palette folgt der Fensteraktivierung
