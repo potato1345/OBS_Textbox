@@ -252,7 +252,10 @@ protected:
 	void wire_import_url(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_url_job(const ImportDialogUi &ui, const std::string &url);
 	// Zeilen eines Imports auf die Karten anwenden (Undo-Snapshot, Speichern, Szenen, Rebuild).
-	bool apply_import_lines(const std::vector<std::array<std::string, 3>> &lines);
+	bool apply_import_lines(const std::vector<std::array<std::string, 3>> &lines, const ImportPlacement &placement);
+	// Dialog schließen und den Import danach anwenden (Erfolgsmeldung im Dock).
+	void apply_after_close(QDialog &dlg, const std::vector<std::array<std::string, 3>> &lines,
+			       const ImportPlacement &placement, const QString &done_msg);
 	void wire_import_file(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
 				   const QString &source_basename);
@@ -279,8 +282,6 @@ protected:
 	void refresh_templates_ui();
 	// Setzt template_id auf einer Karte, löst write_card + Browser-Reload aus.
 	void apply_template_id(const std::string &card_id, const std::string &template_id);
-	// Überschreibt Karten-Inhalte mit einer importierten Einreichung (Google/CSV/AI).
-	void apply_import_result(const textbox_import::TextboxImportResult &res);
 	// Synchronisiert live: alte IDs entfernen, neue/aktualisierte pushen (nach Schnellprofil/Restore).
 	void sync_all_cards_live(const std::vector<std::string> &previous_ids);
 	// Setzt die kurze Statustext-Zeile unterhalb des Scrollbereichs (Auto-Dismiss per Timer).

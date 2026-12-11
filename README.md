@@ -36,10 +36,17 @@ Alle Vorlagen sind im Vorlagen-Ordner des Plugins (Einstellungen › Vorlagen �
 
 ## Datenarchiv-Dialog (Import)
 
-Das Download-Icon unten im Dock öffnet das Datenarchiv mit drei Quellen. Importe befüllen die
-Karten der Reihe nach (Karte 1 = erster Eintrag); vorher zeigt eine Vorschau, was übernommen
-wird, und **Rückgängig** stellt den vorigen Stand wieder her. Je Eintrag gilt: erster Wert →
+Das Download-Icon unten im Dock öffnet das Datenarchiv mit drei Quellen. Jeder Import zeigt
+zuerst eine Vorschau-Tabelle (auch Formular-Einreichungen); ihre Zellen lassen sich per
+Doppelklick korrigieren, übernommen wird der Tabelleninhalt. Je Eintrag gilt: erster Wert →
 Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
+
+- **Ab Karte** (1 bis Kartenzahl + 1): Karte für den ersten Eintrag. Karten davor bleiben
+  unverändert; reicht die Kartenzahl nicht, werden hinten neue Karten angelegt.
+- **Restliche Karten leeren** (standardmäßig aus): leert die Karten hinter den übernommenen
+  Einträgen. Ohne Haken bleiben sie unverändert. Ab Karte 1 mit Haken entspricht dem früheren
+  Verhalten (alle übrigen Karten geleert).
+- **Rückgängig** nimmt einen Import in einem Schritt zurück, auch neu angelegte Karten.
 
 1. **Datei-Import** — CSV, TSV, XLSX, ZIP (erste CSV im Archiv), JSON, TXT/Markdown sowie PDF/DOCX.
    Tabellen: erste Zeile = Kopfzeile, jede weitere Zeile eine Karte. Text: Blöcke durch

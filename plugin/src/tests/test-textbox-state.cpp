@@ -1380,6 +1380,62 @@ int main()
 		check(ok, "65. AI-Anbieter: set/get, Alt-Felder für OpenRouter, Round-trip, Typfehler", err + err3);
 	}
 
+	// 66. Import-Platzierung: ab Karte N, Rest behalten oder leeren, neue Karten am Ende
+	{
+		auto make_state = [](int n) {
+			TextboxState st;
+			st.cards.clear();
+			st.next_id = 1;
+			for (int k = 0; k < n; ++k) {
+				TextboxCard &c = st.add_card();
+				c.zeile1 = "alt" + std::to_string(k);
+				c.zeile2 = "z2";
+				c.zeile3 = "z3";
+				c.rows = {{"--zeile-1", "r" + std::to_string(k)}};
+			}
+			return st;
+		};
+		TextboxState a = make_state(4);
+		const TextboxCard a0 = a.cards[0];
+		const TextboxCard a3 = a.cards[3];
+		apply_lines_to_cards(a, {{"n1", "", ""}, {"n2", "x", "y"}}, ImportPlacement{1, false}, nullptr);
+		check(a.cards.size() == 4 && a.cards[0] == a0 && a.cards[1].zeile1 == "n1" && a.cards[1].rows.empty() &&
+			      a.cards[2].zeile2 == "x" && a.cards[2].zeile3 == "y" && a.cards[3] == a3,
+		      "66a. Platzierung ab Karte 2: Karte davor und Karte dahinter unveraendert");
+
+		TextboxState b = make_state(4);
+		const TextboxCard b0 = b.cards[0];
+		apply_lines_to_cards(b, {{"n1", "", ""}}, ImportPlacement{1, true},
+				     [](const TextboxCard &c, std::size_t i) { return i == 3 && c.zeile1 == "alt3"; });
+		check(b.cards[0] == b0 && b.cards[1].zeile1 == "n1" && b.cards[2].zeile1.empty() &&
+			      b.cards[2].zeile2.empty() && b.cards[2].rows.empty() && b.cards[3].zeile1 == "alt3" &&
+			      b.cards[3].zeile3.empty(),
+		      "66b. Restliche Karten leeren: nur hinter dem Bereich, Karte davor bleibt, keep_zeile1 gilt");
+
+		TextboxState c = make_state(3);
+		apply_lines_to_cards(c, {{"p", "", ""}, {"q", "", ""}, {"r", "", ""}}, ImportPlacement{2, false},
+				     nullptr);
+		std::set<std::string> ids;
+		for (const auto &card : c.cards)
+			ids.insert(card.id);
+		check(c.cards.size() == 5 && ids.size() == 5 && c.cards[1].zeile1 == "alt1" &&
+			      c.cards[2].zeile1 == "p" && c.cards[4].zeile1 == "r" && c.next_id >= 6,
+		      "66c. Mehr Eintraege als Karten: neue Karten mit eindeutigen IDs angehaengt");
+
+		TextboxState d = make_state(2);
+		apply_lines_to_cards(d, {{"e", "", ""}}, ImportPlacement{10, true}, nullptr);
+		check(d.cards.size() == 3 && d.cards[0].zeile1 == "alt0" && d.cards[1].zeile1 == "alt1" &&
+			      d.cards[2].zeile1 == "e",
+		      "66d. Start hinter der letzten Karte haengt an, Bestandskarten bleiben");
+
+		TextboxState e = make_state(3);
+		TextboxState f = make_state(3);
+		apply_points_to_cards(e, {{"k", "", ""}}, nullptr);
+		apply_lines_to_cards(f, {{"k", "", ""}}, ImportPlacement{0, true}, nullptr);
+		check(e.cards == f.cards && e.cards[1].zeile1.empty() && e.cards[2].zeile1.empty(),
+		      "66e. Frueheres Verhalten (ab Karte 1, Rest leeren) bleibt erreichbar");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;

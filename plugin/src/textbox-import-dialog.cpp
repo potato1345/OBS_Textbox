@@ -29,6 +29,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QGroupBox>
 #include <QGuiApplication>
@@ -43,10 +44,12 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
+#include <QSpinBox>
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -74,8 +77,10 @@ QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int 
 	table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
 	table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 	table->verticalHeader()->setVisible(false);
-	table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-	table->setSelectionBehavior(QAbstractItemView::SelectRows);
+	// Zellen vor dem Übernehmen korrigierbar; übernommen wird der Tabelleninhalt.
+	table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |
+			       QAbstractItemView::AnyKeyPressed);
+	table->setSelectionBehavior(QAbstractItemView::SelectItems);
 	table->setMinimumHeight(min_rows_px);
 	return table;
 }
@@ -89,6 +94,81 @@ void fill_lines_table(QTableWidget *table, const std::vector<std::array<std::str
 				       new QTableWidgetItem(
 					       QString::fromUtf8(lines[r][static_cast<std::size_t>(col)].c_str())));
 	}
+}
+
+// Offenen Zell-Editor übernehmen, dann den Tabelleninhalt lesen: Bearbeitungen sind das,
+// was übernommen wird, nicht das ursprüngliche Ergebnis.
+std::vector<std::array<std::string, 3>> table_lines(QTableWidget *table)
+{
+	// Wechsel des aktuellen Index schreibt einen noch offenen Editor zurück (Tastatur-Weg).
+	table->setCurrentIndex(QModelIndex());
+	std::vector<std::array<std::string, 3>> out;
+	out.reserve(static_cast<std::size_t>(table->rowCount()));
+	for (int r = 0; r < table->rowCount(); ++r) {
+		std::array<std::string, 3> line;
+		for (int col = 0; col < 3; ++col) {
+			const QTableWidgetItem *it = table->item(r, col);
+			line[static_cast<std::size_t>(col)] = it ? it->text().trimmed().toUtf8().toStdString()
+								 : std::string();
+		}
+		out.push_back(std::move(line));
+	}
+	return out;
+}
+
+// "Ab Karte" + "Restliche Karten leeren" über dem Übernehmen-Button einer Vorschau.
+struct ApplyOptions {
+	QSpinBox *start = nullptr;
+	QCheckBox *clear_rest = nullptr;
+};
+
+ApplyOptions make_apply_options(QWidget *parent, QVBoxLayout *layout)
+{
+	auto *hint = new QLabel(
+		QStringLiteral("Zellen per Doppelklick bearbeiten; übernommen wird der Tabelleninhalt."), parent);
+	tb_mark_hint(hint);
+	hint->setWordWrap(true);
+	layout->addWidget(hint);
+	auto *row = new QHBoxLayout();
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(tb_dialog_metrics::kCompactSpacing);
+	auto *lbl = new QLabel(QStringLiteral("Ab Karte"), parent);
+	ApplyOptions o;
+	o.start = new QSpinBox(parent);
+	o.start->setObjectName(QStringLiteral("tbImportStartCard"));
+	o.start->setAccessibleName(QStringLiteral("Ab Karte"));
+	o.start->setToolTip(
+		QStringLiteral("Erster Eintrag landet auf dieser Karte; Karten davor bleiben unverändert."));
+	o.start->setRange(1, 1);
+	lbl->setBuddy(o.start);
+	o.clear_rest = new QCheckBox(QStringLiteral("Restliche Karten leeren"), parent);
+	o.clear_rest->setObjectName(QStringLiteral("tbImportClearRest"));
+	o.clear_rest->setToolTip(
+		QStringLiteral("Leert die Karten hinter den übernommenen Einträgen (früheres Verhalten)."));
+	row->addWidget(lbl);
+	row->addWidget(o.start);
+	row->addSpacing(tb_dialog_metrics::kRowSpacing);
+	row->addWidget(o.clear_rest);
+	row->addStretch(1);
+	layout->addLayout(row);
+	return o;
+}
+
+// Bereich 1..Kartenzahl+1 (letzter Wert = hinten anhängen); der gewählte Wert bleibt, soweit gültig.
+void prepare_apply_options(const ApplyOptions &o, std::size_t card_count)
+{
+	o.start->setMaximum(static_cast<int>(card_count) + 1);
+}
+
+ImportPlacement placement_of(const ApplyOptions &o)
+{
+	return ImportPlacement{static_cast<std::size_t>(std::max(1, o.start->value()) - 1), o.clear_rest->isChecked()};
+}
+
+// Dock-Meldung nach dem Übernehmen; der Zusatz nur, wenn nicht ab Karte 1 importiert wurde.
+QString placement_suffix(const ImportPlacement &p)
+{
+	return p.start == 0 ? QString() : QStringLiteral(" (ab Karte %1)").arg(p.start + 1);
 }
 
 QString generic_summary(const textbox_import::GenericImport &gi, const QString &source)
@@ -112,6 +192,16 @@ std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
 	}
 	return count;
 }
+// Kartenzeilen einer Einreichung (Nummer, Zeilen, Titel je Block).
+std::vector<std::array<std::string, 3>> service_lines(const textbox_import::TextboxService &svc)
+{
+	std::vector<std::array<std::string, 3>> out;
+	out.reserve(svc.punkte.size());
+	for (const auto &pt : svc.punkte)
+		out.push_back({pt.nr, pt.zeilen, pt.titel});
+	return out;
+}
+
 // Offline-Auswertung ohne AI: Tabellen-Dokumente (MarkItDown) wie beim Datei-Import
 // strukturiert lesen; sonst der Zeilen-Parser — beide ohne Markdown-Reste.
 std::vector<textbox_ai::AiPoint> offline_document_items(const std::string &text)
@@ -147,6 +237,7 @@ struct TextboxDock::ImportDialogUi {
 	QVBoxLayout *kopf_fields_layout = nullptr;
 	QPushButton *kopf_edit_btn = nullptr;
 	QPushButton *service_apply_btn = nullptr;
+	QTableWidget *service_table = nullptr;
 	QPushButton *csv_btn = nullptr;
 	QLabel *file_status_lbl = nullptr;
 	QLineEdit *ai_file_edit = nullptr;
@@ -169,6 +260,10 @@ struct TextboxDock::ImportDialogUi {
 	QGroupBox *file_preview_group = nullptr;
 	QTableWidget *file_table = nullptr;
 	QPushButton *file_apply_btn = nullptr;
+	ApplyOptions url_opts;
+	ApplyOptions file_opts;
+	ApplyOptions service_opts;
+	ApplyOptions ai_opts;
 	std::shared_ptr<textbox_import::GenericImport> pending_url = std::make_shared<textbox_import::GenericImport>();
 	std::shared_ptr<textbox_import::GenericImport> pending_file = std::make_shared<textbox_import::GenericImport>();
 	std::shared_ptr<textbox_ai::AiResult> pending_ai_res;
@@ -177,6 +272,8 @@ struct TextboxDock::ImportDialogUi {
 	std::function<QString(const textbox_import::TextboxService &)> format_service_joined;
 	std::function<void(const textbox_import::TextboxService &)> update_kopf_labels;
 	std::function<void(int)> refresh_services_view;
+	// Vorschau-Tabelle der gewählten Einreichung neu füllen (verwirft Bearbeitungen).
+	std::function<void(int)> fill_service_table;
 	std::function<void(const textbox_import::TextboxImportResult &, const QString &)> handle_success;
 	// Fehler: dialogweites Fehlerlabel + Dock-Status + Statuszeile der auslösenden Seite.
 	std::function<void(const std::string &, QLabel *)> handle_error;
@@ -291,7 +388,7 @@ void TextboxDock::on_open_import_dialog()
 	ui.job_cancel = job_cancel;
 	ui.set_jobs_enabled = [btns = std::vector<QPointer<QPushButton>>{
 				       ui.api_btn, ui.csv_btn, ui.ai_start_btn, ui.ai_apply_btn, ui.url_fetch_btn,
-				       ui.url_apply_btn, ui.file_apply_btn}](bool on) {
+				       ui.url_apply_btn, ui.file_apply_btn, ui.service_apply_btn}](bool on) {
 		for (const auto &b : btns)
 			if (b)
 				b->setEnabled(on);
@@ -375,6 +472,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	auto *url_apply_btn = new QPushButton(QStringLiteral("In Karten übernehmen"), url_preview_group);
 	url_apply_btn->setObjectName(QStringLiteral("tbBtnUrlApply"));
 	url_preview_layout->addWidget(url_table);
+	const ApplyOptions url_opts = make_apply_options(url_preview_group, url_preview_layout);
 	url_preview_layout->addWidget(url_apply_btn);
 	url_preview_group->setVisible(false);
 
@@ -486,11 +584,15 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 
 	auto *service_apply_btn = new QPushButton(QStringLiteral("In Karten übernehmen"), kopf_group);
 	service_apply_btn->setObjectName(QStringLiteral("tbBtnServiceApply"));
+	auto *service_table =
+		make_lines_table(kopf_group, QStringLiteral("tbServicePreviewTable"), fontMetrics().height() * 10);
 
 	kopf_layout->addWidget(lbl_service_select);
 	kopf_layout->addWidget(service_combo);
 	kopf_layout->addWidget(lbl_service_preview);
 	kopf_layout->addLayout(kopf_fields_row);
+	kopf_layout->addWidget(service_table);
+	const ApplyOptions service_opts = make_apply_options(kopf_group, kopf_layout);
 	kopf_layout->addWidget(service_apply_btn);
 	kopf_group->setVisible(false);
 
@@ -539,6 +641,9 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	ui.url_preview_group = url_preview_group;
 	ui.url_table = url_table;
 	ui.url_apply_btn = url_apply_btn;
+	ui.url_opts = url_opts;
+	ui.service_opts = service_opts;
+	ui.service_table = service_table;
 	ui.edit_form_id = edit_form_id;
 	ui.api_btn = api_btn;
 	ui.status_lbl = status_lbl;
@@ -578,6 +683,7 @@ void TextboxDock::build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, I
 	auto *file_apply_btn = new QPushButton(QStringLiteral("In Karten übernehmen"), file_preview_group);
 	file_apply_btn->setObjectName(QStringLiteral("tbBtnFileApply"));
 	file_preview_layout->addWidget(file_table);
+	ui.file_opts = make_apply_options(file_preview_group, file_preview_layout);
 	file_preview_layout->addWidget(file_apply_btn);
 	file_preview_group->setVisible(false);
 
@@ -730,6 +836,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 
 	ai_preview_layout->addWidget(ai_source_lbl);
 	ai_preview_layout->addWidget(ai_table);
+	ui.ai_opts = make_apply_options(ai_preview_group, ai_preview_layout);
 	ai_preview_layout->addWidget(ai_apply_btn);
 	ai_preview_group->setVisible(false);
 	ai_layout->addWidget(ai_preview_group);
@@ -871,6 +978,21 @@ void TextboxDock::make_import_service_views(ImportDialogUi &ui)
 	ui.format_service_joined = format_service_joined;
 	ui.update_kopf_labels = update_kopf_labels;
 	ui.refresh_services_view = refresh_services_view;
+	// Titel aus der Nachschlagetabelle schon in der Vorschau ergänzen, damit sie
+	// sichtbar und korrigierbar sind, bevor sie auf den Karten landen.
+	ui.fill_service_table = [this, loaded_services, service_table = ui.service_table](int idx) {
+		if (idx < 0 || static_cast<std::size_t>(idx) >= loaded_services->size())
+			return;
+		const auto lines = service_lines((*loaded_services)[static_cast<std::size_t>(idx)]);
+		std::vector<textbox_ai::AiPoint> pts;
+		pts.reserve(lines.size());
+		for (const auto &l : lines)
+			pts.push_back(textbox_ai::AiPoint{l[0], l[1], l[2]});
+		const auto ref_table = load_reference_table(state_.settings.referenz_path);
+		if (!ref_table.empty())
+			textbox_ai::enrich_titles_from_reference(pts, ref_table);
+		fill_lines_table(service_table, ai_points_to_lines(pts));
+	};
 }
 
 void TextboxDock::wire_import_services(QDialog &dlg, const ImportDialogUi &ui)
@@ -948,32 +1070,32 @@ void TextboxDock::wire_import_services(QDialog &dlg, const ImportDialogUi &ui)
 			}
 		});
 
+	const auto fill_service_table = ui.fill_service_table;
 	connect(service_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
-		[loaded_services, update_kopf_labels](int idx) {
+		[loaded_services, update_kopf_labels, fill_service_table](int idx) {
 			if (idx >= 0 && static_cast<std::size_t>(idx) < loaded_services->size()) {
 				update_kopf_labels((*loaded_services)[static_cast<std::size_t>(idx)]);
+				fill_service_table(idx);
 			}
 		});
 
 	connect(service_apply_btn, &QPushButton::clicked, &dlg,
-		[this, service_combo, loaded_services, status_lbl, update_kopf_labels, format_service_joined]() {
+		[this, service_combo, loaded_services, status_lbl, format_service_joined,
+		 service_table = ui.service_table, opts = ui.service_opts]() {
 			const int idx = service_combo->currentIndex();
 			if (idx < 0 || static_cast<std::size_t>(idx) >= loaded_services->size())
 				return;
 			const auto &svc = (*loaded_services)[static_cast<std::size_t>(idx)];
-			textbox_import::ImportResult single_res;
-			single_res.service = svc;
-			single_res.woche = svc.woche;
-			single_res.tag = svc.tag;
-			single_res.verantwortlich = svc.verantwortlich;
-			single_res.zeitstempel = svc.zeitstempel;
-			single_res.punkte = svc.punkte;
-			single_res.services = {svc};
-			apply_import_result(single_res);
-			update_kopf_labels(svc);
+			const ImportPlacement placement = placement_of(opts);
+			const auto lines = table_lines(service_table);
+			if (!apply_import_lines(lines, placement))
+				return;
+			// Der Dialog bleibt offen (weitere Einreichung wählbar): Bereich an die neue Kartenzahl anpassen.
+			prepare_apply_options(opts, state_.cards.size());
 			const QString joined = format_service_joined(svc);
-			const QString msg = joined.isEmpty() ? QStringLiteral("Übernommen")
-							     : QStringLiteral("Übernommen: %1").arg(joined);
+			const QString msg = (joined.isEmpty() ? QStringLiteral("Übernommen")
+							      : QStringLiteral("Übernommen: %1").arg(joined)) +
+					    placement_suffix(placement);
 			status_lbl->setText(msg);
 			set_dock_status(msg, false);
 		});
@@ -998,12 +1120,14 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 	const auto refresh_services_view = ui.refresh_services_view;
 	const auto self_ptr = ui.self_ptr;
 	const auto cancel = ui.cancel;
+	const auto fill_service_table = ui.fill_service_table;
+	const ApplyOptions service_opts = ui.service_opts;
+	// Einreichungen erst als Vorschau zeigen; übernommen wird per Button (wie bei den
+	// anderen Quellen), damit Korrekturen und „Ab Karte“ greifen.
 	auto handle_success = [cancel, self_ptr, kopf_group, loaded_services, refresh_services_view, status_lbl,
-			       file_status_lbl, error_lbl](const textbox_import::TextboxImportResult &res,
-							   const QString &source_name = QString()) {
-		if (*cancel || !self_ptr)
-			return;
-		self_ptr->apply_import_result(res);
+			       file_status_lbl, error_lbl, fill_service_table,
+			       service_opts](const textbox_import::TextboxImportResult &res,
+					     const QString &source_name = QString()) {
 		if (*cancel || !self_ptr)
 			return;
 
@@ -1023,6 +1147,8 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 		}
 
 		refresh_services_view(0);
+		fill_service_table(0);
+		prepare_apply_options(service_opts, self_ptr->state_.cards.size());
 		kopf_group->setVisible(true);
 		error_lbl->clear();
 		error_lbl->setVisible(false);
@@ -1030,19 +1156,17 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 		const QString count_str = QStringLiteral("%1 Einreichungen gefunden").arg(svc_count);
 		const QString msg =
 			source_name.isEmpty()
-				? QStringLiteral(
-					  "%1 — %2 Einträge übernommen — im Dock editierbar, „Zu Szene“ legt sie "
-					  "in die Szene.")
+				? QStringLiteral("%1 — Vorschau: %2 Einträge — prüfen und „In Karten übernehmen“.")
 					  .arg(count_str)
 					  .arg(res.punkte.size())
-				: QStringLiteral("%1 — Importiert: %2 Einträge (Quelle: %3)")
+				: QStringLiteral("%1 — Vorschau: %2 Einträge (Quelle: %3)")
 					  .arg(count_str)
 					  .arg(res.punkte.size())
 					  .arg(source_name);
 		status_lbl->setText(msg);
 		if (!source_name.isEmpty())
 			file_status_lbl->setText(
-				msg + QStringLiteral(" — Einreichung/Kopfdaten wählen unter „Daten von URL“."));
+				msg + QStringLiteral(" — Einreichung wählen und übernehmen unter „Daten von URL“."));
 		self_ptr->set_dock_status(msg, false);
 	};
 
@@ -1120,18 +1244,19 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 			start_import_ai_job(ui, file_utf8, api_key, user_prompt, python_exe, referenz_path);
 		});
 
-	connect(ai_apply_btn, &QPushButton::clicked, &dlg, [this, &dlg, pending_ai_res]() {
-		if (pending_ai_res->items.empty())
-			return;
+	connect(ai_apply_btn, &QPushButton::clicked, &dlg,
+		[this, &dlg, pending_ai_res, ai_table = ui.ai_table, opts = ui.ai_opts]() {
+			if (pending_ai_res->items.empty())
+				return;
 
-		const std::size_t n = pending_ai_res->items.size();
-		if (!apply_import_lines(ai_points_to_lines(pending_ai_res->items)))
-			return;
-
-		const QString label_q = QString::fromUtf8(pending_ai_res->model_label.c_str());
-		set_dock_status(QStringLiteral("AI-Import: %1 Einträge (Quelle: %2)").arg(n).arg(label_q), false);
-		dlg.accept();
-	});
+			const auto lines = table_lines(ai_table);
+			const ImportPlacement placement = placement_of(opts);
+			const QString label_q = QString::fromUtf8(pending_ai_res->model_label.c_str());
+			apply_after_close(
+				dlg, lines, placement,
+				QStringLiteral("AI-Import: %1 Einträge (Quelle: %2)").arg(lines.size()).arg(label_q) +
+					placement_suffix(placement));
+		});
 }
 
 void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::string &file_utf8,
@@ -1154,10 +1279,11 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 	const auto set_jobs_enabled = ui.set_jobs_enabled;
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
+	const ApplyOptions ai_opts = ui.ai_opts;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
 	std::thread([cancel, job_cancel, self_ptr, gui, set_jobs_enabled, dlg_ptr, ai_status_lbl, error_lbl,
 		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, user_prompt, python_exe,
-		     referenz_path, conn, use_llm]() {
+		     referenz_path, conn, use_llm, ai_opts]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
@@ -1251,7 +1377,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			return;
 
 		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, ai_status_lbl, error_lbl, ai_preview_group,
-			   ai_source_lbl, ai_table, pending_ai_res, ai_res = std::move(ai_res),
+			   ai_source_lbl, ai_table, pending_ai_res, ai_opts, ai_res = std::move(ai_res),
 			   fatal_err = std::move(fatal_err)]() mutable {
 			if (*cancel || !self_ptr || !dlg_ptr)
 				return;
@@ -1281,6 +1407,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				ai_table->setItem(static_cast<int>(r), 2,
 						  new QTableWidgetItem(QString::fromUtf8(pt.zeile3.c_str())));
 			}
+			prepare_apply_options(ai_opts, self_ptr->state_.cards.size());
 			ai_preview_group->setVisible(true);
 			QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
 						 .arg(pending_ai_res->items.size())
@@ -1375,12 +1502,48 @@ void TextboxDock::start_import_api_job(const ImportDialogUi &ui, const std::file
 	}).detach();
 }
 
-bool TextboxDock::apply_import_lines(const std::vector<std::array<std::string, 3>> &lines)
+void TextboxDock::apply_after_close(QDialog &dlg, const std::vector<std::array<std::string, 3>> &lines,
+				    const ImportPlacement &placement, const QString &done_msg)
+{
+	if (lines.empty())
+		return;
+	// Erst schließen, dann anwenden: der Neuaufbau blockierte sonst den noch sichtbaren
+	// Dialog, und der Klick schien nichts zu bewirken.
+	dlg.accept();
+	QTimer::singleShot(0, this, [this, lines, placement, done_msg]() {
+		if (apply_import_lines(lines, placement))
+			set_dock_status(done_msg, false);
+	});
+}
+
+bool TextboxDock::apply_import_lines(const std::vector<std::array<std::string, 3>> &lines,
+				     const ImportPlacement &placement)
 {
 	if (lines.empty())
 		return false;
+	if (cancel_ && *cancel_)
+		return false;
+	// Ein zweites Übernehmen desselben Inhalts (Doppelklick während des Neuaufbaus) ändert
+	// nichts; es darf aber den Undo-Stand nicht überschreiben, sonst wäre der erste Import
+	// nicht mehr rückgängig zu machen.
+	TextboxState probe = state_;
+	apply_lines_to_cards(probe, lines, placement, is_standard_card);
+	if (probe.cards == state_.cards) {
+		blog(LOG_INFO, "[textbox] Import ohne Änderung (Karten bereits auf diesem Stand)");
+		return true;
+	}
+	// Der Neuaufbau aller Karten dauert bei vielen Karten Sekunden; ohne Rückmeldung
+	// wirkte der erste Klick wirkungslos.
+	QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+	struct CursorGuard {
+		~CursorGuard() { QGuiApplication::restoreOverrideCursor(); }
+	} cursor_guard;
+	QElapsedTimer timer;
+	timer.start();
+	// Ein Snapshot vor dem ganzen Import: Rückgängig nimmt ihn in einem Schritt zurück,
+	// auch neu angelegte Karten.
 	capture_undo_snapshot();
-	apply_points_to_cards(state_, lines, is_standard_card);
+	apply_lines_to_cards(state_, lines, placement, is_standard_card);
 	save_state();
 	for (std::size_t i = 0; i < state_.cards.size(); ++i) {
 		if (cancel_ && *cancel_)
@@ -1388,6 +1551,9 @@ bool TextboxDock::apply_import_lines(const std::vector<std::array<std::string, 3
 		textbox_scene::update_everywhere(state_.cards[i], false, state_.settings);
 	}
 	rebuild_rows();
+	blog(LOG_INFO, "[textbox] Import übernommen: %zu Einträge ab Karte %zu%s (%lld ms)", lines.size(),
+	     placement.start + 1, placement.clear_rest ? ", restliche Karten geleert" : "",
+	     static_cast<long long>(timer.elapsed()));
 	return true;
 }
 
@@ -1399,7 +1565,6 @@ void TextboxDock::wire_import_url(QDialog &dlg, const ImportDialogUi &ui)
 	QLabel *status_lbl = ui.status_lbl;
 	QLabel *error_lbl = ui.error_lbl;
 	QGroupBox *url_preview_group = ui.url_preview_group;
-	const auto pending_url = ui.pending_url;
 
 	connect(url_fetch_btn, &QPushButton::clicked, &dlg,
 		[this, ui, url_edit, status_lbl, error_lbl, url_preview_group]() {
@@ -1424,13 +1589,14 @@ void TextboxDock::wire_import_url(QDialog &dlg, const ImportDialogUi &ui)
 			start_import_url_job(ui, url);
 		});
 
-	connect(url_apply_btn, &QPushButton::clicked, &dlg, [this, &dlg, pending_url]() {
-		const std::size_t n = pending_url->lines.size();
-		if (!apply_import_lines(pending_url->lines))
-			return;
-		set_dock_status(QStringLiteral("URL-Import: %1 Einträge übernommen").arg(n), false);
-		dlg.accept();
-	});
+	connect(url_apply_btn, &QPushButton::clicked, &dlg,
+		[this, &dlg, url_table = ui.url_table, opts = ui.url_opts]() {
+			const auto lines = table_lines(url_table);
+			const ImportPlacement placement = placement_of(opts);
+			apply_after_close(dlg, lines, placement,
+					  QStringLiteral("URL-Import: %1 Einträge übernommen").arg(lines.size()) +
+						  placement_suffix(placement));
+		});
 }
 
 void TextboxDock::start_import_url_job(const ImportDialogUi &ui, const std::string &url)
@@ -1446,8 +1612,9 @@ void TextboxDock::start_import_url_job(const ImportDialogUi &ui, const std::stri
 	const auto gui = ui.gui;
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
+	const ApplyOptions url_opts = ui.url_opts;
 	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, handle_error, status_lbl,
-		     url_preview_group, url_table, pending_url, url]() {
+		     url_preview_group, url_table, pending_url, url, url_opts]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
@@ -1466,7 +1633,8 @@ void TextboxDock::start_import_url_job(const ImportDialogUi &ui, const std::stri
 			return;
 
 		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, handle_error, status_lbl, url_preview_group,
-			   url_table, pending_url, ok, gi = std::move(gi), err_msg = std::move(err_msg)]() mutable {
+			   url_table, pending_url, url_opts, ok, gi = std::move(gi),
+			   err_msg = std::move(err_msg)]() mutable {
 			if (*cancel || !self_ptr || !dlg_ptr)
 				return;
 			set_jobs_enabled(true);
@@ -1476,6 +1644,7 @@ void TextboxDock::start_import_url_job(const ImportDialogUi &ui, const std::stri
 			}
 			*pending_url = std::move(gi);
 			fill_lines_table(url_table, pending_url->lines);
+			prepare_apply_options(url_opts, self_ptr->state_.cards.size());
 			url_preview_group->setVisible(true);
 			const QString msg = generic_summary(*pending_url, QStringLiteral("URL"));
 			status_lbl->setText(msg);
@@ -1491,7 +1660,6 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 	QLabel *error_lbl = ui.error_lbl;
 	QGroupBox *file_preview_group = ui.file_preview_group;
 	QPushButton *file_apply_btn = ui.file_apply_btn;
-	const auto pending_file = ui.pending_file;
 	connect(csv_btn, &QPushButton::clicked, &dlg,
 		[this, &dlg, ui, file_status_lbl, error_lbl, file_preview_group]() {
 			const QString file_name = QFileDialog::getOpenFileName(
@@ -1516,13 +1684,14 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 			start_import_file_job(ui, path, source_basename);
 		});
 
-	connect(file_apply_btn, &QPushButton::clicked, &dlg, [this, &dlg, pending_file]() {
-		const std::size_t n = pending_file->lines.size();
-		if (!apply_import_lines(pending_file->lines))
-			return;
-		set_dock_status(QStringLiteral("Datei-Import: %1 Einträge übernommen").arg(n), false);
-		dlg.accept();
-	});
+	connect(file_apply_btn, &QPushButton::clicked, &dlg,
+		[this, &dlg, file_table = ui.file_table, opts = ui.file_opts]() {
+			const auto lines = table_lines(file_table);
+			const ImportPlacement placement = placement_of(opts);
+			apply_after_close(dlg, lines, placement,
+					  QStringLiteral("Datei-Import: %1 Einträge übernommen").arg(lines.size()) +
+						  placement_suffix(placement));
+		});
 }
 
 void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
@@ -1541,10 +1710,11 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 	QTableWidget *file_table = ui.file_table;
 	const auto pending_file = ui.pending_file;
 	const std::string python_exe = state_.settings.markitdown_python;
+	const ApplyOptions file_opts = ui.file_opts;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
 	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, path, source_basename,
 		     handle_success, handle_error, file_status_lbl, file_preview_group, file_table, pending_file,
-		     python_exe]() {
+		     python_exe, file_opts]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
@@ -1587,7 +1757,8 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 
 		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, err, generic, res = std::move(res),
 			   gi = std::move(gi), err_msg = std::move(err_msg), source_basename, handle_success,
-			   handle_error, file_status_lbl, file_preview_group, file_table, pending_file]() mutable {
+			   handle_error, file_status_lbl, file_preview_group, file_table, pending_file,
+			   file_opts]() mutable {
 			if (*cancel || !self_ptr || !dlg_ptr)
 				return;
 			set_jobs_enabled(true);
@@ -1606,6 +1777,7 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 			}
 			*pending_file = std::move(gi);
 			fill_lines_table(file_table, pending_file->lines);
+			prepare_apply_options(file_opts, self_ptr->state_.cards.size());
 			file_preview_group->setVisible(true);
 			const QString msg = generic_summary(*pending_file, source_basename);
 			file_status_lbl->setText(msg);

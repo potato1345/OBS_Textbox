@@ -267,10 +267,23 @@ private:
 	bool undo_post_recorded_ = false;
 };
 
-// Import-/AI-Ergebnis auf die Karten anwenden — eine Regel fuer beide Wege:
-// fehlende Karten anlegen (IDs aus next_id), Karte i bekommt lines[i] (rows
+// Wohin ein Import geschrieben wird: ab Karte start (0-basiert, Karten davor bleiben
+// unberuehrt). clear_rest leert die Karten hinter dem importierten Bereich; aus ist der
+// Standard, damit ein Teil-Import nicht den Rest des Ablaufs loescht.
+struct ImportPlacement {
+	std::size_t start = 0;
+	bool clear_rest = false;
+};
+
+// Import-/AI-Ergebnis auf die Karten anwenden — eine Regel fuer alle Wege:
+// fehlende Karten anlegen (IDs aus next_id), Karte start+i bekommt lines[i] (rows
 // geleert, sonst gewinnen sie in effective_rows und der Import waere unsichtbar;
-// "Leeren" aufgehoben). Ueberzaehlige Bestandskarten werden geleert, ihre zeile1
-// bleibt nur, wenn keep_zeile1(karte, index) zutrifft.
+// "Leeren" aufgehoben). Mit clear_rest werden die Karten dahinter geleert, ihre zeile1
+// bleibt nur, wenn keep_zeile1(karte, index) zutrifft. start > Kartenzahl haengt an.
+void apply_lines_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+			  const ImportPlacement &placement,
+			  const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
+
+// Frueheres Verhalten: ab Karte 1, ueberzaehlige Karten geleert.
 void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
 			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
