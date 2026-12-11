@@ -2283,10 +2283,13 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 			answers[header_qids[ci]] = std::move(ans);
 		}
 
-		if (!answers.empty())
+		const bool has_answers = !answers.empty();
+		if (has_answers)
 			resp_obj["answers"] = std::move(answers);
 
-		if (ts.empty() && answers.empty())
+		// Vorher wurde answers nach dem move geprüft (immer leer): Zeilen ohne Zeitstempel
+		// fielen dann trotz Antworten weg.
+		if (ts.empty() && !has_answers)
 			continue;
 
 		all_responses.push_back(std::move(resp_obj));

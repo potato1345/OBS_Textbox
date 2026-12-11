@@ -1402,7 +1402,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				      const std::string &api_key, const std::string &user_prompt,
 				      const std::string &python_exe, const std::string &referenz_path)
 {
-	const textbox_ai::ProviderInfo &pinfo = textbox_ai::provider_or_default(effective_ai_provider(state_.settings));
+	const textbox_ai::ProviderInfo pinfo = textbox_ai::provider_or_default(effective_ai_provider(state_.settings));
 	const AiProviderSettings pset = ai_provider_settings(state_.settings, pinfo.id);
 	const textbox_ai::AiConnection conn{pinfo.id, pset.base_url, api_key, pset.model};
 	const bool use_llm = !pinfo.key_required || !api_key.empty();

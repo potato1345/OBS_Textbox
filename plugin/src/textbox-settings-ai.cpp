@@ -145,7 +145,10 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		provider_combo->addItem(QString::fromUtf8(p.display_name), QString::fromUtf8(p.id));
 	prov_layout->addWidget(provider_combo);
 
-	auto [url_box, url_layout] = make_section(prov_group, prov_layout);
+	// Einzeln statt als structured binding: Lambdas fangen url_box ein (C++17).
+	const auto url_section = make_section(prov_group, prov_layout);
+	auto *url_box = url_section.first;
+	auto *url_layout = url_section.second;
 	url_layout->addWidget(make_label(QStringLiteral("BASIS-URL"), url_box));
 	auto *edit_url = new QLineEdit(url_box);
 	edit_url->setObjectName(QStringLiteral("tbAiBaseUrl"));
@@ -156,7 +159,10 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	url_hint->setWordWrap(true);
 	url_layout->addWidget(url_hint);
 
-	auto [key_box, key_layout] = make_section(prov_group, prov_layout);
+	// Einzeln statt als structured binding: Lambdas fangen key_box ein (C++17).
+	const auto key_section = make_section(prov_group, prov_layout);
+	auto *key_box = key_section.first;
+	auto *key_layout = key_section.second;
 	key_layout->addWidget(make_label(QStringLiteral("API-KEY-DATEI"), key_box));
 	auto *key_row = new QHBoxLayout();
 	key_row->setSpacing(tb_dialog_metrics::kRowSpacing);
