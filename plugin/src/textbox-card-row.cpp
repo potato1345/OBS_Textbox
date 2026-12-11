@@ -154,6 +154,7 @@ private:
 	void build_template_group();
 	void build_actions();
 	void wire_card_buttons();
+	void show_field_starts();
 	QListWidgetItem *finalize_item();
 
 	TextboxDock *const dock_;
@@ -205,7 +206,18 @@ QListWidgetItem *CardRowBuilder::build()
 	build_template_group();
 	build_actions();
 	wire_card_buttons();
+	show_field_starts();
 	return finalize_item();
+}
+
+void CardRowBuilder::show_field_starts()
+{
+	// Programmgesetzter Text (Aufbau, Import, Undo) setzt den Cursor ans Ende, und
+	// QLineEdit scrollt dorthin: lange Zeilen zeigten nur ihr Ende. Alle Felder einer
+	// Karte entstehen hier, deshalb genuegt diese eine Stelle.
+	for (QLineEdit *e : card_widget_->findChildren<QLineEdit *>())
+		if (!e->hasFocus())
+			e->setCursorPosition(0);
 }
 
 void CardRowBuilder::setup_card_widget()
@@ -641,6 +653,7 @@ void CardRowBuilder::fill_rows()
 			  refresh_item]() {
 				 if (rule_rows->size() >= kMaxCardRows)
 					 return;
+				 dock->capture_undo_snapshot(); // wie CSS-"+": eigener Undo-Schritt
 				 const size_t idx = rule_rows->size();
 				 const QString lbl = QStringLiteral("--zeile-%1").arg(idx + 1);
 				 const RuleRowWidgets rw = add_row_edit(lbl, QString());
@@ -656,6 +669,7 @@ void CardRowBuilder::fill_rows()
 			 [dock, card_id, rule_rows, rows_layout, collect_rows, schedule_save, refresh_item]() {
 				 if (rule_rows->size() <= 1)
 					 return;
+				 dock->capture_undo_snapshot();
 				 // Letzte Zeilen-HLayout entfernen (Header-Layout bleibt index 0).
 				 QLayout *row_l = rows_layout->itemAt(rows_layout->count() - 1)->layout();
 				 if (row_l) {
@@ -858,11 +872,10 @@ void CardRowBuilder::make_css_state()
 		tb::logic::RuleSplit split = tb::logic::split_valid_rules(raw, [](const std::string &n) {
 			return textbox_html::sanitize_css_var_name(n);
 		});
-		const QString pend_key = QString::fromStdString(card_id);
 		if (split.pending.empty())
-			dock->m_css_pending.remove(pend_key);
+			dock->state_.pending_style.erase(card_id);
 		else
-			dock->m_css_pending.insert(pend_key, split.pending);
+			dock->state_.pending_style[card_id] = split.pending;
 		c->style = std::move(split.valid);
 		apply_style_rules(*c); // bekannte Farb-/Deckkraft-Regeln auf Felder mappen
 		return true;
@@ -1168,10 +1181,8 @@ void CardRowBuilder::make_css_rule_row_factory()
 		nedit->setFixedWidth(dock->m_split_css_px > 0 ? dock->m_split_css_px
 							      : dock->fontMetrics().averageCharWidth() * 10);
 		nedit->setFixedHeight(fh);
-		// Namensanfang sichtbar — QLineEdit scrollt nach setText zum
-		// Cursor am Ende (lange Namen zeigten nur „-color-text"). Cursor an den
-		// Anfang, auch nach dem Bearbeiten; passt der Name nicht, wird rechts gekappt.
-		nedit->setCursorPosition(0);
+		// Namensanfang auch nach dem Bearbeiten sichtbar (lange Namen zeigten sonst nur
+		// „-color-text"); beim Aufbau erledigt das show_field_starts.
 		QObject::connect(nedit, &QLineEdit::editingFinished, nedit, [nedit]() { nedit->setCursorPosition(0); });
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
@@ -1340,7 +1351,9 @@ void CardRowBuilder::fill_css_rows()
 		seed("--box-y", "px", QString::number(c->box_y) + QStringLiteral("px"));
 		seed("--box-scale", "enum", QString::number(c->box_scale));
 		// Noch unbenannte Zeilen (per "+" angelegt) bleiben bis zur Benennung sichtbar.
-		const auto pend = dock->m_css_pending.value(QString::fromStdString(card_id));
+		const auto pend_it = dock->state_.pending_style.find(card_id);
+		const std::vector<TextboxStyleRule> pend =
+			pend_it != dock->state_.pending_style.end() ? pend_it->second : std::vector<TextboxStyleRule>{};
 		for (const auto &pr : pend)
 			make_rule_row(QString::fromUtf8(pr.name.c_str()),
 				      QString::fromUtf8((pr.type.empty() ? std::string("text") : pr.type).c_str()),
@@ -1366,10 +1379,8 @@ void CardRowBuilder::fill_css_rows()
 			const int w = std::clamp(text_w + chrome + 2, min_w, max_w);
 			if (!dock->tbCardList_ || !dock->tbCardList_->isVisible())
 				dock->m_css_width_stale.insert(QString::fromStdString(card_id));
-			for (const auto &r : *css_rows) {
+			for (const auto &r : *css_rows)
 				r.name_edit->setFixedWidth(w);
-				r.name_edit->setCursorPosition(0);
-			}
 		}
 		refresh_item(); // Zeilen neu gebaut — Item-Höhe neu
 	};
@@ -1378,8 +1389,12 @@ void CardRowBuilder::fill_css_rows()
 
 	QObject::connect(css_add_btn, &QPushButton::clicked, dock,
 			 [dock, card_id, make_rule_row, collect_css, schedule_save]() {
+				 // Eine Zeile anlegen ist ein eigener Undo-Schritt: sonst holte das Undo
+				 // einer spaeteren Aktion (z.B. Import) eine Zeile zurueck, deren Anlegen
+				 // selbst nie rueckgaengig zu machen war.
+				 dock->capture_undo_snapshot();
 				 make_rule_row(QStringLiteral("--"), QStringLiteral("text"), QString());
-				 // collect_css merkt die unbenannte Zeile in m_css_pending vor — der
+				 // collect_css merkt die unbenannte Zeile in state_.pending_style vor — der
 				 // Rebuild baut sie wieder auf (sonst verschwände sie sofort wieder).
 				 if (collect_css())
 					 schedule_save();
@@ -1393,6 +1408,7 @@ void CardRowBuilder::fill_css_rows()
 			 [dock, card_id, css_layout, css_frame, css_rows, collect_css, schedule_save, refresh_item]() {
 				 if (css_rows->empty())
 					 return;
+				 dock->capture_undo_snapshot();
 				 QLayoutItem *it = css_layout->takeAt(css_layout->count() - 1);
 				 // Regelzeilen sind SUB-LAYOUTS — nur `delete it` ließ Kinder als Waisen
 				 // im Frame stapeln (zusammengequetscht/ineinander).
@@ -1477,7 +1493,6 @@ void CardRowBuilder::build_template_group()
 		true); // Figma Group 1 (SVG): eigenes Feld inset_field + accent (QSS-Regel nach tbInBar gewinnt)
 	// Beim Laden: absoluten Pfad im Vorlagen-Ordner auf einfachen Namen normalisieren
 	tpl_edit->setText(normalize_template_id(QString::fromUtf8(card.template_id.c_str())));
-	tpl_edit->setCursorPosition(0);
 	// ToolTip zeigt immer den vollen Pfad (unabhängig von der Anzeige)
 	tpl_edit->setToolTip(QString::fromUtf8(card.template_id.c_str()));
 	tpl_edit->setAccessibleName(

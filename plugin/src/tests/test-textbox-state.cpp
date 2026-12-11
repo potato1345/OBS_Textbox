@@ -1559,6 +1559,61 @@ int main()
 		check(z.scene_records.empty(), "68m. reset() leert scene_records");
 	}
 
+	// 69. Regelzeile per "+" ist ein eigener Undo-Schritt (wie im Dock: capture vor dem
+	// Anlegen). Ein spaeterer Import ersetzt diesen Schritt; sein Undo stellt genau den
+	// Stand vor dem Import her, die Zeile also wieder mit.
+	{
+		TextboxState s;
+		TextboxCard &c = s.add_card();
+		c.rows = {{"--zeile-1", "A"}, {"--zeile-2", "B"}, {"--zeile-3", "C"}};
+		s.undo_capture(); // Zeilen-"+"
+		s.cards[0].rows.push_back({"--zeile-4", ""});
+		s.undo_note_save();
+		check(s.undo_valid() && s.undo_apply() && s.cards[0].rows.size() == 3,
+		      "69a. Undo nach Zeilen-\"+\" entfernt die neue leere Zeile");
+
+		s.cards[0].rows.push_back({"--zeile-4", ""});
+		s.undo_capture(); // Import
+		apply_lines_to_cards(s, {{"X", "Y", "Z"}}, ImportPlacement{0, false}, nullptr);
+		s.undo_note_save();
+		const bool dropped = s.cards[0].rows.empty() && s.cards[0].zeile1 == "X";
+		check(dropped && s.undo_apply() && s.cards[0].rows.size() == 4 && s.cards[0].rows[0].value == "A",
+		      "69b. Undo eines Imports stellt den Stand davor her, samt leerer Zeile");
+	}
+	{
+		// Unbenannte CSS-Zeilen (pending_style) gehoeren zum Undo-Stand.
+		TextboxState s;
+		s.add_card();
+		s.undo_capture(); // CSS-"+"
+		s.pending_style["box1"] = {{"--", "", "text"}};
+		const bool first = s.undo_note_save();
+		check(!first && s.undo_valid() && s.undo_apply() && s.pending_style.empty(),
+		      "69c. Undo nach CSS-\"+\" entfernt die unbenannte Zeile");
+
+		s.pending_style["box1"] = {{"--", "", "text"}};
+		s.undo_capture(); // Import
+		s.cards[0].zeile1 = "X";
+		s.pending_style.clear();
+		s.undo_note_save();
+		check(s.undo_apply() && s.pending_style.count("box1") == 1 && s.cards[0].zeile1.empty(),
+		      "69d. Undo stellt unbenannte Zeilen so her, wie sie vor der Aktion waren");
+
+		s.undo_capture();
+		s.cards[0].zeile1 = "Y";
+		s.undo_note_save();
+		s.pending_style["box1"][0].value = "rot"; // Bearbeitung nur in der unbenannten Zeile
+		check(s.undo_note_save() && !s.undo_available(),
+		      "69e. Bearbeiten einer unbenannten Zeile laesst Undo verfallen");
+
+		const TextboxState before = s;
+		TextboxState r;
+		const std::string err = r.deserialize_json(s.serialize_json());
+		check(err.empty() && r.pending_style.empty() && s.serialize_json().find("\"--\"") == std::string::npos,
+		      "69f. Unbenannte Zeilen landen nie im JSON");
+		s.reset();
+		check(s.pending_style.empty() && before.pending_style.size() == 1, "69g. reset() leert pending_style");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;

@@ -342,11 +342,6 @@ protected:
 	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
 	QHash<QString, bool> m_rows_collapsed;
 	QHash<QString, bool> m_css_collapsed;
-	// Noch unbenannte generelle CSS-Regelzeilen (frisch per "+" angelegt) pro
-	// Karte. Sie stehen NICHT in card.style (kein ungueltiges CSS, kein JSON-
-	// Eintrag), ueberleben aber rebuild_rows; sobald sie einen gueltigen Namen
-	// haben, uebernimmt collect_css sie als echte Regel.
-	QHash<QString, std::vector<TextboxStyleRule>> m_css_pending;
 	// Stil-Bereich (Chevron in der ID-Zeile) pro Karte — ueberlebt
 	// rebuild_rows (sonst klappte jede Section-Umschaltung ihn wieder auf).
 	QHash<QString, bool> m_style_collapsed;

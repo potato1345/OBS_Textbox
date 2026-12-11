@@ -196,11 +196,12 @@ struct TextboxUndoData {
 	std::string active_profile;
 	TextboxSettings settings;
 	std::vector<TextboxQuickProfile> quick_profiles;
+	std::map<std::string, std::vector<TextboxStyleRule>> pending_style;
 
 	bool operator==(const TextboxUndoData &other) const
 	{
 		return cards == other.cards && active_profile == other.active_profile && settings == other.settings &&
-		       quick_profiles == other.quick_profiles;
+		       quick_profiles == other.quick_profiles && pending_style == other.pending_style;
 	}
 };
 
@@ -252,8 +253,12 @@ public:
 	// Wo die Karten-Quellen zuletzt lagen (nur geschrieben, wenn nicht leer).
 	// Bewusst nicht Teil von Undo: es beschreibt die Szenensammlung, nicht die Karten.
 	TextboxSceneRecords scene_records;
+	// Karten-ID -> noch unbenannte CSS-Regelzeilen (frisch per "+"). Nicht in card.style
+	// (kein ungueltiges CSS) und nie im JSON, aber Teil von Undo: sonst holte ein Undo
+	// den Kartenstand zurueck, waehrend die Zeile im Dock einfach stehen blieb.
+	std::map<std::string, std::vector<TextboxStyleRule>> pending_style;
 	// Einstufiges Undo für destruktive Aktionen im Dock (Karten löschen/leeren/
-	// umbenennen/duplizieren, Import, Schnell-Profil, Restore). undo_pre_ ist der
+	// umbenennen/duplizieren, Regelzeilen +/-, Import, Schnell-Profil, Restore). undo_pre_ ist der
 	// Stand VOR der Aktion, undo_post_ der Stand direkt danach (beim ersten
 	// Speichern nach undo_capture() festgehalten). Weicht der aktuelle Stand
 	// später von undo_post_ ab (unabhängige Bearbeitung), verfällt das Undo —

@@ -707,6 +707,7 @@ void TextboxState::reset()
 	settings = TextboxSettings{};
 	quick_profiles.clear();
 	scene_records.clear();
+	pending_style.clear();
 	undo_clear();
 }
 
@@ -717,6 +718,7 @@ TextboxUndoData TextboxState::undo_data() const
 	d.active_profile = active_profile;
 	d.settings = settings;
 	d.quick_profiles = quick_profiles;
+	d.pending_style = pending_style;
 	return d;
 }
 
@@ -788,6 +790,7 @@ bool TextboxState::undo_apply()
 	active_profile = std::move(pre.active_profile);
 	settings = std::move(pre.settings);
 	quick_profiles = std::move(pre.quick_profiles);
+	pending_style = std::move(pre.pending_style);
 	// next_id nie zurücksetzen (IDs werden nicht wiederverwendet), nur anheben.
 	update_next_id_from_cards(cards, next_id);
 	undo_clear();
