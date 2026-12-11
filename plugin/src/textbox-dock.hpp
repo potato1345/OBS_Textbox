@@ -203,8 +203,14 @@ private:
 	// (QDockWidget font-size) im showEvent neu — im Konstruktor ist der
 	// App-Font noch ungepolisht (30px). Diese Methode rechnet tb_icon_sz am
 	// gepolishten Font, resize alle IconSquareButtons/Combos/Edits und baut
-	// die Karten neu. showEvent ruft sie; refreshTheme ebenso.
+	// die Karten neu. Laeuft ueber schedule_layout_pass(); refreshTheme ruft sie direkt.
 	void refresh_icon_sizes();
+	// EIN gebuendelter Layout-Durchlauf im naechsten Event-Loop (Icon-Groessen,
+	// Card-Flucht, gedeckelte Namensbreiten). Ausgeloest von Show/Resize, Font-/
+	// Style-/Polish-/Bildschirmwechsel und Show/Resize der OBS-Referenzknoepfe —
+	// statt fester Nachmess-Timer, die auf langsamen Starts zu frueh kamen.
+	void schedule_layout_pass();
+	bool layout_pass_pending_ = false;
 	void apply_top_row_margins();   // Top-Row-Margins/Combo-Breite nach finaler Groesse
 	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
 	void rebuild_deferred(const std::string &card_id); // Collapse/Add/Delete: Karte neu (naechster Event-Loop)
@@ -231,6 +237,8 @@ protected:
 	// PTZ recalct seine Groesse in resizeEvent — der Dock-Resize occurs erst
 	// nach Theme/Font-Anwendung, also fangt er die vergroesserte Schrift.
 	void resizeEvent(QResizeEvent *event) override;
+	void changeEvent(QEvent *event) override;
+	bool event(QEvent *event) override;
 	// Aktualisiert die beiden Top-Combos (Schnellprofile + Kartensuche).
 	void refresh_top_row();
 	// Aktiviert/deaktiviert den Löschen-Button des Schnellprofil-Combos.

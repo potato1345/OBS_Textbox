@@ -370,32 +370,10 @@ void CardRowBuilder::make_card_callbacks()
 		dock->update_card_list_height();
 		dock->tbCardList_->viewport()->update();
 		// Frisch eingefuegte Widgets (neue Regelzeile) sind erst nach dem
-		// naechsten Event-Loop gepolisht/sichtbar -> sizeHint war noch alt und
-		// die Karte quetschte die Zeilen. Einmal nachmessen; Item ueber das
-		// Widget suchen (ein Rebuild kann das Item inzwischen geloescht haben).
-		// QLayout::addChildWidget zeigt neue Kinder erst per Queued-Call; deshalb
-		// im naechsten Loop UND kurz danach messen.
-		const auto remeasure = [dock, card_widget]() {
-			for (int i = 0; i < dock->tbCardList_->count(); ++i) {
-				QListWidgetItem *it = dock->tbCardList_->item(i);
-				if (dock->tbCardList_->itemWidget(it) != card_widget)
-					continue;
-				card_widget->layout()->activate();
-				card_widget->updateGeometry();
-				QSize sh2 = card_widget->sizeHint();
-				const int vw2 = dock->tbCardList_->width() - tb_metrics::kCardWidthInset;
-				if (vw2 > 0)
-					sh2.setWidth(vw2);
-				if (sh2 != it->sizeHint()) {
-					it->setSizeHint(sh2);
-					dock->update_card_list_height();
-					dock->tbCardList_->viewport()->update();
-				}
-				break;
-			}
-		};
-		QTimer::singleShot(0, card_widget, remeasure);
-		QTimer::singleShot(60, card_widget, remeasure);
+		// naechsten Event-Loop gepolisht/sichtbar -> sizeHint war noch alt. Einmal
+		// gebuendelt nachmessen; spaetere Aenderungen (verzoegertes Show der neuen
+		// Kinder) melden sich per LayoutRequest ueber den Dock-Filter.
+		dock->schedule_item_resync(card_widget);
 	};
 
 	card_id_ = card_id;

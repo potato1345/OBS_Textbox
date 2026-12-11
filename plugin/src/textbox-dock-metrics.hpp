@@ -9,6 +9,7 @@
 
 #include <QMargins>
 
+class QObject;
 class QWidget;
 
 namespace tb::ui {
@@ -123,6 +124,9 @@ int tb_inbar_h(int bar_h);
 // PTZ-Formel mit OBS-Density-Support (Classic/Compact/Normal/Comfortable).
 // Standalone (außerhalb der Klasse) damit alle Widget-Typen im Dock sie nutzen können.
 int tb_icon_sz(const QWidget *w);
+// Widgets, deren Groesse tb_icon_sz abliest (Quellen-Kontrollknoepfe, PTZ). Ihr
+// Show/Resize zeigt, dass OBS die finale Groesse kennt -> Dock-Layout nachziehen.
+bool tb_is_icon_size_reference(const QObject *o);
 
 // Figma Group 1 (SVG-Grundtruth, 1x): Bar-/Combo-/Chip-/Feld-Hoehe des Docks =
 // Theme-Hoehe minus 1 (Density Normal: 30 -> 29; Section-Pill = volle 30).

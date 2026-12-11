@@ -22,6 +22,36 @@ int tb_inbar_h(int bar_h)
 
 } // namespace tb::ui
 
+namespace {
+
+bool is_source_ctrl_button(const QAbstractButton *b)
+{
+	const QString an = b->accessibleName().isEmpty() ? b->text() : b->accessibleName();
+	return b->objectName() == QLatin1String("propertiesButton") ||
+	       b->objectName() == QLatin1String("filterButton") || an.startsWith(QLatin1String("Eigenschaften")) ||
+	       an == QLatin1String("Filter");
+}
+
+bool is_ptz_button(const QObject *o)
+{
+	if (!qobject_cast<const QToolButton *>(o))
+		return false;
+	for (const QObject *p = o->parent(); p; p = p->parent()) {
+		if (qstrcmp(p->metaObject()->className(), "PTZControls") == 0)
+			return true;
+	}
+	return false;
+}
+
+} // namespace
+
+bool tb_is_icon_size_reference(const QObject *o)
+{
+	if (const auto *b = qobject_cast<const QAbstractButton *>(o))
+		return is_source_ctrl_button(b) || is_ptz_button(o);
+	return false;
+}
+
 int tb_icon_sz(const QWidget *w)
 {
 	int floor_sz = 30;
@@ -55,10 +85,7 @@ int tb_icon_sz(const QWidget *w)
 		auto *b = qobject_cast<QAbstractButton *>(t);
 		if (!b || !b->isVisible() || b->width() <= 0)
 			continue;
-		const QString an = b->accessibleName().isEmpty() ? b->text() : b->accessibleName();
-		if (b->objectName() == QLatin1String("propertiesButton") ||
-		    b->objectName() == QLatin1String("filterButton") || an.startsWith(QLatin1String("Eigenschaften")) ||
-		    an == QLatin1String("Filter")) {
+		if (is_source_ctrl_button(b)) {
 			// Text-Knoepfe sind breit; unsere Quadrat-Buttons brauchen
 			// deren VISUELLE Hoehe. OBS malt propertiesButton/filterButton mit ~3px
 			// Margin oben/unten (gemessen: Widget 36px, sichtbar 30px in Density

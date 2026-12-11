@@ -1039,6 +1039,11 @@ bool TextboxDock::eventFilter(QObject *watched, QEvent *event)
 	if (event->type() == QEvent::LayoutRequest && tbCardList_ && watched->isWidgetType() &&
 	    static_cast<QWidget *>(watched)->parentWidget() == tbCardList_->viewport())
 		schedule_item_resync(static_cast<QWidget *>(watched));
+	// OBS legt die Quellen-Knoepfe/PTZ erst nach dem Dock fertig aus; ihre
+	// Groesse bestimmt tb_icon_sz (App-weiter Filter, daher hier sichtbar).
+	if ((event->type() == QEvent::Show || event->type() == QEvent::Resize) && watched->isWidgetType() &&
+	    tb_is_icon_size_reference(watched))
+		schedule_layout_pass();
 	if (watched == profil_select_ && profil_select_ &&
 	    (event->type() == QEvent::Resize || event->type() == QEvent::Show))
 		position_profil_del_btn();
@@ -1136,7 +1141,7 @@ void TextboxDock::rebuild_rows()
 	update_card_list_height();
 	refresh_top_row();
 	// Scrollbar kann nach Rebuild ein-/ausblenden -> Card-Flucht neu messen.
-	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	schedule_layout_pass();
 }
 
 void TextboxDock::rebuild_rows_keep_scroll()
@@ -1221,19 +1226,39 @@ void TextboxDock::showEvent(QShowEvent *event)
 		}
 	}
 	refresh_icon_sizes();
-	// Theme-Font propagiert erst nach dem ersten Show — ein
-	// spaeter Check fangt die PTZ-Groesse (48px) verlaesslich.
-	QTimer::singleShot(500, this, &TextboxDock::refresh_icon_sizes);
-	QTimer::singleShot(2000, this, &TextboxDock::refresh_icon_sizes);
-	QTimer::singleShot(4000, this, &TextboxDock::refresh_icon_sizes);
-	// Dock-Toggle (aus-/einblenden) — Baender+Panel sofort im naechsten
-	// Event-Loop an die Card-Flucht, nicht erst nach 500 ms (kein Layoutrest).
+	// Spaetere Groessen (Theme-Font, Quellen-Knoepfe) kommen ueber die Events in
+	// eventFilter/changeEvent/event; hier nur der Durchlauf nach dem Show-Layout.
+	schedule_layout_pass();
+}
+
+void TextboxDock::schedule_layout_pass()
+{
+	if (layout_pass_pending_)
+		return;
+	layout_pass_pending_ = true;
 	QTimer::singleShot(0, this, [this] {
+		layout_pass_pending_ = false;
+		refresh_icon_sizes();
 		apply_top_row_margins();
 		refresh_stale_css_widths();
 	});
-	QTimer::singleShot(500, this, [this] { apply_top_row_margins(); });
-	QTimer::singleShot(2000, this, [this] { apply_top_row_margins(); });
+}
+
+void TextboxDock::changeEvent(QEvent *event)
+{
+	QFrame::changeEvent(event);
+	// Theme-/Density-Wechsel aendert Font und Style des Docks -> Groessen neu.
+	if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+		schedule_layout_pass();
+}
+
+bool TextboxDock::event(QEvent *event)
+{
+	// Neu-Polish (Stylesheet) oder Wechsel auf einen Bildschirm mit anderer
+	// Skalierung: gleiche Nachmessung wie bei Font/Style.
+	if (event->type() == QEvent::PolishRequest || event->type() == QEvent::ScreenChangeInternal)
+		schedule_layout_pass();
+	return QFrame::event(event);
 }
 
 void TextboxDock::apply_top_row_margins()
@@ -1291,10 +1316,7 @@ void TextboxDock::resizeEvent(QResizeEvent *event)
 {
 	QWidget::resizeEvent(event);
 	refresh_icon_sizes(); // Idempotenz ueber m_icon_sz_applied
-	QTimer::singleShot(0, this, [this] {
-		apply_top_row_margins();
-		refresh_stale_css_widths();
-	});
+	schedule_layout_pass();
 }
 
 void TextboxDock::refresh_stale_css_widths()
@@ -1429,7 +1451,7 @@ void TextboxDock::rebuild_card(const std::string &card_id)
 	delete tbCardList_->takeItem(row);
 	create_row_item(*card, row);
 	update_card_list_height();
-	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	schedule_layout_pass();
 	if (vb) {
 		vb->setValue(keep);
 		// Die neue Content-Hoehe kommt erst mit dem naechsten Layout-Durchlauf an.
@@ -1475,7 +1497,7 @@ void TextboxDock::apply_card_order()
 	for (int idx : *moves)
 		create_row_item(state_.cards[static_cast<std::size_t>(idx)], idx);
 	update_card_list_height();
-	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	schedule_layout_pass();
 	if (vb) {
 		vb->setValue(keep);
 		QTimer::singleShot(0, this, [vb, keep] {
