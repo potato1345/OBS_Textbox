@@ -84,8 +84,6 @@ if(ENABLE_QT)
       src/widgets/tb-buttons.cpp
       src/widgets/tb-row-sort.hpp
       src/widgets/tb-row-sort.cpp
-      src/textbox-render.hpp
-      src/textbox-render.cpp
   )
 endif()
 
@@ -200,10 +198,8 @@ add_test(NAME textbox-ai COMMAND textbox-ai-tests)
 
 if(ENABLE_QT)
   add_executable(
-    textbox-render-tests
-    tests/render/test-textbox-render.cpp
-    src/textbox-render.cpp
-    src/textbox-render.hpp
+    textbox-html-integration-tests
+    src/tests/test-textbox-html-integration.cpp
     src/textbox-html.cpp
     src/textbox-html.hpp
     src/textbox-state.cpp
@@ -212,18 +208,17 @@ if(ENABLE_QT)
     src/textbox-textfmt.hpp
   )
   target_compile_definitions(
-    textbox-render-tests
+    textbox-html-integration-tests
     PRIVATE
       TEXTBOX_TEST_NO_OBS
       TEXTBOX_DEV_REPO_PATH="${CMAKE_CURRENT_SOURCE_DIR}/data/index.html"
   )
   target_include_directories(
-    textbox-render-tests
+    textbox-html-integration-tests
     PRIVATE $<TARGET_PROPERTY:OBS::libobs,INTERFACE_INCLUDE_DIRECTORIES>
   )
-  target_link_libraries(textbox-render-tests PRIVATE Qt6::Core Qt6::Gui nlohmann_json::nlohmann_json)
-  add_test(NAME textbox-render COMMAND textbox-render-tests)
-  set_tests_properties(textbox-render PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  target_link_libraries(textbox-html-integration-tests PRIVATE Qt6::Core nlohmann_json::nlohmann_json)
+  add_test(NAME textbox-html-integration COMMAND textbox-html-integration-tests)
 
   add_executable(
     test-textbox-html
@@ -287,20 +282,12 @@ if(ENABLE_QT)
 
   if(WIN32)
     add_custom_command(
-      TARGET textbox-render-tests
+      TARGET textbox-html-integration-tests
       POST_BUILD
       COMMAND
         "${CMAKE_COMMAND}" -E copy_if_different
-        $<TARGET_RUNTIME_DLLS:textbox-render-tests>
-        "$<TARGET_FILE_DIR:textbox-render-tests>"
-      COMMAND
-        "${CMAKE_COMMAND}" -E make_directory
-        "$<TARGET_FILE_DIR:textbox-render-tests>/platforms"
-      COMMAND
-        "${CMAKE_COMMAND}" -E copy_if_different
-        "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
-        "$<TARGET_FILE:Qt6::QMinimalIntegrationPlugin>"
-        "$<TARGET_FILE_DIR:textbox-render-tests>/platforms"
+        $<TARGET_RUNTIME_DLLS:textbox-html-integration-tests>
+        "$<TARGET_FILE_DIR:textbox-html-integration-tests>"
       COMMAND_EXPAND_LISTS
     )
     add_custom_command(
@@ -346,7 +333,7 @@ if(MSVC)
     textbox-icons-tests
     textbox-import-tests
     textbox-ai-tests
-    textbox-render-tests
+    textbox-html-integration-tests
     test-textbox-html
     test-textbox-templates
     textbox-dock-logic-tests

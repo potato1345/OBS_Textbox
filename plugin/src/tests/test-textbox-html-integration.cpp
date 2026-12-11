@@ -17,39 +17,21 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
 /*
- * test-textbox-render.cpp — Rendering- und HTML-Integrationstests (v3).
+ * test-textbox-html-integration.cpp — HTML-Integrationstests.
  *
  * Diese Suite prüft:
- *   - Qt6-Headless-Rendering (offscreen) mit render_card() und Pixel-Exaktheit
- *     (box_color, box_opacity, text_color, text_opacity, Rundung).
  *   - HTML-Generatoren card_html(), build_inject_css(), render_card_html()
  *     inkl. Template-Integration, Regenbogen-CSS, Live-Update-Listener.
  *   - escape-Tests, write_card()-Output, normalize_anim_src() mit Data-URIs,
  *     MIME-Typen, percent-Encoding und Video-Kopie.
  *   - build_inject_css() mit echten Anim-State-Werten und Defaults.
- *
- * Abhängigkeit: Qt6 wird via FetchContent aus dem Build-System bezogen
- * (CMake find_package(Qt6) + fetch_add_content). Der Render-Test läuft
- * nur, wenn Qt6 aufgelöst werden kann.
- *
- * Layout-Bounds-Checks (Pixel-Positionen wie (600,40)) sind aktiv, weil
- * die OBS-Textbox auf eine feste Leinwand von 800×400 rendert — jede
- * Änderung am CSS-Layout würde die Pixel-Koordinaten verschieben.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
 #define _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
 #endif
 
-#include "../../src/textbox-html.hpp"
-#include "../../src/textbox-render.hpp"
-
-#include <QColor>
-#include <QFileInfo>
-#include <QGuiApplication>
-#include <QImage>
-#include <QLibraryInfo>
-#include <QString>
+#include "../textbox-html.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -75,148 +57,10 @@ void check(bool cond, const char *name, const std::string &detail = "")
 	}
 }
 
-// Hilfsfunktion: Zählt exakte Pixel einer bestimmten Farbe (ARGB) im gesamten Bild.
-// Wird für Text-Sichtbarkeitstests verwendet: prüft ob Text tatsächlich gerendert wurde.
-int count_exact_pixels(const QImage &img, QRgb target)
-{
-	int count = 0;
-	for (int y = 0; y < img.height(); ++y) {
-		const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
-		for (int x = 0; x < img.width(); ++x) {
-			if (line[x] == target)
-				++count;
-		}
-	}
-	return count;
-}
-
 } // namespace
 
-int main(int argc, char *argv[])
+int main()
 {
-	// Qt6-Offscreen-Rendering: QT_QPA_PLATFORM=offscreen erzwingt headlesses Rendern
-	// ohne X11/Wayland/Windows-GUI. Falls qoffscreen.dll fehlt (z. B. minimales
-	// obs-deps-qt6-Paket), fällt Render auf Windows-QPA zurück, der QImage dennoch
-	// headless erzeugen kann.
-	// Layout-Bounds-Checks sind aktiv, weil render_card() eine feste 800x400-Leinwand
-	// verwendet — feste Pixel-Koordinaten wie (600,40) prüfen die CSS-Korrektheit.
-	qputenv("QT_QPA_PLATFORM", "offscreen");
-#ifdef _WIN32
-	// Falls das minimale obs-deps-qt6-Paket kein qoffscreen.dll enthält,
-	// auf das vorhandene Windows-QPA-Plugin zurückfallen (rendert QImage ebenfalls headless).
-	const QString offscreen_dll =
-		QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/platforms/qoffscreen.dll");
-	if (!QFileInfo::exists(offscreen_dll)) {
-		qputenv("QT_QPA_PLATFORM", "windows");
-	}
-#endif
-
-	QGuiApplication app(argc, argv);
-
-	// 1. Volle Karte (box #ffffff/255): Pixel (600,40) == box_color @ box_opacity
-	{
-		TextboxCard c;
-		c.id = "box1";
-		c.zeile1 = "467";
-		c.zeile2 = "1+3";
-		c.zeile3 = "Abschluss";
-		c.box_color = "#ffffff";
-		c.box_opacity = 255;
-		c.text_color = "#000000";
-		c.text_opacity = 255;
-
-		const QImage img = render_card(c, 0.0);
-		check(img.width() == 800 && img.height() == 400 && img.format() == QImage::Format_ARGB32,
-		      "1a. Volle Karte: Format 800x400 ARGB32");
-		check(img.pixel(600, 40) == qRgba(255, 255, 255, 255),
-		      "1. Volle Karte (box #ffffff/255): Pixel (600,40) == box_color @ box_opacity");
-
-		// 2. Rundung: Pixel (2,2) alpha == 0 (außerhalb des 24-px-Radii)
-		check(qAlpha(img.pixel(2, 2)) == 0, "2. Rundung: Pixel (2,2) alpha == 0 (außerhalb des 24-px-Radii)");
-	}
-
-	// 3. box_opacity=0: Pixel (600,40) alpha == 0
-	{
-		TextboxCard c;
-		c.zeile1 = "467";
-		c.zeile2 = "1+3";
-		c.zeile3 = "Abschluss";
-		c.box_color = "#ffffff";
-		c.box_opacity = 0;
-		c.text_color = "#000000";
-		c.text_opacity = 255;
-
-		const QImage img = render_card(c, 0.0);
-		check(qAlpha(img.pixel(600, 40)) == 0, "3. box_opacity=0: Pixel (600,40) alpha == 0");
-	}
-
-	// 4. Leere Karte (alle zeilen ""): Box bleibt sichtbar (Pixel (600,40) == box_color)
-	{
-		TextboxCard c;
-		c.zeile1 = "";
-		c.zeile2 = "";
-		c.zeile3 = "";
-		c.box_color = "#ffffff";
-		c.box_opacity = 255;
-
-		const QImage img = render_card(c, 0.0);
-		check(img.pixel(600, 40) == qRgba(255, 255, 255, 255),
-		      "4. Leere Karte (alle zeilen \"\"): Box bleibt sichtbar (Pixel (600,40) == box_color)");
-	}
-
-	// 5. Text vorhanden: zeile3 "Abschluss" -> es existiert >=1 Pixel mit Farbe == text_color
-	{
-		TextboxCard c;
-		c.zeile3 = "Abschluss";
-		c.text_color = "#000000";
-		c.text_opacity = 255;
-		c.box_color = "#ffffff";
-		c.box_opacity = 255;
-
-		const QImage img = render_card(c, 0.0);
-		const int matches = count_exact_pixels(img, qRgba(0, 0, 0, 255));
-		check(matches >= 1, "5. Text vorhanden: zeile3 \"Abschluss\" -> >=1 Pixel mit Farbe == text_color",
-		      "matches=" + std::to_string(matches));
-	}
-
-	// 6. text_opacity=0: es existiert KEIN Pixel == text_color (Text unsichtbar)
-	{
-		TextboxCard c;
-		c.zeile3 = "Abschluss";
-		c.text_color = "#000000";
-		c.text_opacity = 0;
-		c.box_color = "#ffffff";
-		c.box_opacity = 255;
-
-		const QImage img = render_card(c, 0.0);
-		int text_matches = 0;
-		for (int y = 0; y < img.height(); ++y) {
-			const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
-			for (int x = 0; x < img.width(); ++x) {
-				const QRgb px = line[x];
-				if (qAlpha(px) > 0 && qRed(px) == 0 && qGreen(px) == 0 && qBlue(px) == 0)
-					++text_matches;
-			}
-		}
-		check(text_matches == 0, "6. text_opacity=0: es existiert KEIN Pixel == text_color (Text unsichtbar)",
-		      "text_matches=" + std::to_string(text_matches));
-	}
-
-	// 7. text_color rot (#ff0000) -> >=1 roter Text-Pixel
-	{
-		TextboxCard c;
-		c.zeile3 = "Abschluss";
-		c.text_color = "#ff0000";
-		c.text_opacity = 255;
-		c.box_color = "#ffffff";
-		c.box_opacity = 255;
-
-		const QImage img = render_card(c, 0.0);
-		const int red_matches = count_exact_pixels(img, qRgba(255, 0, 0, 255));
-		check(red_matches >= 1, "7. text_color rot (#ff0000) -> >=1 roter Text-Pixel",
-		      "red_matches=" + std::to_string(red_matches));
-	}
-
 	// 8. HTML-Generator (M2a-Browser): box13 / "GL 290" / "1-4" / "Großer Glaube", #000000 / #ffffff, Opacity 255
 	{
 		TextboxCard c;
@@ -688,6 +532,6 @@ int main(int argc, char *argv[])
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;
 	}
-	std::cout << "All render & HTML checks passed.\n";
+	std::cout << "All HTML integration checks passed.\n";
 	return 0;
 }
