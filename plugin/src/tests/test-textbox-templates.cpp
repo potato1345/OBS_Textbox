@@ -496,10 +496,6 @@ int main()
 		      "12c. badge: CSS-Regel --tb-max-width wird nach dem Vorlagen-CSS injiziert", html.substr(0, 200));
 	}
 
-	if (g_failures > 0) {
-		std::cerr << g_failures << " check(s) failed.\n";
-		return 1;
-	}
 	// 8) kontextabhaengiges Token-Escape (CSS-String vs. HTML)
 	{
 		const std::string tdir = textbox_html::templates_dir();
@@ -514,9 +510,9 @@ int main()
 		const std::string html = textbox_html::render_template_html(c, "escape_test.html", false);
 		check(html.find("A\"; color: red") == std::string::npos,
 		      "8a. CSS-Kontext: rohes Quote bleibt in der CSS-String", html);
-		check(html.find("--zeile-1: \"A\\\"; color: red; --evil: \\\"B<script>\";") != std::string::npos,
+		check(html.find("--zeile-1: \"A\\\"; color: red; --evil: \\\"B\\3c script\\3e \";") != std::string::npos,
 		      "8b. CSS-Kontext: Token ist CSS-escaped", html);
-		check(html.find("<p>A&quot; color: red; --evil: &quot;B&lt;script&gt;</p>") != std::string::npos,
+		check(html.find("<p>A&quot;; color: red; --evil: &quot;B&lt;script&gt;</p>") != std::string::npos,
 		      "8c. HTML-Kontext: Token ist HTML-escaped", html);
 
 		std::error_code ec;
@@ -550,6 +546,10 @@ int main()
 		std::filesystem::remove(outside, ec);
 	}
 
+	if (g_failures > 0) {
+		std::cerr << g_failures << " check(s) failed.\n";
+		return 1;
+	}
 	std::cout << "All test-textbox-templates checks passed.\n";
 	return 0;
 }
