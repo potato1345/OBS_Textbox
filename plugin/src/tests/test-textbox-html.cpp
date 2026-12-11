@@ -593,9 +593,12 @@ int main()
 		using textbox_html::is_card_html_path;
 		const std::string dir = "C:/Users/x/obs-studio/plugin_config/textbox-studio/cards";
 		check(is_card_html_path(dir + "/box1.html", dir), "11a. Karten-HTML im cards-Ordner");
+#ifdef _WIN32
+		// Nur Windows: dort sind Backslashes Trenner und Pfade ohne Groß-/Kleinschreibung.
 		check(is_card_html_path("c:\\users\\X\\obs-studio\\plugin_config\\textbox-studio\\cards\\Box1.HTML",
 					dir),
 		      "11b. Backslashes und andere Schreibweise");
+#endif
 		check(is_card_html_path(dir + "/../cards/box1.html", dir), "11c. lexikalisch normalisiert");
 		check(is_card_html_path("D:/portable/config/obs-studio/plugin_config/textbox-studio/cards/box2.html",
 					dir),
