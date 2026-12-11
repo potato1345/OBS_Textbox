@@ -61,8 +61,9 @@ Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
    Anweisung an die AI kommt aus der **Master-Prompt-Datei** (Einstellungen › AI-Import). Ohne Datei
    gilt eine neutrale Standardanweisung; das JSON-Ausgabeformat hängt das Plugin immer selbst an,
    damit ein eigener Prompt das Einlesen nicht brechen kann. Ohne API-Key oder wenn der Anbieter
-   nicht erreichbar ist, greift ein einfacher lokaler Offline-Parser; der Grund steht in der
-   Statuszeile.
+   nicht erreichbar ist, greift die **Offline-Analyse (ungenau)**: ein heuristischer Parser, der
+   Einträge anhand von Zeilenmustern rät. Die Vorschau ist dann so beschriftet; scheitert die AI,
+   nennt die Statuszeile das und den Grund. Ergebnis vor dem Übernehmen prüfen.
 
 Ein Beispiel-Prompt für Gottesdienst-Ablaufpläne liegt im Plugin-Datenordner unter
 `examples/ablaufplan-master-prompt.md` (im Repo: `plugin/data/examples/`). Er ist nicht aktiv,

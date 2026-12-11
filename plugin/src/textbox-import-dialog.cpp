@@ -745,7 +745,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ai_key_edit->setEchoMode(QLineEdit::Password);
 	ai_key_edit->setAccessibleName(QStringLiteral("%1 API-Key").arg(pname));
 	ai_key_edit->setPlaceholderText(
-		pinfo.key_required ? QStringLiteral("%1 API-Key (leer = lokale Offline-Analyse)").arg(pname)
+		pinfo.key_required ? QStringLiteral("%1 API-Key (leer = Offline-Analyse, ungenau)").arg(pname)
 				   : QStringLiteral("optional"));
 	/* Ui4: kein Auge-Emoji — natives Text-Toggle (OBS-Style: Text, kein Glyph). */
 	auto *ai_key_toggle = new QPushButton(QStringLiteral("Key zeigen"), ai_key_box);
@@ -796,7 +796,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	const bool needs_key = pinfo.key_required;
 	auto *ai_status_lbl = new QLabel(ai_group);
 	if (needs_key && prefilled_key.empty()) {
-		ai_status_lbl->setText(QStringLiteral("Kein API-Key – lokale Offline-Analyse") +
+		ai_status_lbl->setText(QStringLiteral("Kein API-Key – Offline-Analyse ohne AI (ungenau)") +
 				       (key_res.err.empty()
 						? QString()
 						: QStringLiteral(" (%1)").arg(QString::fromUtf8(key_res.err.c_str()))));
@@ -812,7 +812,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 
 	connect(ai_key_edit, &QLineEdit::textChanged, &dlg, [ai_status_lbl, needs_key](const QString &txt) {
 		if (needs_key && txt.trimmed().isEmpty()) {
-			ai_status_lbl->setText(QStringLiteral("Kein API-Key – lokale Offline-Analyse"));
+			ai_status_lbl->setText(QStringLiteral("Kein API-Key – Offline-Analyse ohne AI (ungenau)"));
 		} else {
 			ai_status_lbl->setText(QStringLiteral("Bereit für AI-Import."));
 		}
@@ -1302,6 +1302,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 
 		textbox_ai::AiResult ai_res;
 		std::string fatal_err;
+		// Der Offline-Parser rät anhand von Zeilenmustern; das muss in der Vorschau sichtbar sein.
+		bool offline = false;
 
 		try {
 			std::string ext_err;
@@ -1330,24 +1332,26 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 					blog(LOG_INFO, "[textbox] AI-Import: Wechsle auf Offline-Fallback-Parser (%s)",
 					     llm_ex.what());
 					post_progress(std::string(info.display_name) +
-						      " nicht nutzbar – nutze lokalen Offline-Parser...");
+						      " nicht nutzbar – nutze Offline-Analyse (ungenau) ...");
 					auto local_items = offline_document_items(text);
 					if (local_items.empty())
 						throw std::runtime_error(llm_ex.what());
 					ai_res.items = std::move(local_items);
-					ai_res.model_label = "Offline-Fallback";
+					ai_res.model_label = "Offline-Analyse (ungenau, AI fehlgeschlagen)";
+					offline = true;
 					ai_res.notice = llm_ex.what();
 				}
 			} else {
 				blog(LOG_INFO, "[textbox] AI-Import: Verwende lokalen Offline-Parser");
-				post_progress("Kein API-Key – lokale Offline-Analyse");
+				post_progress("Kein API-Key – Offline-Analyse ohne AI (ungenau)");
 				auto local_items = offline_document_items(text);
 				if (local_items.empty()) {
 					throw std::runtime_error(
 						"Weder API-Key vorhanden noch konnte der lokale Parser Einträge erkennen.");
 				}
 				ai_res.items = std::move(local_items);
-				ai_res.model_label = "Lokal (ohne API-Key)";
+				ai_res.model_label = "Offline-Analyse (ungenau, ohne API-Key)";
+				offline = true;
 			}
 
 			if (*cancel)
@@ -1377,7 +1381,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			return;
 
 		gui->post([cancel, self_ptr, dlg_ptr, set_jobs_enabled, ai_status_lbl, error_lbl, ai_preview_group,
-			   ai_source_lbl, ai_table, pending_ai_res, ai_opts, ai_res = std::move(ai_res),
+			   ai_source_lbl, ai_table, pending_ai_res, ai_opts, offline, ai_res = std::move(ai_res),
 			   fatal_err = std::move(fatal_err)]() mutable {
 			if (*cancel || !self_ptr || !dlg_ptr)
 				return;
@@ -1393,8 +1397,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			}
 
 			*pending_ai_res = std::move(ai_res);
-			const QString src_tag = QStringLiteral("AI-Import (%1)")
-							.arg(QString::fromUtf8(pending_ai_res->model_label.c_str()));
+			const QString label_q = QString::fromUtf8(pending_ai_res->model_label.c_str());
+			const QString src_tag = offline ? label_q : QStringLiteral("AI-Import (%1)").arg(label_q);
 			ai_source_lbl->setText(src_tag);
 
 			ai_table->setRowCount(static_cast<int>(pending_ai_res->items.size()));
@@ -1412,9 +1416,22 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
 						 .arg(pending_ai_res->items.size())
 						 .arg(src_tag);
-			if (!pending_ai_res->notice.empty())
+			if (offline && !pending_ai_res->notice.empty()) {
+				// Fallback nach AI-Fehler: deutlich sagen, dass die Einträge nur geraten sind.
+				ok_msg = QStringLiteral(
+						 "AI fehlgeschlagen – stattdessen Offline-Analyse (ungenau) verwendet, "
+						 "bitte die %1 Einträge der Vorschau prüfen. Grund: %2")
+						 .arg(pending_ai_res->items.size())
+						 .arg(QString::fromUtf8(pending_ai_res->notice.c_str()));
+				self_ptr->set_dock_status(
+					QStringLiteral("AI fehlgeschlagen – Offline-Analyse (ungenau) verwendet"),
+					false);
+			} else if (offline) {
+				ok_msg += QStringLiteral(" – bitte prüfen");
+			} else if (!pending_ai_res->notice.empty()) {
 				ok_msg += QStringLiteral(" – Grund: %1")
 						  .arg(QString::fromUtf8(pending_ai_res->notice.c_str()));
+			}
 			ai_status_lbl->setText(ok_msg);
 		});
 	}).detach();
