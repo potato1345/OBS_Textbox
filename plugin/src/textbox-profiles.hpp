@@ -15,7 +15,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <initializer_list>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 /**
@@ -44,6 +47,68 @@ inline constexpr size_t kMaxCardRows = 8;
 
 // Standard-Labels der klassischen drei Zeilen.
 inline const char *kTextboxRowLabels[3] = {"--zeile-1", "--zeile-2", "--zeile-3"};
+
+/**
+ * Ein Import-Eintrag (eine Karte): beliebig viele Werte in Quellreihenfolge, optional
+ * mit Namen (Spaltenkopf, JSON-Schlüssel, Fragetitel, AI-Feld). Kein fester Aufbau:
+ * welche Zeile ein Wert bekommt, entscheidet beim Übernehmen die Karte selbst
+ * (Zeilen gleichen Namens zuerst, dann der Reihe nach).
+ */
+struct ImportEntry {
+	std::vector<std::string> values;
+	std::vector<std::string> keys; // gleich lang wie values oder leer (ohne Namen)
+
+	ImportEntry() = default;
+	ImportEntry(std::initializer_list<std::string> v) : values(v) {}
+	explicit ImportEntry(std::vector<std::string> v, std::vector<std::string> k = {})
+		: values(std::move(v)),
+		  keys(std::move(k))
+	{
+	}
+
+	// Wert i oder leer (Einträge sind unterschiedlich lang).
+	const std::string &operator[](std::size_t i) const
+	{
+		static const std::string kEmpty;
+		return i < values.size() ? values[i] : kEmpty;
+	}
+	const std::string &key(std::size_t i) const
+	{
+		static const std::string kEmpty;
+		return i < keys.size() ? keys[i] : kEmpty;
+	}
+	bool has_text() const
+	{
+		return std::any_of(values.begin(), values.end(), [](const std::string &v) { return !v.empty(); });
+	}
+	// Gleich, wenn die Werte gleich sind; leere Werte am Ende zählen nicht, Namen auch nicht
+	// (sie steuern nur die Zuordnung).
+	bool operator==(const ImportEntry &other) const
+	{
+		std::size_t a = values.size(), b = other.values.size();
+		while (a > 0 && values[a - 1].empty())
+			--a;
+		while (b > 0 && other.values[b - 1].empty())
+			--b;
+		return a == b && std::equal(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(a),
+					    other.values.begin());
+	}
+	bool operator!=(const ImportEntry &other) const { return !(*this == other); }
+};
+
+// Vergleichsform eines Zeilen- oder Feldnamens: Kleinbuchstaben (ASCII), nur Buchstaben
+// und Ziffern ("--Zeile-1", "Zeile 1", "zeile1" -> "zeile1"; UTF-8 bleibt erhalten).
+inline std::string normalize_field_key(const std::string &name)
+{
+	std::string out;
+	for (unsigned char c : name) {
+		if (c >= 0x80)
+			out.push_back(static_cast<char>(c));
+		else if (std::isalnum(c))
+			out.push_back(static_cast<char>(std::tolower(c)));
+	}
+	return out;
+}
 
 /**
  * Karten-Farbprofil mit Text-/Box-Farben, Eckfarben, Deckkräften und Regenbogen-Option.

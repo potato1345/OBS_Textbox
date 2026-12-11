@@ -1105,12 +1105,16 @@ int main()
 		const std::string id0 = st.cards[0].id;
 		apply_points_to_cards(st, {{"1", "2", "3"}},
 				      [](const TextboxCard &c, std::size_t i) { return i == 1 && c.zeile1 == "a1"; });
-		check(st.cards.size() == 3 && st.cards[0].id == id0 && st.cards[0].zeile1 == "1" &&
-			      st.cards[0].zeile3 == "3" && st.cards[0].rows.empty() && !st.cards[0].cleared,
-		      "57a. apply_points: Karte 0 bekommt den Punkt, rows leer, Leeren aufgehoben");
-		check(st.cards[1].zeile1 == "a1" && st.cards[1].zeile2.empty() && st.cards[1].rows.empty() &&
-			      st.cards[2].zeile1.empty() && st.cards[2].zeile3.empty(),
-		      "57b. apply_points: ueberzaehlige Karten geleert, zeile1 nur per keep_zeile1");
+		// Die Karte hat eine eigene Zeile: ihr Aufbau bleibt, Überzähliges wird angehängt.
+		check(st.cards.size() == 3 && st.cards[0].id == id0 && st.cards[0].rows.size() == 1 &&
+			      st.cards[0].rows[0].label == "--zeile-1" && st.cards[0].rows[0].value == "1 · 2 · 3" &&
+			      st.cards[0].zeile1 == "1 · 2 · 3" && st.cards[0].zeile3.empty() && !st.cards[0].cleared,
+		      "57a. apply_points: Karte 0 bekommt den Eintrag, Zeilen-Aufbau bleibt, Leeren aufgehoben");
+		check(st.cards[1].zeile1 == "a1" && st.cards[1].zeile2.empty() && st.cards[1].rows.size() == 1 &&
+			      st.cards[1].rows[0].value == "r" && st.cards[2].zeile1.empty() &&
+			      st.cards[2].zeile3.empty() && st.cards[2].rows.size() == 1 &&
+			      st.cards[2].rows[0].value.empty(),
+		      "57b. apply_points: ueberzaehlige Karten geleert (Zeilen-Namen bleiben), zeile1 per keep_zeile1");
 		const int before = st.next_id;
 		apply_points_to_cards(st, {{"x", "", ""}, {"y", "", ""}, {"z", "", ""}, {"w", "", ""}, {"v", "", ""}},
 				      nullptr);
@@ -1399,8 +1403,9 @@ int main()
 		const TextboxCard a0 = a.cards[0];
 		const TextboxCard a3 = a.cards[3];
 		apply_lines_to_cards(a, {{"n1", "", ""}, {"n2", "x", "y"}}, ImportPlacement{1, false}, nullptr);
-		check(a.cards.size() == 4 && a.cards[0] == a0 && a.cards[1].zeile1 == "n1" && a.cards[1].rows.empty() &&
-			      a.cards[2].zeile2 == "x" && a.cards[2].zeile3 == "y" && a.cards[3] == a3,
+		check(a.cards.size() == 4 && a.cards[0] == a0 && a.cards[1].zeile1 == "n1" &&
+			      a.cards[1].rows.size() == 1 && a.cards[1].rows[0].value == "n1" &&
+			      a.cards[2].rows[0].value == "n2 · x · y" && a.cards[3] == a3,
 		      "66a. Platzierung ab Karte 2: Karte davor und Karte dahinter unveraendert");
 
 		TextboxState b = make_state(4);
@@ -1408,7 +1413,8 @@ int main()
 		apply_lines_to_cards(b, {{"n1", "", ""}}, ImportPlacement{1, true},
 				     [](const TextboxCard &c, std::size_t i) { return i == 3 && c.zeile1 == "alt3"; });
 		check(b.cards[0] == b0 && b.cards[1].zeile1 == "n1" && b.cards[2].zeile1.empty() &&
-			      b.cards[2].zeile2.empty() && b.cards[2].rows.empty() && b.cards[3].zeile1 == "alt3" &&
+			      b.cards[2].zeile2.empty() && b.cards[2].rows.size() == 1 &&
+			      b.cards[2].rows[0].value.empty() && b.cards[3].zeile1 == "alt3" &&
 			      b.cards[3].zeile3.empty(),
 		      "66b. Restliche Karten leeren: nur hinter dem Bereich, Karte davor bleibt, keep_zeile1 gilt");
 
@@ -1434,6 +1440,56 @@ int main()
 		apply_lines_to_cards(f, {{"k", "", ""}}, ImportPlacement{0, true}, nullptr);
 		check(e.cards == f.cards && e.cards[1].zeile1.empty() && e.cards[2].zeile1.empty(),
 		      "66e. Frueheres Verhalten (ab Karte 1, Rest leeren) bleibt erreichbar");
+	}
+
+	// 66f-k. Zuordnung über Namen, Aufbau aus der Karte, neue Karten wie die letzte
+	{
+		TextboxState st;
+		st.cards.clear();
+		st.next_id = 1;
+		TextboxCard &k = st.add_card();
+		k.rows = {{"--titel", "alt"}, {"--sprecher", "alt"}, {"--zeit", "alt"}};
+		k.template_id = "lower-third";
+		k.style = {{"--farbe", "#ff0000", "hex"}};
+		// Spalten in anderer Reihenfolge und mit anderer Schreibweise als die Kartenzeilen.
+		apply_lines_to_cards(st,
+				     {ImportEntry({"10:00", "Begrüßung", "Anna", "Notiz"},
+						  {"Zeit", "Titel", "Sprecher", "Bemerkung"}),
+				      ImportEntry({"10:05", "Lied"}, {"zeit", "TITEL"})},
+				     ImportPlacement{0, false}, nullptr);
+		const TextboxCard &c0 = st.cards[0];
+		check(c0.rows.size() == 3 && c0.rows[0].value == "Begrüßung" && c0.rows[1].value == "Anna" &&
+			      c0.rows[2].value == "10:00 · Notiz" && c0.template_id == "lower-third",
+		      "66f. Werte per Namen in gleichnamige Zeilen, Rest an die letzte Zeile, Vorlage bleibt",
+		      c0.rows[2].value);
+		const TextboxCard &c1 = st.cards.size() > 1 ? st.cards[1] : c0;
+		check(st.cards.size() == 2 && c1.id != c0.id && c1.template_id == "lower-third" &&
+			      c1.style == c0.style && c1.rows.size() == 3 && c1.rows[0].label == "--titel" &&
+			      c1.rows[0].value == "Lied" && c1.rows[1].value.empty() && c1.rows[2].value == "10:05",
+		      "66g. Neue Karte übernimmt Aufbau (Zeilen-Namen, Vorlage, CSS-Regeln) der letzten Karte");
+
+		TextboxState legacy;
+		legacy.cards.clear();
+		legacy.next_id = 1;
+		legacy.add_card();
+		apply_lines_to_cards(legacy, {{"a", "b", "c", "d"}}, ImportPlacement{0, false}, nullptr);
+		check(legacy.cards[0].rows.empty() && legacy.cards[0].zeile1 == "a" &&
+			      legacy.cards[0].zeile3 == "c · d",
+		      "66h. Karte ohne eigene Zeilen bleibt im Standard-Aufbau (zeile1..3)");
+
+		TextboxState pos;
+		pos.cards.clear();
+		pos.next_id = 1;
+		pos.add_card();
+		apply_lines_to_cards(pos, {{"310", "", "Tochter Zion"}}, ImportPlacement{0, false}, nullptr);
+		check(pos.cards[0].zeile1 == "310" && pos.cards[0].zeile2.empty() &&
+			      pos.cards[0].zeile3 == "Tochter Zion",
+		      "66i. Leerer Wert hält seinen Platz");
+
+		const auto names = card_field_names(st.cards);
+		check(names == std::vector<std::string>{"titel", "sprecher", "zeit"} &&
+			      card_field_names({}) == std::vector<std::string>{"zeile-1", "zeile-2", "zeile-3"},
+		      "66k. card_field_names: Zeilen-Namen der Karten, ohne Karten die Standard-Zeilen");
 	}
 
 	// 67. Google-Forms-Gruppe in den Einstellungen: nur bei Quelle Google oder gesetzter Form-ID
@@ -1576,8 +1632,10 @@ int main()
 		s.undo_capture(); // Import
 		apply_lines_to_cards(s, {{"X", "Y", "Z"}}, ImportPlacement{0, false}, nullptr);
 		s.undo_note_save();
-		const bool dropped = s.cards[0].rows.empty() && s.cards[0].zeile1 == "X";
-		check(dropped && s.undo_apply() && s.cards[0].rows.size() == 4 && s.cards[0].rows[0].value == "A",
+		const bool kept = s.cards[0].rows.size() == 4 && s.cards[0].rows[0].value == "X" &&
+				  s.cards[0].rows[2].value == "Z" && s.cards[0].rows[3].value.empty() &&
+				  s.cards[0].zeile1 == "X";
+		check(kept && s.undo_apply() && s.cards[0].rows.size() == 4 && s.cards[0].rows[0].value == "A",
 		      "69b. Undo eines Imports stellt den Stand davor her, samt leerer Zeile");
 	}
 	{

@@ -148,6 +148,7 @@ struct TextboxSettings {
 	std::map<std::string, AiProviderSettings> ai_providers;
 	std::string data_url = "";            // Quelle "Daten von URL" (http/https/file)
 	std::string url_source = "";          // "url" oder "google"; leer = aus Altdaten ableiten
+	std::string data_url_key_file = "";   // optionale Schlüsseldatei für Daten-URLs (nur der Pfad)
 	std::vector<std::string> kopf_fields; // leer = alle verfügbaren Felder anzeigen
 
 	bool operator==(const TextboxSettings &other) const
@@ -158,8 +159,8 @@ struct TextboxSettings {
 		       textbox_path == other.textbox_path && ai_system_prompt == other.ai_system_prompt &&
 		       ai_prompt_file == other.ai_prompt_file && openrouter_model == other.openrouter_model &&
 		       data_url == other.data_url && url_source == other.url_source &&
-		       kopf_fields == other.kopf_fields && ai_provider == other.ai_provider &&
-		       ai_providers == other.ai_providers;
+		       data_url_key_file == other.data_url_key_file && kopf_fields == other.kopf_fields &&
+		       ai_provider == other.ai_provider && ai_providers == other.ai_providers;
 	}
 };
 
@@ -325,18 +326,34 @@ struct ImportPlacement {
 	bool clear_rest = false;
 };
 
+// Werte eines Import-Eintrags auf die Zeilen einer Karte verteilen. Der Aufbau der Karte
+// (Zeilen-Namen, Anzahl, Vorlage, CSS-Regeln) bleibt unverändert:
+//   1. Werte mit Namen gehen in die Zeile gleichen Namens ("Titel" -> "--titel"),
+//   2. die übrigen der Reihe nach in die freien Zeilen (ein leerer Wert hält seinen Platz),
+//   3. was nicht mehr passt, wird mit " · " an die letzte Zeile angehängt.
+// Nicht belegte Zeilen werden geleert. Karten ohne eigene Zeilen behalten zeile1..3.
+void fill_card_from_entry(TextboxCard &card, const ImportEntry &entry);
+
+// Leere Karte mit dem Aufbau von tpl (Zeilen-Namen, Vorlage, CSS-Regeln, Farben, Animation),
+// ohne Text; die ID setzt der Aufrufer.
+TextboxCard card_structure_copy(const TextboxCard &tpl);
+
 // Import-/AI-Ergebnis auf die Karten anwenden — eine Regel fuer alle Wege:
-// fehlende Karten anlegen (IDs aus next_id), Karte start+i bekommt lines[i] (rows
-// geleert, sonst gewinnen sie in effective_rows und der Import waere unsichtbar;
-// "Leeren" aufgehoben). Mit clear_rest werden die Karten dahinter geleert, ihre zeile1
-// bleibt nur, wenn keep_zeile1(karte, index) zutrifft. start > Kartenzahl haengt an.
-void apply_lines_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+// Karte start+i bekommt entries[i] (fill_card_from_entry; "Leeren" aufgehoben). Fehlende
+// Karten werden angelegt (IDs aus next_id) und übernehmen den Aufbau der letzten vorhandenen
+// Karte. Mit clear_rest werden die Karten dahinter geleert (Zeilen-Namen bleiben), ihre
+// zeile1 bleibt nur, wenn keep_zeile1(karte, index) zutrifft. start > Kartenzahl haengt an.
+void apply_lines_to_cards(TextboxState &state, const std::vector<ImportEntry> &entries,
 			  const ImportPlacement &placement,
 			  const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
 
 // Frueheres Verhalten: ab Karte 1, ueberzaehlige Karten geleert.
-void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+void apply_points_to_cards(TextboxState &state, const std::vector<ImportEntry> &entries,
 			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
+
+// Zeilen-Namen der Karten (ohne "--", Reihenfolge des ersten Auftretens), z. B. als
+// Feldliste für die AI. Ohne Karten: die drei Standard-Zeilen.
+std::vector<std::string> card_field_names(const std::vector<TextboxCard> &cards);
 
 // Szenen-Records. Regel: eine Karten-Quelle wird beim Laden einer Sammlung nur dort
 // wieder angelegt, wo sie laut Record lag und jetzt fehlt. Der Record folgt dem

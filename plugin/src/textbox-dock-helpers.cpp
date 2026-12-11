@@ -165,13 +165,9 @@ bool is_standard_card(const TextboxCard &c, std::size_t i)
 	return i < textbox_import::PROGRAM_POINTS.size() && c.zeile1 == textbox_import::PROGRAM_POINTS[i];
 }
 
-std::vector<std::array<std::string, 3>> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points)
+std::vector<ImportEntry> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points)
 {
-	std::vector<std::array<std::string, 3>> out;
-	out.reserve(points.size());
-	for (const auto &pt : points)
-		out.push_back({pt.zeile1, pt.zeile2, pt.zeile3});
-	return out;
+	return points;
 }
 
 } // namespace tb::ui

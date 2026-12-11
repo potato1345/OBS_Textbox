@@ -116,11 +116,11 @@ Abschluss Protokoll
 			{"Punkt", "101", "Bereits gesetzt"},
 		};
 		enrich_titles_from_reference(items, refTable);
-		const bool ok = items[0].zeile3 == "Kickoff und Start" && items[1].zeile3.empty() &&
-				items[2].zeile3 == "Bereits gesetzt";
+		const bool ok = items[0][2] == "Kickoff und Start" && items[1][2].empty() &&
+				items[2][2] == "Bereits gesetzt";
 		check(ok,
 		      "4. enrich_titles_from_reference: bekannter Eintrag ergänzt, unbekannter leer, vorhandener unverändert",
-		      items[0].zeile3);
+		      items[0][2]);
 	}
 
 	// 5. parse_json_clean
@@ -203,15 +203,15 @@ Abschluss Protokoll
 	// 9. parse_textbox_locally: mehrzeilig "Punkt\n310, 1-2" und einzeilig "Beginn 101, 1-3 Kickoff"
 	{
 		const std::vector<AiPoint> multi = parse_textbox_locally("Punkt\n310, 1-2");
-		const bool ok_multi = multi.size() == 1 && multi[0].zeile1 == "Punkt" &&
-				      multi[0].zeile2 == "310, 1-2" && multi[0].zeile3.empty();
+		const bool ok_multi = multi.size() == 1 && multi[0][0] == "Punkt" && multi[0][1] == "310, 1-2" &&
+				      multi[0][2].empty();
 		check(ok_multi,
 		      "9a. parse_textbox_locally(\"Punkt\\n310, 1-2\"): 1 Punkt zeile1=Punkt, zeile2=310, 1-2",
 		      "size=" + std::to_string(multi.size()));
 
 		const std::vector<AiPoint> single = parse_textbox_locally("Beginn 101, 1-3 Kickoff");
-		const bool ok_single = single.size() == 1 && single[0].zeile1 == "Beginn" &&
-				       single[0].zeile2 == "101, 1-3" && single[0].zeile3 == "Kickoff";
+		const bool ok_single = single.size() == 1 && single[0][0] == "Beginn" && single[0][1] == "101, 1-3" &&
+				       single[0][2] == "Kickoff";
 		check(ok_single, "9b. parse_textbox_locally(\"Beginn 101, 1-3 Kickoff\"): zeile3=\"Kickoff\"",
 		      "size=" + std::to_string(single.size()));
 	}
@@ -610,10 +610,28 @@ Abschluss Protokoll
 		std::vector<AiPoint> items = {{"Lied", "123", ""}, {"Lied", "123", "Eigener Titel"}, {"Lied", "9", ""}};
 		enrich_titles_from_reference(items, ref);
 		check(ref.size() == 1 &&
-			      items[0].zeile3 == "Gro\xC3\x9F"
-						 "er Gott" &&
-			      items[1].zeile3 == "Eigener Titel" && items[2].zeile3.empty(),
+			      items[0][2] == "Gro\xC3\x9F"
+					     "er Gott" &&
+			      items[1][2] == "Eigener Titel" && items[2][2].empty(),
 		      "22. Nachschlagetabelle im Hinweis-Format: Titel nur bei leerer Zeile 3 ergänzt");
+	}
+
+	{
+		// Felder kommen aus den Karten; Antwort mit eigenen Feldnamen in Antwort-Reihenfolge.
+		const std::string sp = build_system_prompt("", {"titel", "sprecher"});
+		const std::string def = build_system_prompt("");
+		const auto items =
+			parse_ai_items("```json\n{\"items\":[{\"zeit\":\"10:00\",\"titel\":\"Begrüßung\",\"nr\":3,"
+				       "\"tags\":[\"a\",\"b\"]},[\"x\",\"y\"],{\"zeile1\":\"Lied\"}]}\n```");
+		const bool ok = sp.find("\"titel\", \"sprecher\"") != std::string::npos &&
+				sp.find(kOutputContract) != std::string::npos &&
+				def.find("\"zeile-1\", \"zeile-2\", \"zeile-3\"") != std::string::npos &&
+				items.size() == 3 &&
+				items[0].values == std::vector<std::string>{"10:00", "Begrüßung", "3", "a, b"} &&
+				items[0].keys == std::vector<std::string>{"zeit", "titel", "nr", "tags"} &&
+				items[1].values == std::vector<std::string>{"x", "y"} && items[1].keys.empty() &&
+				items[2].keys == std::vector<std::string>{"zeile1"};
+		check(ok, "23. AI: Feldnamen der Karten im Prompt, Antwort-Felder mit Namen in Reihenfolge", sp);
 	}
 
 	std::error_code ec;

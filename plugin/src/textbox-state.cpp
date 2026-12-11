@@ -426,6 +426,9 @@ nlohmann::json state_to_json(const TextboxState &s)
 		{"quick_profiles", std::move(qp_json)},
 		{"cards", std::move(cards_json)},
 	};
+	// Nur geschrieben, wenn gesetzt: Zustände ohne Schlüsseldatei bleiben byte-gleich.
+	if (!s.settings.data_url_key_file.empty())
+		out["settings"]["data_url_key_file"] = s.settings.data_url_key_file;
 	// Nur geschrieben, wenn gesetzt: Zustände ohne Anbieter-Wahl bleiben byte-gleich.
 	if (!s.settings.ai_provider.empty())
 		out["settings"]["ai_provider"] = s.settings.ai_provider;
@@ -480,7 +483,8 @@ TextboxSettings settings_from_json(const nlohmann::json &st)
 	for (auto [key, dst] :
 	     {std::pair{"ai_prompt_file", &loaded_settings.ai_prompt_file},
 	      std::pair{"openrouter_model", &loaded_settings.openrouter_model},
-	      std::pair{"data_url", &loaded_settings.data_url}, std::pair{"url_source", &loaded_settings.url_source}}) {
+	      std::pair{"data_url", &loaded_settings.data_url}, std::pair{"url_source", &loaded_settings.url_source},
+	      std::pair{"data_url_key_file", &loaded_settings.data_url_key_file}}) {
 		if (st.contains(key) && st[key].is_string())
 			*dst = st[key].get<std::string>();
 	}
@@ -1111,40 +1115,136 @@ LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t
 	return v;
 }
 
-void apply_lines_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+void fill_card_from_entry(TextboxCard &c, const ImportEntry &e)
+{
+	std::vector<TextboxRow> rows = effective_rows(c);
+	const bool legacy = c.rows.empty();
+	for (auto &r : rows)
+		r.value.clear();
+	std::vector<bool> filled(rows.size(), false);
+	std::vector<bool> used(e.values.size(), false);
+	// 1. Namen
+	for (std::size_t j = 0; j < e.values.size(); ++j) {
+		const std::string key = normalize_field_key(e.key(j));
+		if (key.empty())
+			continue;
+		for (std::size_t r = 0; r < rows.size(); ++r) {
+			if (!filled[r] && normalize_field_key(rows[r].label) == key) {
+				rows[r].value = e.values[j];
+				filled[r] = true;
+				used[j] = true;
+				break;
+			}
+		}
+	}
+	// 2./3. Reihenfolge, Überlauf an die letzte Zeile
+	std::size_t next = 0;
+	for (std::size_t j = 0; j < e.values.size(); ++j) {
+		if (used[j])
+			continue;
+		while (next < rows.size() && filled[next])
+			++next;
+		if (next < rows.size()) {
+			rows[next].value = e.values[j];
+			filled[next] = true;
+			continue;
+		}
+		if (e.values[j].empty() || rows.empty())
+			continue;
+		std::string &last = rows.back().value;
+		last = last.empty() ? e.values[j] : last + " · " + e.values[j];
+	}
+	const bool default_layout = legacy && rows.size() == 3 && rows[0].label == kTextboxRowLabels[0] &&
+				    rows[1].label == kTextboxRowLabels[1] && rows[2].label == kTextboxRowLabels[2];
+	if (!default_layout)
+		c.rows = rows;
+	c.zeile1 = rows.size() > 0 ? rows[0].value : std::string();
+	c.zeile2 = rows.size() > 1 ? rows[1].value : std::string();
+	c.zeile3 = rows.size() > 2 ? rows[2].value : std::string();
+	c.cleared = false; // neuer Inhalt hebt "Leeren" auf
+}
+
+TextboxCard card_structure_copy(const TextboxCard &tpl)
+{
+	TextboxCard c = tpl;
+	c.id.clear();
+	c.zeile1.clear();
+	c.zeile2.clear();
+	c.zeile3.clear();
+	for (auto &r : c.rows)
+		r.value.clear();
+	c.cleared = false;
+	return c;
+}
+
+void apply_lines_to_cards(TextboxState &state, const std::vector<ImportEntry> &entries,
 			  const ImportPlacement &placement,
 			  const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1)
 {
 	const std::size_t start = std::min(placement.start, state.cards.size());
-	const std::size_t end = start + lines.size();
-	while (state.cards.size() < end)
-		state.add_card(); // indexbasierte IDs kollidierten nach Loeschungen mit bestehenden Karten
+	const std::size_t end = start + entries.size();
+	while (state.cards.size() < end) {
+		// Neue Karten wie die letzte vorhandene (Aufbau aus dem aktuellen Profil, nicht fest).
+		const bool has_tpl = !state.cards.empty();
+		const TextboxCard tpl = has_tpl ? card_structure_copy(state.cards.back()) : TextboxCard{};
+		TextboxCard &added = state.add_card(); // indexbasierte IDs kollidierten nach Loeschungen
+		if (has_tpl) {
+			const std::string id = added.id;
+			added = tpl;
+			added.id = id;
+		}
+	}
 	if (static_cast<int>(state.cards.size()) + 1 > state.next_id)
 		state.next_id = static_cast<int>(state.cards.size()) + 1;
-	for (std::size_t i = 0; i < lines.size(); ++i) {
-		TextboxCard &c = state.cards[start + i];
-		c.zeile1 = lines[i][0];
-		c.zeile2 = lines[i][1];
-		c.zeile3 = lines[i][2];
-		c.rows.clear();
-		c.cleared = false; // neuer Inhalt hebt "Leeren" auf
-	}
+	for (std::size_t i = 0; i < entries.size(); ++i)
+		fill_card_from_entry(state.cards[start + i], entries[i]);
 	if (!placement.clear_rest)
 		return;
 	for (std::size_t i = end; i < state.cards.size(); ++i) {
 		TextboxCard &c = state.cards[i];
-		if (!keep_zeile1 || !keep_zeile1(c, i))
-			c.zeile1.clear();
+		const bool keep1 = keep_zeile1 && keep_zeile1(c, i);
+		const std::string first = c.zeile1;
+		const std::string first_row = c.rows.empty() ? std::string() : c.rows[0].value;
+		c.zeile1.clear();
 		c.zeile2.clear();
 		c.zeile3.clear();
-		c.rows.clear();
+		for (auto &r : c.rows)
+			r.value.clear();
+		if (keep1) {
+			c.zeile1 = first;
+			if (!c.rows.empty())
+				c.rows[0].value = first_row;
+		}
 	}
 }
 
-void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
+void apply_points_to_cards(TextboxState &state, const std::vector<ImportEntry> &entries,
 			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1)
 {
-	apply_lines_to_cards(state, lines, ImportPlacement{0, true}, keep_zeile1);
+	apply_lines_to_cards(state, entries, ImportPlacement{0, true}, keep_zeile1);
+}
+
+std::vector<std::string> card_field_names(const std::vector<TextboxCard> &cards)
+{
+	std::vector<std::string> out;
+	std::vector<std::string> seen;
+	const auto add = [&](const std::string &label) {
+		std::string name = label;
+		while (!name.empty() && name.front() == '-')
+			name.erase(0, 1);
+		const std::string key = normalize_field_key(name);
+		if (name.empty() || std::find(seen.begin(), seen.end(), key) != seen.end())
+			return;
+		seen.push_back(key);
+		out.push_back(name);
+	};
+	for (const auto &c : cards)
+		for (const auto &r : effective_rows(c))
+			add(r.label);
+	if (out.empty())
+		for (const char *l : kTextboxRowLabels)
+			add(l);
+	return out;
 }
 
 std::string effective_url_source(const TextboxSettings &s)

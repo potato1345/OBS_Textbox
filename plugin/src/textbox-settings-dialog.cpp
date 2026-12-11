@@ -197,9 +197,11 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 	oauth_group->setVisible(google_used);
 	if (!google_used) {
 		auto *google_hint = new QLabel(
-			QStringLiteral("Google Forms wird nicht genutzt. Form-ID und OAuth-Token-Pfad erscheinen hier, "
-				       "sobald im Datenarchiv unter „Daten von URL“ die Quelle „Google Forms (OAuth)“ "
-				       "gewählt ist."),
+			QStringLiteral(
+				"Die Google-Forms-API wird nicht genutzt. Google-Formulare lassen sich einfacher "
+				"über den Link ihrer Antworten-Tabelle laden (Datenarchiv › „Daten von URL“). "
+				"Form-ID und OAuth-Token-Pfad erscheinen hier, sobald dort die Quelle "
+				"„Erweitert: Google-Forms-API (OAuth)“ gewählt ist."),
 			&dlg);
 		google_hint->setObjectName(QStringLiteral("tbGoogleHiddenHint"));
 		tb_mark_hint(google_hint);

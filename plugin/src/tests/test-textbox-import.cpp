@@ -181,6 +181,19 @@ std::string build_zip_archive(const std::vector<std::pair<std::string, std::stri
 
 } // namespace
 
+// Wie ein Eintrag auf einer Karte mit den drei Standard-Zeilen erscheint: zwei Werte
+// einzeln, alle weiteren (nicht leeren) mit " · " in der dritten Zeile.
+ImportEntry as3(const ImportEntry &e)
+{
+	std::string third;
+	for (std::size_t i = 2; i < e.values.size(); ++i) {
+		if (e.values[i].empty())
+			continue;
+		third += (third.empty() ? "" : " · ") + e.values[i];
+	}
+	return ImportEntry{e[0], e[1], third};
+}
+
 int main()
 {
 	using namespace textbox_import;
@@ -663,11 +676,11 @@ int main()
 ]})",
 					     GenericFormat::Auto, gi, &err);
 		const bool ok = e == ImportError::None && gi.format == "JSON" && gi.lines.size() == 5 &&
-				gi.lines[0] == std::array<std::string, 3>{"Beginn", "101", "Begrüßung · A · x, y"} &&
-				gi.lines[1] == std::array<std::string, 3>{"Predigt", "Gast", "25.5"} &&
-				gi.lines[2] == std::array<std::string, 3>{"Lied", "", "Titel"} &&
-				gi.lines[3] == std::array<std::string, 3>{"Ende", "", "Gamma"} &&
-				gi.lines[4] == std::array<std::string, 3>{"Schluss", "", ""};
+				as3(gi.lines[0]) == ImportEntry{"Beginn", "101", "Begrüßung · A · x, y"} &&
+				as3(gi.lines[1]) == ImportEntry{"Predigt", "Gast", "25.5"} &&
+				as3(gi.lines[2]) == ImportEntry{"Lied", "", "Titel"} &&
+				as3(gi.lines[3]) == ImportEntry{"Ende", "", "Gamma"} &&
+				as3(gi.lines[4]) == ImportEntry{"Schluss", "", ""};
 		check(ok,
 		      "25. Generisch JSON: Objekte (Titel zuerst), zeile1..3, Einzelwerte; leere Werte behalten Position, leere Einträge übersprungen",
 		      err + " n=" + std::to_string(gi.lines.size()));
@@ -681,8 +694,10 @@ int main()
 			"\xEF\xBB\xBFPunkt;Nr;Titel;Notiz\nBeginn;;Willkommen;\nLied;144;Lobet;laut\n;;;\n",
 			GenericFormat::Auto, gi, &err);
 		check(e == ImportError::None && gi.format == "CSV" && gi.lines.size() == 2 &&
-			      gi.lines[0] == std::array<std::string, 3>{"Beginn", "", "Willkommen"} &&
-			      gi.lines[1] == std::array<std::string, 3>{"Lied", "144", "Lobet · laut"},
+			      as3(gi.lines[0]) == ImportEntry{"Beginn", "", "Willkommen"} &&
+			      as3(gi.lines[1]) == ImportEntry{"Lied", "144", "Lobet · laut"} &&
+			      gi.lines[1].values == std::vector<std::string>{"Lied", "144", "Lobet", "laut"} &&
+			      gi.lines[1].keys == std::vector<std::string>{"Punkt", "Nr", "Titel", "Notiz"},
 		      "26. Generisch CSV: eine Karte je Datenzeile, Spalte 1/2 positionsgenau, Rest verbunden", err);
 	}
 
@@ -695,12 +710,12 @@ int main()
 		const auto e3 = parse_generic("| A | B | C |\n|---|:-:|---|\n| a1 | b1 | c1 |\n| a2 |  | c2 |\n",
 					      GenericFormat::Auto, md);
 		const bool ok1 = e1 == ImportError::None && blocks.lines.size() == 3 &&
-				 blocks.lines[0] == std::array<std::string, 3>{"Beginn", "Willkommen", ""} &&
-				 blocks.lines[1] == std::array<std::string, 3>{"Predigt", "Thema", "Gast · Notiz"} &&
-				 blocks.lines[2] == std::array<std::string, 3>{"Schluss", "", ""};
+				 as3(blocks.lines[0]) == ImportEntry{"Beginn", "Willkommen", ""} &&
+				 as3(blocks.lines[1]) == ImportEntry{"Predigt", "Thema", "Gast · Notiz"} &&
+				 as3(blocks.lines[2]) == ImportEntry{"Schluss", "", ""};
 		const bool ok2 = e2 == ImportError::None && list.lines.size() == 4 && list.lines[3][0] == "Vier";
 		const bool ok3 = e3 == ImportError::None && md.lines.size() == 2 &&
-				 md.lines[1] == std::array<std::string, 3>{"a2", "", "c2"};
+				 as3(md.lines[1]) == ImportEntry{"a2", "", "c2"};
 		check(ok1 && ok2 && ok3, "27. Generisch Text: Blöcke, Liste je Zeile, Markdown-Tabelle");
 	}
 
@@ -776,8 +791,8 @@ int main()
 		const auto ex =
 			parse_generic_file(std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx"), gx);
 		check(form_err == ImportError::Format && e == ImportError::None && gi.lines.size() == 2 &&
-			      gi.lines[1] == std::array<std::string, 3>{"Predigt", "Thema", ""} &&
-			      ex == ImportError::None && !gx.lines.empty() && gx.format == "Tabelle",
+			      as3(gi.lines[1]) == ImportEntry{"Predigt", "Thema", ""} && ex == ImportError::None &&
+			      !gx.lines.empty() && gx.format == "Tabelle",
 		      "30. Generische Datei: CSV ohne Formularspalten -> Karten; XLSX als Tabelle", err);
 	}
 
@@ -805,30 +820,31 @@ int main()
 		const auto e3 = parse_generic(md, GenericFormat::Text, text);
 		bool clean = true;
 		for (const auto &l : doc.lines) {
-			for (const auto &v : l) {
+			for (const auto &v : l.values) {
 				if (v.find("**") != std::string::npos || v.find('|') != std::string::npos ||
 				    v.find('*') != std::string::npos || v.find("  ") != std::string::npos)
 					clean = false;
 			}
 		}
-		using L = std::array<std::string, 3>;
+		using L = ImportEntry;
 		const bool ok =
 			e == ImportError::None && e2 == ImportError::None && doc.lines.size() == 15 && doc.table &&
 			doc.lines == doc_crlf.lines && clean &&
-			doc.lines[0] ==
+			as3(doc.lines[0]) ==
 				L{"10:00", "Beginn", "Moderation (Lena) · Glockengeläut, Countdown-Video läuft aus"} &&
-			doc.lines[2] ==
+			as3(doc.lines[2]) ==
 				L{"10:05", "Anbetung",
 				  "Lobpreisteam (Jonas) · „Lobe den Herren“ – Joachim Neander (1680) · Str. 1–3"} &&
-			doc.lines[3] ==
+			as3(doc.lines[3]) ==
 				L{"10:05", "Anbetung",
 				  "Lobpreisteam (Jonas) · „Licht über der Stadt“ – Text & Melodie: Anna Beispiel (2024)"} &&
-			doc.lines[4][2] ==
+			as3(doc.lines[4])[2] ==
 				"Lobpreisteam (Jonas) · „Großer Gott, wir loben dich“ – Ignaz Franz (1771) · Str. 1, 2 und 4" &&
-			doc.lines[7] == L{"10:30", "Predigt",
-					  "Pastor Daniel M. · „Wenn das Licht kommt“ · Bibelstelle: Jesaja 60,1–3"} &&
-			doc.lines[10] == L{"Kollekte während des Liedes – Körbe am Ausgang", "", ""} &&
-			doc.lines[14] == L{"11:25", "Schluss", "Technik · Abspann, Stream endet 11:30"};
+			as3(doc.lines[7]) ==
+				L{"10:30", "Predigt",
+				  "Pastor Daniel M. · „Wenn das Licht kommt“ · Bibelstelle: Jesaja 60,1–3"} &&
+			as3(doc.lines[10]) == L{"Kollekte während des Liedes – Körbe am Ausgang", "", ""} &&
+			as3(doc.lines[14]) == L{"11:25", "Schluss", "Technik · Abspann, Stream endet 11:30"};
 		// Ohne Dokument-Kennung gelten kurze Zeilen wie in GFM als rechts aufgefüllt.
 		const bool ok_text = e3 == ImportError::None && text.lines.size() == 15 &&
 				     text.lines[3][0] ==
@@ -864,7 +880,7 @@ int main()
 			parse_generic("# Titel\n**Hinweis:** bitte lesen\n\nAbsatz\nzwei\n\n| A | B |\n|---|---|\n"
 				      "| x \\| y | a<br>b |\n\nSchluss\n",
 				      GenericFormat::Text, gi);
-		using L = std::array<std::string, 3>;
+		using L = ImportEntry;
 		check(e == ImportError::None && gi.lines.size() == 4 && !gi.table &&
 			      gi.lines[0] == L{"Titel", "Hinweis: bitte lesen", ""} &&
 			      gi.lines[1] == L{"Absatz", "zwei", ""} && gi.lines[2] == L{"x | y", "a · b", ""} &&
@@ -879,7 +895,7 @@ int main()
 		const auto e = parse_generic("| | |\n|---|---|\n| 10:00 | Beginn |\n| 10:05 | Lied |\n\n"
 					     "| Name | Rolle |\n|---|---|\n| Anna | Moderation |\n",
 					     GenericFormat::Document, gi);
-		using L = std::array<std::string, 3>;
+		using L = ImportEntry;
 		check(e == ImportError::None && gi.lines.size() == 3 && gi.lines[0] == L{"10:00", "Beginn", ""} &&
 			      gi.lines[2] == L{"Anna", "Moderation", ""},
 		      "34. Mehrere Tabellen: je eigener Kopf; leerer Kopf ohne Fettzeile behält erste Zeile",
@@ -893,7 +909,7 @@ int main()
 		ss << in.rdbuf();
 		return nlohmann::json::parse(ss.str(), nullptr, false);
 	};
-	using L = std::array<std::string, 3>;
+	using L = ImportEntry;
 
 	// 35. Altes Block-Layout ("N. Name – Feld") über den neuen Formular-Weg: dasselbe Ergebnis
 	//     wie die bisherige Abbildung (to_service(api_response_to_record)) je Antwort.
@@ -1000,6 +1016,120 @@ int main()
 			      block_lines,
 		      "37. Formular-Export: Einreichungen je Zeile, Nicht-Formular -> Format, Block-CSV unverändert",
 		      err);
+	}
+
+	{
+		// 38. Freigabelinks -> direkte Download-/Export-Links
+		const auto r = [](const char *u) {
+			return resolve_share_link(u);
+		};
+		const ShareLink sheet = r("https://docs.google.com/spreadsheets/d/AbC_12-x/edit#gid=42");
+		const ShareLink sheet0 = r("https://docs.google.com/spreadsheets/d/AbC/edit?usp=sharing");
+		const ShareLink pub = r("https://docs.google.com/spreadsheets/d/e/2PACX-1v/pubhtml?gid=7&single=true");
+		const ShareLink exp = r("https://docs.google.com/spreadsheets/d/AbC/export?format=xlsx");
+		const ShareLink doc = r("https://docs.google.com/document/d/DocId/edit");
+		const ShareLink form = r("https://docs.google.com/forms/d/e/1FAIpQL/viewform");
+		const ShareLink gle = r("https://forms.gle/xyz");
+		const ShareLink drive = r("https://drive.google.com/file/d/FileId/view?usp=sharing");
+		const ShareLink drive2 = r("https://drive.google.com/open?id=FileId");
+		const ShareLink dbx = r("https://www.dropbox.com/scl/fi/abc/plan.csv?rlkey=k1&dl=0");
+		const ShareLink dbx2 = r("https://www.dropbox.com/s/abc/plan.csv");
+		const ShareLink gh = r("https://github.com/o/r/blob/main/data/plan.json");
+		const ShareLink sp = r("https://contoso.sharepoint.com/:x:/g/personal/a/EAbc?e=xyz");
+		const ShareLink nc = r("https://cloud.example.org/index.php/s/Tok3n");
+		const ShareLink nc2 = r("https://cloud.example.org/s/Tok3n/");
+		const ShareLink plain = r("https://example.org/api/items?x=1");
+		const ShareLink deep = r("https://example.org/a/s/b/c");
+		const bool ok = sheet.url ==
+					"https://docs.google.com/spreadsheets/d/AbC_12-x/export?format=csv&gid=42" &&
+				sheet.service == "Google Tabellen" &&
+				sheet0.url == "https://docs.google.com/spreadsheets/d/AbC/export?format=csv" &&
+				pub.url == "https://docs.google.com/spreadsheets/d/e/2PACX-1v/pub?output=csv&gid=7" &&
+				exp.url == "https://docs.google.com/spreadsheets/d/AbC/export?format=xlsx" &&
+				doc.url == "https://docs.google.com/document/d/DocId/export?format=txt" &&
+				form.form_page && gle.form_page && !sheet.form_page &&
+				drive.url == "https://drive.google.com/uc?export=download&id=FileId" &&
+				drive2.url == drive.url &&
+				dbx.url == "https://www.dropbox.com/scl/fi/abc/plan.csv?rlkey=k1&dl=1" &&
+				dbx2.url == "https://www.dropbox.com/s/abc/plan.csv?dl=1" &&
+				gh.url == "https://raw.githubusercontent.com/o/r/main/data/plan.json" &&
+				sp.url == "https://contoso.sharepoint.com/:x:/g/personal/a/EAbc?e=xyz&download=1" &&
+				nc.url == "https://cloud.example.org/index.php/s/Tok3n/download" &&
+				nc2.url == "https://cloud.example.org/s/Tok3n/download" &&
+				plain.url == "https://example.org/api/items?x=1" && plain.service.empty() &&
+				deep.url == "https://example.org/a/s/b/c";
+		check(ok, "38. resolve_share_link: Google/Drive/Dropbox/GitHub/SharePoint/Nextcloud, sonst unverändert",
+		      sheet.url + " | " + pub.url + " | " + dbx.url + " | " + sp.url + " | " + nc2.url);
+	}
+
+	{
+		// 39. Schlüssel -> Kopfzeile, Schlüsseldatei, HTML-Erkennung
+		const std::filesystem::path f1 = temp_dir / "key1.txt";
+		const std::filesystem::path f2 = temp_dir / "key2.env";
+		const std::filesystem::path f3 = temp_dir / "key3.txt";
+		const std::filesystem::path f4 = temp_dir / "key4.txt";
+		{
+			std::ofstream(f1, std::ios::binary) << "\xEF\xBB\xBF  abc123  \r\n";
+			std::ofstream(f2, std::ios::binary) << "# Kommentar\nexport_ignored\nAPI_TOKEN=\"tok=en\"\n";
+			std::ofstream(f3, std::ios::binary) << "X-API-Key: geheim\n";
+			std::ofstream(f4, std::ios::binary) << "\n# nur Kommentar\n";
+		}
+		std::string e4;
+		const bool ok = auth_header_line("abc") == "Authorization: Bearer abc" &&
+				auth_header_line(" X-API-Key:  k ") == "X-API-Key: k" &&
+				auth_header_line("Bearer x") == "Authorization: Bearer Bearer x" &&
+				auth_header_line("").empty() && read_secret_file(f1) == "abc123" &&
+				read_secret_file(f2) == "export_ignored" &&
+				read_secret_file(f3) == "X-API-Key: geheim" && read_secret_file(f4, &e4).empty() &&
+				!e4.empty() && looks_like_html("\n<!DOCTYPE html><html>") &&
+				looks_like_html("<HTML lang=de>") && looks_like_html("<meta x><head>") &&
+				!looks_like_html("a,b\n1,2") && !looks_like_html("[{\"a\":1}]") &&
+				!looks_like_html("<b>fett</b> Text");
+		check(ok, "39. auth_header_line, read_secret_file, looks_like_html", read_secret_file(f2));
+	}
+
+	{
+		// 40. parse_fetched: Formular-Tabelle -> Einreichungen, sonst generisch
+		FetchedData form_csv;
+		form_csv.body = "Zeitstempel,Name,Lied\n08.12.2026 09:00:00,Jonas,45\n07.12.2026 10:00:00,Lena,123\n";
+		form_csv.content_type = "text/csv";
+		form_csv.name = "https://docs.google.com/spreadsheets/d/x/export?format=csv";
+		TextboxImportResult res;
+		GenericImport gi;
+		bool is_form = false;
+		std::string err;
+		const ImportError e1 = parse_fetched(form_csv, res, gi, is_form, &err);
+		const bool form_ok = e1 == ImportError::None && is_form && res.services.size() == 2 &&
+				     res.service.zeitstempel == "08.12.2026 09:00:00";
+
+		FetchedData plain_csv;
+		plain_csv.body = "Zeit,Programm\n10:00,Beginn\n10:05,Lied\n";
+		plain_csv.content_type = "text/csv";
+		TextboxImportResult res2;
+		GenericImport gi2;
+		bool is_form2 = true;
+		const ImportError e2 = parse_fetched(plain_csv, res2, gi2, is_form2, &err);
+		const bool plain_ok = e2 == ImportError::None && !is_form2 && gi2.lines.size() == 2 &&
+				      gi2.lines[0][0] == "10:00";
+
+		FetchedData json;
+		json.body = "{\"items\":[{\"title\":\"A\"},{\"title\":\"B\"}]}";
+		TextboxImportResult res3;
+		GenericImport gi3;
+		bool is_form3 = true;
+		const ImportError e3 = parse_fetched(json, res3, gi3, is_form3, &err);
+
+		FetchedData empty_form;
+		empty_form.body = "Zeitstempel,Name\n";
+		empty_form.content_type = "text/csv";
+		TextboxImportResult res4;
+		GenericImport gi4;
+		bool is_form4 = false;
+		std::string err4;
+		const ImportError e4 = parse_fetched(empty_form, res4, gi4, is_form4, &err4);
+		check(form_ok && plain_ok && e3 == ImportError::None && !is_form3 && gi3.lines.size() == 2 &&
+			      e4 != ImportError::None && !is_form4,
+		      "40. parse_fetched: Formular-CSV -> Einreichungen, Tabelle/JSON generisch", err);
 	}
 
 	{

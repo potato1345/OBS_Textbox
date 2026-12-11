@@ -629,7 +629,8 @@ TextboxService to_service(const Record &record)
 		svc.punkte[i].nr = get_record_trimmed(record, prefix + "nr");
 		svc.punkte[i].zeilen = get_record_trimmed(record, prefix + "zeilen");
 		svc.punkte[i].titel = get_record_trimmed(record, prefix + "titel");
-		svc.lines.push_back({svc.punkte[i].nr, svc.punkte[i].zeilen, svc.punkte[i].titel});
+		svc.lines.push_back(ImportEntry({svc.punkte[i].nr, svc.punkte[i].zeilen, svc.punkte[i].titel},
+						{"Nr", "Zeilen", "Titel"}));
 	}
 	svc.fields = record.fields;
 	if (svc.fields.empty()) {
@@ -1740,6 +1741,7 @@ TextboxService form_answers_to_service(const std::string &timestamp,
 	struct Group {
 		std::string key;
 		std::vector<std::string> values;
+		std::vector<std::string> names; // Feldteil des Fragetitels ("Lied - Nummer" -> "Nummer")
 	};
 	std::vector<Group> groups;
 	for (std::size_t i = 0; i < answers.size(); ++i) {
@@ -1777,10 +1779,13 @@ TextboxService form_answers_to_service(const std::string &timestamp,
 			it = std::prev(groups.end());
 		}
 		it->values.push_back(value);
+		it->names.push_back(sep != std::string::npos && sep > 0
+					    ? trim_str(std::string_view(title).substr(sep + 3))
+					    : title);
 	}
 	svc.lines.reserve(groups.size());
 	for (const auto &g : groups)
-		svc.lines.push_back(values_to_lines(g.values));
+		svc.lines.push_back(values_to_entry(g.values, g.names));
 	return svc;
 }
 
@@ -2420,66 +2425,67 @@ bool is_title_key(std::string_view key)
 	return false;
 }
 
-std::vector<std::string> json_item_values(const nlohmann::ordered_json &item)
+// Werte eines JSON-Eintrags samt Schlüsseln (die Schlüssel ordnen Werte beim Übernehmen
+// den gleichnamigen Kartenzeilen zu, z. B. "zeile1" -> "--zeile-1", "titel" -> "--titel").
+ImportEntry json_item_values(const nlohmann::ordered_json &item)
 {
-	std::vector<std::string> vals;
+	ImportEntry e;
 	if (item.is_object()) {
-		// Bereits im Kartenformat (z. B. AI-Ausgabe): Positionen exakt uebernehmen.
-		if (item.contains("zeile1") || item.contains("zeile2") || item.contains("zeile3")) {
-			for (const char *k : {"zeile1", "zeile2", "zeile3"})
-				vals.push_back(item.contains(k) ? json_scalar_text(item[k]) : std::string());
-			return vals;
-		}
-		std::string title;
-		bool have_title = false;
-		for (const auto &kv : item.items()) {
-			if (!have_title && is_title_key(kv.key())) {
-				title = json_scalar_text(kv.value());
-				have_title = true;
+		// Titel-Feld zuerst: ohne gleichnamige Kartenzeile landet es in der ersten Zeile.
+		const bool card_format = item.contains("zeile1") || item.contains("zeile2") || item.contains("zeile3");
+		std::string title_key;
+		if (!card_format) {
+			for (const auto &kv : item.items()) {
+				if (title_key.empty() && is_title_key(kv.key()) && !kv.value().is_object())
+					title_key = kv.key();
 			}
 		}
-		if (have_title)
-			vals.push_back(title);
-		bool title_skipped = false;
+		if (!title_key.empty()) {
+			e.values.push_back(json_scalar_text(item[title_key]));
+			e.keys.push_back(title_key);
+		}
 		for (const auto &kv : item.items()) {
-			if (have_title && !title_skipped && is_title_key(kv.key())) {
-				title_skipped = true;
-				continue;
-			}
-			if (kv.value().is_object())
+			if (kv.key() == title_key || kv.value().is_object())
 				continue;
 			// Leere Werte behalten ihren Platz: sonst rutscht bei einem leeren
-			// zweiten Feld das dritte in Zeile 2 und die Spalten wären je Karte verschieden.
-			vals.push_back(json_scalar_text(kv.value()));
+			// zweiten Feld das dritte nach vorn und die Spalten wären je Karte verschieden.
+			e.values.push_back(json_scalar_text(kv.value()));
+			e.keys.push_back(kv.key());
 		}
-		return vals;
+		return e;
 	}
 	if (item.is_array()) {
-		for (const auto &e : item)
-			vals.push_back(e.is_structured() && !e.is_array() ? std::string() : json_scalar_text(e));
-		return vals;
+		for (const auto &v : item)
+			e.values.push_back(v.is_structured() && !v.is_array() ? std::string() : json_scalar_text(v));
+		return e;
 	}
-	vals.push_back(json_scalar_text(item));
-	return vals;
+	e.values.push_back(json_scalar_text(item));
+	return e;
 }
 
-bool push_values(GenericImport &out, const std::vector<std::string> &vals)
+bool push_entry(GenericImport &out, ImportEntry entry)
 {
-	const auto lines = values_to_lines(vals);
-	if (lines[0].empty() && lines[1].empty() && lines[2].empty())
+	entry = values_to_entry(entry.values, entry.keys);
+	if (!entry.has_text())
 		return true;
 	if (out.lines.size() >= kGenericMaxCards) {
 		out.truncated = true;
 		return false;
 	}
-	out.lines.push_back(lines);
+	out.lines.push_back(std::move(entry));
 	return true;
+}
+
+bool push_values(GenericImport &out, const std::vector<std::string> &vals, const std::vector<std::string> &keys = {})
+{
+	return push_entry(out, ImportEntry(vals, keys));
 }
 
 void table_to_import(const std::vector<std::vector<std::string>> &rows, bool has_header, GenericImport &out)
 {
+	const std::vector<std::string> header = has_header && !rows.empty() ? rows.front() : std::vector<std::string>{};
 	for (std::size_t i = has_header ? 1 : 0; i < rows.size(); ++i) {
-		if (!push_values(out, rows[i]))
+		if (!push_values(out, rows[i], header))
 			break;
 	}
 }
@@ -2511,11 +2517,11 @@ ImportError parse_generic_json(std::string_view body, GenericImport &out, std::s
 	}
 	if (list) {
 		for (const auto &item : *list) {
-			if (!push_values(out, json_item_values(item)))
+			if (!push_entry(out, json_item_values(item)))
 				break;
 		}
 	} else {
-		push_values(out, json_item_values(root));
+		push_entry(out, json_item_values(root));
 	}
 	return ImportError::None;
 }
@@ -2641,7 +2647,8 @@ std::string clean_md_cell(std::string_view raw)
 // Ein zusammenhängender Markdown-Tabellenabschnitt -> Datenzeilen (ohne Kopf und Trennzeile).
 // merged_cells: Zeilen mit weniger Zellen stammen aus verbundenen Zellen (rowspan), die
 // MarkItDown weglässt; die fehlenden vorderen Spalten gelten dann wie in der Zeile darüber.
-std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::string> &lines, bool merged_cells)
+std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::string> &lines, bool merged_cells,
+						    std::vector<std::string> *out_header = nullptr)
 {
 	std::vector<std::vector<std::string>> raw;
 	for (const auto &l : lines) {
@@ -2659,6 +2666,11 @@ std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::strin
 	// Fettdruck bleibt die Zeile Daten — lieber eine Karte zu viel als eine verlorene.
 	if (empty_header && raw.size() > 2 && is_bold_row(raw[1]) && !is_bold_row(raw[2]))
 		first = 2;
+	if (out_header) {
+		out_header->clear();
+		for (const auto &c : raw[first - 1])
+			out_header->push_back(clean_md_cell(c));
+	}
 	std::vector<std::vector<std::string>> rows;
 	for (std::size_t i = first; i < raw.size(); ++i) {
 		std::vector<std::string> cells;
@@ -2700,11 +2712,16 @@ ImportError parse_generic_text(std::string_view body, GenericImport &out, bool m
 	}
 	// Einträge in Dokumentreihenfolge: Textblöcke (an Leerzeilen getrennt) und
 	// Tabellenzeilen (je Zeile ein Eintrag); first = stammt aus einer Tabelle.
-	std::vector<std::pair<bool, std::vector<std::string>>> entries;
+	struct TextEntry {
+		bool table;
+		std::vector<std::string> values;
+		std::vector<std::string> keys; // Tabellenkopf (Text: leer)
+	};
+	std::vector<TextEntry> entries;
 	std::vector<std::string> block;
 	auto flush = [&]() {
 		if (!block.empty())
-			entries.emplace_back(false, std::move(block));
+			entries.push_back(TextEntry{false, std::move(block), {}});
 		block.clear();
 	};
 	std::size_t non_empty = 0, pipe_rows = 0;
@@ -2726,8 +2743,9 @@ ImportError parse_generic_text(std::string_view body, GenericImport &out, bool m
 			--i;
 			non_empty += table_lines.size();
 			pipe_rows += table_lines.size();
-			for (auto &row : md_table_rows(table_lines, merged_cells))
-				entries.emplace_back(true, std::move(row));
+			std::vector<std::string> header;
+			for (auto &row : md_table_rows(table_lines, merged_cells, &header))
+				entries.push_back(TextEntry{true, std::move(row), header});
 			continue;
 		}
 		++non_empty;
@@ -2744,17 +2762,17 @@ ImportError parse_generic_text(std::string_view body, GenericImport &out, bool m
 	const bool table_mode = pipe_rows >= 2 && pipe_rows * 2 >= non_empty;
 	out.table = table_mode;
 	// Ein einziger Textblock mit vielen Zeilen ist eine Liste: eine Karte je Zeile.
-	if (!table_mode && entries.size() == 1 && !entries.front().first && entries.front().second.size() > 3) {
-		for (const auto &line : entries.front().second) {
+	if (!table_mode && entries.size() == 1 && !entries.front().table && entries.front().values.size() > 3) {
+		for (const auto &line : entries.front().values) {
 			if (!push_values(out, {line}))
 				break;
 		}
 		return ImportError::None;
 	}
 	for (const auto &e : entries) {
-		if (table_mode && !e.first)
+		if (table_mode && !e.table)
 			continue;
-		if (!push_values(out, e.second))
+		if (!push_values(out, e.values, e.keys))
 			break;
 	}
 	return ImportError::None;
@@ -2812,22 +2830,24 @@ bool read_local_file(const std::filesystem::path &path, std::string &out, std::s
 
 } // namespace
 
-std::array<std::string, 3> values_to_lines(const std::vector<std::string> &values)
+ImportEntry values_to_entry(const std::vector<std::string> &values, const std::vector<std::string> &keys)
 {
-	std::array<std::string, 3> lines;
-	if (!values.empty())
-		lines[0] = trim_str(values[0]);
-	if (values.size() > 1)
-		lines[1] = trim_str(values[1]);
-	for (std::size_t i = 2; i < values.size(); ++i) {
-		const std::string v = trim_str(values[i]);
-		if (v.empty())
-			continue;
-		if (!lines[2].empty())
-			lines[2] += kGenericSep;
-		lines[2] += v;
+	ImportEntry e;
+	e.values.reserve(values.size());
+	for (const auto &v : values)
+		e.values.push_back(trim_str(v));
+	if (!keys.empty()) {
+		e.keys.reserve(values.size());
+		for (std::size_t i = 0; i < values.size(); ++i)
+			e.keys.push_back(i < keys.size() ? trim_str(keys[i]) : std::string());
 	}
-	return lines;
+	// Leere Werte am Ende tragen nichts (Namen bleiben passend gekürzt).
+	while (!e.values.empty() && e.values.back().empty()) {
+		e.values.pop_back();
+		if (!e.keys.empty())
+			e.keys.pop_back();
+	}
+	return e;
 }
 
 std::string strip_inline_markdown(std::string_view s)
@@ -3039,7 +3059,317 @@ std::string file_url_to_path(std::string_view url)
 	return rest;
 }
 
-std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out_error)
+namespace {
+
+std::vector<std::string> split_path_segments(std::string_view path)
+{
+	std::vector<std::string> segs;
+	std::size_t pos = 0;
+	while (pos <= path.size()) {
+		const std::size_t slash = path.find('/', pos);
+		const std::size_t stop = slash == std::string_view::npos ? path.size() : slash;
+		if (stop > pos)
+			segs.emplace_back(path.substr(pos, stop - pos));
+		if (slash == std::string_view::npos)
+			break;
+		pos = slash + 1;
+	}
+	return segs;
+}
+
+// Wert eines Parameters aus "a=1&b=2" (auch Fragmente wie "gid=0").
+std::string query_param(std::string_view qs, std::string_view key)
+{
+	std::size_t pos = 0;
+	while (pos <= qs.size()) {
+		const std::size_t amp = qs.find('&', pos);
+		const std::string_view part =
+			qs.substr(pos, amp == std::string_view::npos ? qs.size() - pos : amp - pos);
+		const std::size_t eq = part.find('=');
+		if (eq != std::string_view::npos && part.substr(0, eq) == key)
+			return std::string(part.substr(eq + 1));
+		if (amp == std::string_view::npos)
+			break;
+		pos = amp + 1;
+	}
+	return "";
+}
+
+// Parameter key setzen/ersetzen; andere Parameter bleiben in ihrer Reihenfolge.
+std::string with_query_param(std::string_view qs, std::string_view key, std::string_view value)
+{
+	std::string out;
+	std::size_t pos = 0;
+	while (pos <= qs.size() && !qs.empty()) {
+		const std::size_t amp = qs.find('&', pos);
+		const std::string_view part =
+			qs.substr(pos, amp == std::string_view::npos ? qs.size() - pos : amp - pos);
+		const std::size_t eq = part.find('=');
+		if (!part.empty() && part.substr(0, eq) != key) {
+			if (!out.empty())
+				out.push_back('&');
+			out.append(part);
+		}
+		if (amp == std::string_view::npos)
+			break;
+		pos = amp + 1;
+	}
+	if (!out.empty())
+		out.push_back('&');
+	out.append(key).append("=").append(value);
+	return out;
+}
+
+bool ends_with(std::string_view s, std::string_view suffix)
+{
+	return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
+}
+
+bool is_header_name(std::string_view name)
+{
+	if (name.empty())
+		return false;
+	return std::all_of(name.begin(), name.end(),
+			   [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'; });
+}
+
+// Hinweis, wenn ein Freigabelink statt Daten eine (Login-)Webseite liefert.
+[[maybe_unused]] std::string share_hint(const ShareLink &link)
+{
+	if (link.service == "Google Tabellen")
+		return "Die Google-Tabelle ist nicht öffentlich lesbar. In Google Tabellen „Teilen“ → "
+		       "„Allgemeiner Zugriff: Jeder mit dem Link“ wählen oder „Datei → Freigeben → Im Web "
+		       "veröffentlichen“ nutzen. Private Daten: Apps-Script-Vorlage (siehe README).";
+	if (link.service == "Google Docs")
+		return "Das Google-Dokument ist nicht öffentlich lesbar. „Teilen“ → „Allgemeiner Zugriff: Jeder "
+		       "mit dem Link“ wählen oder „Datei → Freigeben → Im Web veröffentlichen“ nutzen.";
+	if (link.service == "Google Drive")
+		return "Die Drive-Datei ist nicht für „Jeder mit dem Link“ freigegeben.";
+	if (!link.service.empty())
+		return link.service + ": Die Adresse liefert eine Webseite statt Daten. Bitte einen öffentlichen "
+				      "Freigabelink auf die Datei selbst verwenden.";
+	return "Die Adresse liefert eine Webseite (HTML) statt Daten. Erwartet werden JSON, CSV, Excel oder "
+	       "Text; bei Freigabelinks den Download-Link verwenden.";
+}
+
+} // namespace
+
+ShareLink resolve_share_link(std::string_view url_in)
+{
+	ShareLink out;
+	const std::string url = trim_str(url_in);
+	out.url = url;
+	const std::string lower = utf8_casefold(url);
+	const std::size_t scheme_end = lower.find("://");
+	if (scheme_end == std::string::npos)
+		return out;
+	const std::string scheme = lower.substr(0, scheme_end);
+	if (scheme != "http" && scheme != "https")
+		return out;
+	const std::size_t host_start = scheme_end + 3;
+	std::size_t host_end = url.find_first_of("/?#", host_start);
+	if (host_end == std::string::npos)
+		host_end = url.size();
+	const std::string host = lower.substr(host_start, host_end - host_start);
+	std::string rest = url.substr(host_end);
+	std::string fragment;
+	if (const std::size_t h = rest.find('#'); h != std::string::npos) {
+		fragment = rest.substr(h + 1);
+		rest.resize(h);
+	}
+	std::string query;
+	if (const std::size_t q = rest.find('?'); q != std::string::npos) {
+		query = rest.substr(q + 1);
+		rest.resize(q);
+	}
+	const std::vector<std::string> segs = split_path_segments(rest);
+	const std::string origin = scheme + "://" + url.substr(host_start, host_end - host_start);
+	const std::string without_fragment = origin + rest + (query.empty() ? "" : "?" + query);
+	const auto has_seg = [&segs](std::string_view s) {
+		return std::find(segs.begin(), segs.end(), s) != segs.end();
+	};
+
+	if (host == "docs.google.com" && segs.size() >= 3 && segs[1] == "d") {
+		const bool published = segs[2] == "e" && segs.size() >= 4;
+		const std::string base =
+			"https://docs.google.com/" + segs[0] + "/d/" + (published ? "e/" + segs[3] : segs[2]);
+		if (segs[0] == "spreadsheets") {
+			out.service = "Google Tabellen";
+			std::string gid = query_param(query, "gid");
+			if (gid.empty())
+				gid = query_param(fragment, "gid");
+			if (has_seg("export") || has_seg("gviz") ||
+			    (published && !query_param(query, "output").empty()))
+				out.url = without_fragment;
+			else
+				out.url = base + (published ? "/pub?output=csv" : "/export?format=csv") +
+					  (gid.empty() ? "" : "&gid=" + gid);
+		} else if (segs[0] == "document") {
+			out.service = "Google Docs";
+			if (has_seg("export") || (published && !query_param(query, "output").empty()))
+				out.url = without_fragment;
+			else
+				out.url = base + (published ? "/pub?output=txt" : "/export?format=txt");
+		} else if (segs[0] == "forms") {
+			out.service = "Google Forms";
+			out.form_page = true;
+		}
+		return out;
+	}
+	if (host == "docs.google.com" && !segs.empty() && segs[0] == "forms") {
+		out.service = "Google Forms";
+		out.form_page = true;
+		return out;
+	}
+	if (host == "forms.gle") {
+		out.service = "Google Forms";
+		out.form_page = true;
+		return out;
+	}
+	if (host == "drive.google.com") {
+		std::string id;
+		if (segs.size() >= 3 && segs[0] == "file" && segs[1] == "d")
+			id = segs[2];
+		else if (!segs.empty() && (segs[0] == "open" || segs[0] == "uc"))
+			id = query_param(query, "id");
+		if (!id.empty()) {
+			out.service = "Google Drive";
+			out.url = "https://drive.google.com/uc?export=download&id=" + id;
+		}
+		return out;
+	}
+	if (host == "dropbox.com" || host == "www.dropbox.com") {
+		out.service = "Dropbox";
+		out.url = origin + rest + "?" + with_query_param(query, "dl", "1");
+		return out;
+	}
+	if (host == "github.com" && segs.size() >= 5 && segs[2] == "blob") {
+		out.service = "GitHub";
+		std::string raw = "https://raw.githubusercontent.com/" + segs[0] + "/" + segs[1];
+		for (std::size_t i = 3; i < segs.size(); ++i)
+			raw += "/" + segs[i];
+		out.url = raw;
+		return out;
+	}
+	if (ends_with(host, ".sharepoint.com") || host == "onedrive.live.com") {
+		out.service = "OneDrive/SharePoint";
+		out.url = origin + rest + "?" + with_query_param(query, "download", "1");
+		return out;
+	}
+	if (host == "1drv.ms") {
+		out.service = "OneDrive";
+		return out;
+	}
+	// Nextcloud/ownCloud-Freigabe: .../s/<token> -> .../s/<token>/download
+	const std::size_t n = segs.size();
+	if (n >= 2 && segs[n - 2] == "s" && (n == 2 || (n == 3 && segs[0] == "index.php")) && query.empty()) {
+		out.service = "Nextcloud";
+		out.url = origin + rest + (ends_with(rest, "/") ? "download" : "/download");
+		return out;
+	}
+	return out;
+}
+
+std::string auth_header_line(std::string_view secret_in)
+{
+	const std::string secret = trim_str(secret_in);
+	if (secret.empty())
+		return "";
+	const std::size_t colon = secret.find(':');
+	if (colon != std::string::npos && is_header_name(secret.substr(0, colon)) &&
+	    !trim_str(std::string_view(secret).substr(colon + 1)).empty())
+		return secret.substr(0, colon) + ": " + trim_str(std::string_view(secret).substr(colon + 1));
+	return "Authorization: Bearer " + secret;
+}
+
+std::string read_secret_file(const std::filesystem::path &path, std::string *out_error)
+{
+	std::string data;
+	if (!read_local_file(path, data, out_error))
+		return "";
+	const std::string text = strip_bom(data);
+	std::size_t pos = 0;
+	while (pos < text.size()) {
+		std::size_t nl = text.find('\n', pos);
+		if (nl == std::string::npos)
+			nl = text.size();
+		const std::string line = trim_str(std::string_view(text).substr(pos, nl - pos));
+		pos = nl + 1;
+		if (line.empty() || line[0] == '#')
+			continue;
+		// "Header: wert" bleibt ganz; "NAME=wert" (z. B. aus einer .env) -> wert.
+		const std::size_t colon = line.find(':');
+		const std::size_t eq = line.find('=');
+		if (eq != std::string::npos && (colon == std::string::npos || eq < colon) &&
+		    is_header_name(trim_str(std::string_view(line).substr(0, eq)))) {
+			std::string val = trim_str(std::string_view(line).substr(eq + 1));
+			if (val.size() >= 2 && (val.front() == '"' || val.front() == '\'') && val.back() == val.front())
+				val = val.substr(1, val.size() - 2);
+			if (!val.empty())
+				return val;
+			continue;
+		}
+		return line;
+	}
+	if (out_error)
+		*out_error = "Die Schlüsseldatei ist leer: " + path.u8string();
+	return "";
+}
+
+bool looks_like_html(std::string_view body)
+{
+	std::string head = utf8_casefold(trim_str(strip_bom(body.substr(0, 512))));
+	return head.rfind("<!doctype html", 0) == 0 || head.rfind("<html", 0) == 0 ||
+	       (head.rfind("<", 0) == 0 && head.find("<head") != std::string::npos);
+}
+
+ImportError parse_fetched(const FetchedData &data, TextboxImportResult &form, GenericImport &gi, bool &is_form,
+			  std::string *out_error)
+{
+	is_form = false;
+	const std::string_view body = data.body;
+	const bool zip = body.size() >= 4 && body.substr(0, 4) == std::string_view("PK\x03\x04", 4);
+	std::string kind;
+	if (zip)
+		kind = body.find("xl/workbook") != std::string_view::npos ? ".xlsx" : ".zip";
+	else if (detect_generic_format(body, data.content_type, data.name) == GenericFormat::Csv)
+		kind = ".csv";
+	if (!kind.empty()) {
+		// Formular-Tabellen (altes Block-Layout oder Zeitstempel vorn) gehen in die
+		// Einreichungs-Auswahl, wie beim Datei-Import.
+		const std::string pseudo = "daten" + kind;
+		std::string err;
+		ImportError r = parse_answers(body, pseudo, form, nullptr, &err);
+		if (r == ImportError::Format) {
+			err.clear();
+			r = parse_form_export(body, pseudo, form, nullptr, &err);
+		}
+		if (r == ImportError::None) {
+			is_form = true;
+			return r;
+		}
+		if (r == ImportError::NoResponses) {
+			if (out_error)
+				*out_error = err;
+			return r;
+		}
+	}
+	if (kind == ".xlsx") {
+		std::vector<std::vector<std::string>> rows;
+		if (const ImportError e = read_xlsx_rows(body, rows, out_error); e != ImportError::None)
+			return e;
+		return parse_generic_table(rows, gi, out_error);
+	}
+	if (kind == ".zip") {
+		std::string csv;
+		if (const ImportError e = read_zip_first_csv(body, csv, out_error); e != ImportError::None)
+			return e;
+		return parse_generic(csv, GenericFormat::Csv, gi, out_error);
+	}
+	return parse_generic(body, detect_generic_format(body, data.content_type, data.name), gi, out_error);
+}
+
+std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out_error, const std::string &secret)
 {
 	const std::string url = trim_str(url_in);
 	if (url.empty()) {
@@ -3061,19 +3391,51 @@ std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out
 			*out_error = "Nur http://-, https://- und file://-Adressen werden unterstützt.";
 		return std::nullopt;
 	}
+	const ShareLink link = resolve_share_link(url);
+	out.service = link.service;
+	if (link.form_page) {
+		if (out_error)
+			*out_error =
+				"Das ist der Link zum Formular selbst; er liefert keine Antworten. In Google Forms "
+				"unter „Antworten“ → „In Tabellen verknüpfen“ wählen, die Tabelle über „Teilen“ für "
+				"„Jeder mit dem Link“ freigeben und den Tabellen-Link hier eintragen.";
+		return std::nullopt;
+	}
+	const std::string auth = auth_header_line(secret);
+	if (!auth.empty() && utf8_casefold(link.url).rfind("https://", 0) != 0) {
+		if (out_error)
+			*out_error = "Zugangsschlüssel werden nur über https:// gesendet.";
+		return std::nullopt;
+	}
 #ifdef _WIN32
-	auto resp = winhttp_request("GET", url, L"Accept: application/json, text/csv, text/plain;q=0.9, */*;q=0.5\r\n",
-				    {}, out_error, false, true, kGenericMaxBytes);
+	std::wstring headers = L"Accept: application/json, text/csv, text/plain;q=0.9, */*;q=0.5\r\n";
+	if (!auth.empty())
+		headers += utf8_to_wide(auth) + L"\r\n";
+	auto resp = winhttp_request("GET", link.url, headers, {}, out_error, false, true, kGenericMaxBytes);
 	if (!resp)
 		return std::nullopt;
+	if (resp->status == 401 || resp->status == 403) {
+		if (out_error)
+			*out_error = link.service.empty() || link.service == "GitHub"
+					     ? "Zugriff verweigert (HTTP " + std::to_string(resp->status) +
+						       "). Ist die Datei freigegeben, oder braucht der Dienst einen "
+						       "Zugangsschlüssel?"
+					     : share_hint(link);
+		return std::nullopt;
+	}
 	if (resp->status < 200 || resp->status >= 300) {
 		if (out_error)
 			*out_error = "HTTP-Fehler " + std::to_string(resp->status) + " beim Abruf der URL.";
 		return std::nullopt;
 	}
+	if (looks_like_html(resp->body)) {
+		if (out_error)
+			*out_error = share_hint(link);
+		return std::nullopt;
+	}
 	out.body = std::move(resp->body);
 	out.content_type = std::move(resp->content_type);
-	out.name = url;
+	out.name = link.url;
 	return out;
 #else
 	if (out_error)

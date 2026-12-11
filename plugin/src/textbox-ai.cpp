@@ -1299,6 +1299,36 @@ nlohmann::json parse_json_clean(const std::string &raw)
 	return parsed;
 }
 
+namespace {
+// Wie parse_json_clean, aber mit Schlüsselreihenfolge der Antwort (Felder in Anzeigereihenfolge).
+nlohmann::ordered_json parse_json_clean_ordered(const std::string &raw)
+{
+	(void)parse_json_clean(raw); // prüft und wirft mit verständlicher Meldung
+	const std::size_t start = raw.find('{');
+	const std::size_t end = raw.rfind('}');
+	return nlohmann::ordered_json::parse(raw.substr(start, end - start + 1), nullptr, false);
+}
+
+std::string reply_value_text(const nlohmann::ordered_json &v)
+{
+	if (v.is_string())
+		return v.get<std::string>();
+	if (v.is_number() || v.is_boolean())
+		return v.dump();
+	if (v.is_array()) {
+		std::string out;
+		for (const auto &e : v) {
+			const std::string t = reply_value_text(e);
+			if (t.empty())
+				continue;
+			out += (out.empty() ? "" : ", ") + t;
+		}
+		return out;
+	}
+	return "";
+}
+} // namespace
+
 std::vector<std::string> discover_free_models(const nlohmann::json &models_json)
 {
 	if (!models_json.is_object() || !models_json.contains("data") || !models_json["data"].is_array()) {
@@ -1447,22 +1477,48 @@ void enrich_titles_from_reference(std::vector<AiPoint> &items,
 
 	static const std::regex kNumRe(R"(\b(\d{1,3})\b)");
 	for (auto &item : items) {
-		if (trim_str(item.zeile3).empty()) {
-			std::smatch m;
-			if (std::regex_search(item.zeile2, m, kNumRe) && m.size() >= 2) {
-				auto it = base_lookup.find(m[1].str());
-				if (it != base_lookup.end()) {
-					item.zeile3 = it->second;
+		auto &vals = item.values;
+		// Erster Wert ist meist Bezeichnung/Uhrzeit ("10:00" enthielte sonst "10").
+		std::size_t found = vals.size();
+		std::string title;
+		for (std::size_t pass = 0; pass < 2 && found == vals.size(); ++pass) {
+			const std::size_t from = pass == 0 ? 1 : 0;
+			const std::size_t to = pass == 0 ? vals.size() : std::min<std::size_t>(1, vals.size());
+			for (std::size_t i = from; i < to && found == vals.size(); ++i) {
+				std::smatch m;
+				if (std::regex_search(vals[i], m, kNumRe) && m.size() >= 2) {
+					auto it = base_lookup.find(m[1].str());
+					if (it != base_lookup.end()) {
+						found = i;
+						title = it->second;
+					}
 				}
 			}
+		}
+		if (found == vals.size())
+			continue;
+		const std::size_t slot = found + 1;
+		if (slot < vals.size()) {
+			if (trim_str(vals[slot]).empty())
+				vals[slot] = title;
+		} else {
+			vals.push_back(title);
+			if (!item.keys.empty())
+				item.keys.push_back(std::string());
 		}
 	}
 }
 
-std::string build_system_prompt(const std::string &user_prompt)
+std::string build_system_prompt(const std::string &user_prompt, const std::vector<std::string> &fields)
 {
 	const std::string task = trim_str(user_prompt);
-	return (task.empty() ? std::string(kNeutralTask) : task) + "\n\n" + kOutputContract;
+	std::string names;
+	const std::vector<std::string> def = {"zeile-1", "zeile-2", "zeile-3"};
+	for (const auto &f : fields.empty() ? def : fields)
+		names += (names.empty() ? "\"" : ", \"") + f + "\"";
+	return (task.empty() ? std::string(kNeutralTask) : task) + "\n\n" + kOutputContract +
+	       " Felder der Karten: " + names +
+	       ". Verwende diese Feldnamen; zusätzliche Felder werden an das letzte Feld angehängt.";
 }
 
 std::string read_prompt_file(const std::string &path, std::string &err)
@@ -1527,20 +1583,25 @@ std::vector<ModelInfo> fetch_models(const ProviderInfo &info, const AiConnection
 
 std::vector<AiPoint> items_from_reply(const std::string &content)
 {
-	const nlohmann::json parsed = parse_json_clean(content);
+	const nlohmann::ordered_json parsed = parse_json_clean_ordered(content);
 	if (!parsed.is_object() || !parsed.contains("items") || !parsed["items"].is_array() || parsed["items"].empty())
 		throw std::runtime_error("Antwort enthielt keine Einträge (items).");
 	std::vector<AiPoint> items;
 	for (const auto &it : parsed["items"]) {
-		if (!it.is_object())
-			continue;
 		AiPoint pt;
-		if (it.contains("zeile1") && it["zeile1"].is_string())
-			pt.zeile1 = it["zeile1"].get<std::string>();
-		if (it.contains("zeile2") && it["zeile2"].is_string())
-			pt.zeile2 = it["zeile2"].get<std::string>();
-		if (it.contains("zeile3") && it["zeile3"].is_string())
-			pt.zeile3 = it["zeile3"].get<std::string>();
+		if (it.is_object()) {
+			for (const auto &kv : it.items()) {
+				if (kv.value().is_object())
+					continue;
+				pt.values.push_back(trim_str(reply_value_text(kv.value())));
+				pt.keys.push_back(kv.key());
+			}
+		} else if (it.is_array()) {
+			for (const auto &v : it)
+				pt.values.push_back(trim_str(reply_value_text(v)));
+		} else {
+			continue;
+		}
 		items.push_back(std::move(pt));
 	}
 	if (items.empty())
@@ -1549,6 +1610,11 @@ std::vector<AiPoint> items_from_reply(const std::string &content)
 }
 
 } // namespace
+
+std::vector<AiPoint> parse_ai_items(const std::string &content)
+{
+	return items_from_reply(content);
+}
 
 std::vector<ModelInfo> list_models(const AiConnection &conn, std::shared_ptr<std::atomic<bool>> cancel)
 {
@@ -1632,7 +1698,7 @@ std::string test_connection(const AiConnection &conn, std::shared_ptr<std::atomi
 AiResult process_with_provider(const AiConnection &conn, const std::string &document_text,
 			       const std::string &user_prompt, const std::string &referenz_path,
 			       std::function<void(const std::string &)> on_progress,
-			       std::shared_ptr<std::atomic<bool>> cancel)
+			       std::shared_ptr<std::atomic<bool>> cancel, const std::vector<std::string> &fields)
 {
 #ifndef _WIN32
 	(void)conn;
@@ -1686,7 +1752,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 		candidates.push_back(model);
 	}
 
-	const std::string sys_prompt = build_system_prompt(user_prompt);
+	const std::string sys_prompt = build_system_prompt(user_prompt, fields);
 	const std::string user_text = "Daten:\n" + document_text;
 	// Freie Modelle wie bisher; feste Modelle bekommen Platz für lange Ablaufpläne.
 	const int max_tokens = auto_free ? 3500 : (info.format == ApiFormat::AnthropicMessages ? 16000 : 8000);
@@ -1849,7 +1915,11 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 			lines.push_back(std::move(s));
 	}
 
-	std::vector<AiPoint> items;
+	// Heuristik: Bezeichnung, Nummer, Rest (drei Werte ohne Feldnamen).
+	struct LocalPoint {
+		std::string zeile1, zeile2, zeile3;
+	};
+	std::vector<LocalPoint> items;
 	static const std::regex kGlNumRe(R"(\b\d{1,3}\b(?:(?:[.,;]\s*(?:[\d+\- ]|\xE2\x80\x93)*[\d]))?)");
 
 	for (const std::string &line : lines) {
@@ -1869,7 +1939,7 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 				if (!after.empty())
 					items.back().zeile3 = after;
 			} else {
-				items.push_back(AiPoint{before, num, after});
+				items.push_back(LocalPoint{before, num, after});
 			}
 			continue;
 		}
@@ -1890,12 +1960,12 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 			const std::size_t kw_len = std::strlen(matched_kw);
 			const std::string label = line.substr(0, kw_len);
 			const std::string rest = strip_leading_commas_spaces(std::string_view(line).substr(kw_len));
-			items.push_back(AiPoint{label, "", rest});
+			items.push_back(LocalPoint{label, "", rest});
 			continue;
 		}
 
 		if (!items.empty()) {
-			AiPoint &cur = items.back();
+			LocalPoint &cur = items.back();
 			cur.zeile3 = cur.zeile3.empty() ? line : (cur.zeile3 + " " + line);
 		}
 	}
@@ -1907,7 +1977,10 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 		it.zeile2 = trim_str(it.zeile2);
 		it.zeile3 = trim_str(it.zeile3);
 		if (!it.zeile1.empty() || !it.zeile2.empty() || !it.zeile3.empty()) {
-			result.push_back(std::move(it));
+			AiPoint pt{it.zeile1, it.zeile2, it.zeile3};
+			while (!pt.values.empty() && pt.values.back().empty())
+				pt.values.pop_back();
+			result.push_back(std::move(pt));
 		}
 	}
 	return result;

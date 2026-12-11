@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "textbox-profiles.hpp"
+
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -26,17 +28,8 @@
 
 namespace textbox_ai {
 
-/** Ein einzelner erkannter Eintrag mit bis zu 3 Textzeilen. */
-struct AiPoint {
-	std::string zeile1;
-	std::string zeile2;
-	std::string zeile3;
-
-	bool operator==(const AiPoint &other) const
-	{
-		return zeile1 == other.zeile1 && zeile2 == other.zeile2 && zeile3 == other.zeile3;
-	}
-};
+/** Ein erkannter Eintrag: beliebig viele Werte, optional mit Feldnamen (ImportEntry). */
+using AiPoint = ImportEntry;
 
 struct AiResult {
 	std::vector<AiPoint> items;
@@ -162,16 +155,17 @@ KeyResolution resolve_api_key(const ProviderInfo &info, const std::string &key_p
 // (Ausgabeformat), plus ohne Datei eine neutrale Minimal-Aufgabe.
 constexpr const char *kNeutralTask =
 	"Zerlege den folgenden Dokumenttext in einzelne Einträge in Dokumentreihenfolge "
-	"(z. B. Programmpunkte, Abschnitte oder Listeneinträge). Pro Eintrag bis zu drei kurze Zeilen; "
-	"ignoriere reine Kopf- und Metadaten.";
+	"(z. B. Programmpunkte, Abschnitte oder Listeneinträge), je Eintrag die Felder der Karten "
+	"kurz befüllen; ignoriere reine Kopf- und Metadaten.";
 constexpr const char *kOutputContract =
-	"Ausgabeformat (verbindlich): Antworte AUSSCHLIESSLICH mit gültigem JSON ohne Markdown, genau so: "
-	"{\"items\":[{\"zeile1\":\"...\",\"zeile2\":\"...\",\"zeile3\":\"...\"}]} — ein Objekt pro Karte, "
-	"nicht benötigte Zeilen als leere Zeichenkette.";
+	"Ausgabeformat (verbindlich): Antworte AUSSCHLIESSLICH mit gültigem JSON ohne Markdown in der Form "
+	"{\"items\":[{\"<feld>\":\"...\"}]} — ein Objekt pro Karte, alle Werte als Zeichenketten, Felder in "
+	"Anzeigereihenfolge; nicht benötigte Felder leer lassen.";
 
-// System-Prompt eines AI-Imports: Inhalt der Prompt-Datei (leer = kNeutralTask),
-// immer gefolgt von kOutputContract — eine Prompt-Datei kann das Format nicht aushebeln.
-std::string build_system_prompt(const std::string &user_prompt);
+// System-Prompt eines AI-Imports: Inhalt der Prompt-Datei (leer = kNeutralTask), immer
+// gefolgt von kOutputContract und den Feldnamen der Karten (fields, z. B. "zeile-1" oder
+// "titel"; leer = zeile-1..3). Die Felder kommen aus den Karten, nicht aus dem Code.
+std::string build_system_prompt(const std::string &user_prompt, const std::vector<std::string> &fields = {});
 
 // Liest die Master-Prompt-Datei (UTF-8, BOM-tolerant, ≤1 MB). "" + err bei Fehler.
 std::string read_prompt_file(const std::string &path, std::string &err);
@@ -225,7 +219,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 AiResult process_with_provider(const AiConnection &conn, const std::string &document_text,
 			       const std::string &user_prompt, const std::string &referenz_path,
 			       std::function<void(const std::string &)> on_progress,
-			       std::shared_ptr<std::atomic<bool>> cancel);
+			       std::shared_ptr<std::atomic<bool>> cancel, const std::vector<std::string> &fields = {});
 
 // Modell-Liste des Anbieters (Netzwerk). Wirft mit deutscher Meldung.
 std::vector<ModelInfo> list_models(const AiConnection &conn, std::shared_ptr<std::atomic<bool>> cancel);
@@ -233,17 +227,23 @@ std::vector<ModelInfo> list_models(const AiConnection &conn, std::shared_ptr<std
 // Kleinste Chat-Anfrage; liefert eine deutsche Erfolgsmeldung, wirft sonst.
 std::string test_connection(const AiConnection &conn, std::shared_ptr<std::atomic<bool>> cancel);
 
+// Einträge aus der Modell-Antwort {"items":[{feld: wert, ...}]}: Feldnamen und
+// Reihenfolge wie geantwortet; Zahlen/Listen werden Text. Wirft ohne Einträge.
+std::vector<AiPoint> parse_ai_items(const std::string &content);
+
 // Parst eine optionale Markdown-Referenztabelle (Nummer | Titel) aus referenz.md.
 // Ergebnis: Map<Nummer, (Titel, Rubrik)>. Leere Map bei fehlender/ungültiger Datei.
 std::map<std::string, std::pair<std::string, std::string>> parse_reference_table(const std::string &md);
 
-// Erweitert AiPoint-Items um Titel aus der optionalen Referenztabelle: falls zeile3 leer
-// ist und zeile2 eine Nummer enthält, wird der passende Titel aus ref eingesetzt.
+// Erweitert Einträge um Titel aus der optionalen Referenztabelle: der erste Wert (ab dem
+// zweiten, sonst der erste) mit einer bekannten Nummer bekommt den Titel in den Wert danach,
+// wenn dieser fehlt oder leer ist. Vorhandene Werte bleiben unverändert.
 void enrich_titles_from_reference(std::vector<AiPoint> &items,
 				  const std::map<std::string, std::pair<std::string, std::string>> &ref);
 
 // Deterministischer Offline-Parser: durchläuft Text zeilenweise, erkennt
-// Nummern und Block-Schlüsselwörter, extrahiert zeile1/zeile2/zeile3.
+// Nummern und Block-Schlüsselwörter, liefert je Eintrag bis zu drei Werte (Bezeichnung,
+// Nummer, Rest) ohne Feldnamen.
 // Ohne API-Key oder als Fallback nach fehlgeschlagenem LLM-Aufruf.
 std::vector<AiPoint> parse_textbox_locally(const std::string &text);
 

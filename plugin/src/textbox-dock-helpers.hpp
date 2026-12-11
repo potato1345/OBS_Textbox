@@ -63,7 +63,7 @@ TextboxCard make_default_card(std::size_t i);
 bool is_standard_card(const TextboxCard &c, std::size_t i);
 
 // AI-/Import-Punkte als zeile1..3 fuer apply_points_to_cards.
-std::vector<std::array<std::string, 3>> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points);
+std::vector<ImportEntry> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points);
 
 // Kartendaten live in vorhandene Browser-Quellen pushen (textbox-dock-scene.cpp).
 void push_card_live(const TextboxCard &card, const TextboxSettings &settings);

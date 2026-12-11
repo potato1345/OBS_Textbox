@@ -10,7 +10,7 @@ Liedtitel, Spielstände oder Ansagen. Ein Beispiel ist der Ablaufplan eines Gott
 Programmpunkte werden aus einer Tabelle, einer URL oder per AI aus einem PDF importiert und
 nacheinander als Karte in die Szene gelegt.
 
-Aktuelle Version: **1.2.73** · [Releases](https://github.com/potato1345/OBS_Textbox/releases) · [Issues](https://github.com/potato1345/OBS_Textbox/issues)
+Aktuelle Version: **1.3.0** · [Releases](https://github.com/potato1345/OBS_Textbox/releases) · [Issues](https://github.com/potato1345/OBS_Textbox/issues)
 
 ## Vorlagen-Galerie
 
@@ -37,9 +37,22 @@ Alle Vorlagen sind im Vorlagen-Ordner des Plugins (Einstellungen › Vorlagen �
 ## Datenarchiv-Dialog (Import)
 
 Das Download-Icon unten im Dock öffnet das Datenarchiv mit drei Quellen. Jeder Import zeigt
-zuerst eine Vorschau-Tabelle (auch Formular-Einreichungen); ihre Zellen lassen sich per
-Doppelklick korrigieren, übernommen wird der Tabelleninhalt. Je Eintrag gilt: erster Wert →
-Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
+zuerst eine Vorschau-Tabelle (auch Formular-Einreichungen) mit allen Werten je Eintrag; die
+Spalten heißen wie in der Quelle (Kopfzeile, JSON-Schlüssel, Fragetitel, AI-Feld). Die Zellen
+lassen sich per Doppelklick korrigieren, übernommen wird der Tabelleninhalt.
+
+**Kein fester Karten-Aufbau.** Wie viele Zeilen eine Karte hat, wie sie heißen, welche Vorlage
+und welche CSS-Regeln sie nutzt, bestimmt die Karte selbst, nicht der Import:
+- Eine Spalte geht in die Kartenzeile gleichen Namens (Spalte „Titel“ → Zeile `--titel`,
+  „Zeile 1“ → `--zeile-1`; Groß-/Kleinschreibung und Bindestriche zählen nicht).
+- Die übrigen Werte füllen die freien Zeilen der Reihe nach; ein leerer Wert hält seinen Platz.
+- Was nicht mehr passt, wird mit „ · “ an die letzte Zeile angehängt. Zeilen werden nie
+  gelöscht oder umbenannt; Vorlage und CSS-Regeln bleiben unverändert.
+- Fehlen Karten, werden neue angelegt; sie übernehmen den Aufbau der letzten Karte (Zeilen-Namen,
+  Vorlage, CSS-Regeln, Farben). Für einen anderen Aufbau: Karte entsprechend einrichten (oder
+  ein Profil laden), dann importieren.
+- Die AI bekommt die Zeilen-Namen der Karten als Feldliste; ein Master-Prompt kann so jedes Feld
+  gezielt befüllen.
 
 - **Ab Karte** (1 bis Kartenzahl + 1): Karte für den ersten Eintrag. Karten davor bleiben
   unverändert; reicht die Kartenzahl nicht, werden hinten neue Karten angelegt.
@@ -54,18 +67,51 @@ Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
    Formular-Exporte (erste Spalte „Zeitstempel“/„Timestamp“ oder altes Block-Layout) gehen als
    Einreichungen in die Auswahl unter „Daten von URL“ (siehe *Formulare*).
 2. **Daten von URL** — Quelle wählbar:
-   - *Allgemeine URL (JSON, CSV, Text)*: beliebige `http://`-, `https://`- oder `file:///`-Adresse
-     (max. 20 MB, 100 Karten). JSON: Liste an der Wurzel oder im ersten Listenfeld (`items`,
-     `data`, …); Titel-Felder (`title`, `name`, …) zuerst. Ohne Anmeldung/Zugangsdaten.
-   - *Google Forms (OAuth)*: Form-ID + OAuth-Token-Datei; lädt die Antworten über die Forms-API.
+   - *Link* (Standard): beliebige `http://`-, `https://`- oder `file:///`-Adresse (max. 20 MB,
+     100 Karten) mit JSON, CSV/TSV, Excel (XLSX), ZIP oder Text. JSON: Liste an der Wurzel oder im
+     ersten Listenfeld (`items`, `data`, …); Titel-Felder (`title`, `name`, …) zuerst.
+     Freigabelinks werden automatisch zum Download-Link:
 
-   **Formulare** (Google Forms per API oder als CSV/XLSX/ZIP-Export): Jede Einreichung erscheint
+     | Dienst | Eingefügter Link | Abgerufen wird |
+     |---|---|---|
+     | Google Tabellen | `…/spreadsheets/d/<id>/edit#gid=N` | CSV-Export des Blatts |
+     | Google Tabellen (im Web veröffentlicht) | `…/spreadsheets/d/e/<id>/pubhtml` | `pub?output=csv` |
+     | Google Docs | `…/document/d/<id>/edit` | Text-Export |
+     | Google Drive | `drive.google.com/file/d/<id>/view` | Datei-Download |
+     | Dropbox | `dropbox.com/…?dl=0` | `dl=1` |
+     | OneDrive/SharePoint | `<firma>.sharepoint.com/:x:/…` | `download=1` |
+     | GitHub | `github.com/<o>/<r>/blob/…` | `raw.githubusercontent.com/…` |
+     | Nextcloud/ownCloud | `…/s/<token>` | `…/s/<token>/download` |
+
+     Liefert ein Link eine Webseite statt Daten (Datei nicht freigegeben), nennt die Statuszeile,
+     was freizugeben ist. Tabellen, deren erste Spalte „Zeitstempel“/„Timestamp“ heißt
+     (Formular-Antworten), erscheinen als Einreichungen (siehe *Formulare*).
+     **Zugangsschlüssel-Datei (optional)**: für Dienste mit API-Schlüssel. Die Datei enthält den
+     Schlüssel (oder `NAME=wert`); er geht nur über `https://` als `Authorization: Bearer …` mit.
+     Eine Zeile `Header-Name: wert` (z. B. `X-API-Key: …`) wird so gesendet. Gespeichert wird
+     nur der Pfad.
+   - *Erweitert: Google-Forms-API (OAuth)*: Form-ID + OAuth-Token-Datei; lädt die Antworten
+     direkt über die Forms-API. Braucht ein eigenes Google-Cloud-Projekt; meist reicht der
+     einfachere Weg unten.
+
+   **Google Forms einfach importieren** (ohne Google-Cloud-Projekt, ohne OAuth):
+   1. In Google Forms unter „Antworten“ → „In Tabellen verknüpfen“.
+   2. Die Tabelle über „Teilen“ für „Jeder mit dem Link: Betrachter“ freigeben.
+   3. Den Tabellen-Link im Datenarchiv unter „Daten von URL“ einfügen, „Daten von URL holen“.
+
+   Sollen die Antworten nicht per Link lesbar sein, liefert ein kleines Apps Script in der
+   Tabelle sie nur mit Geheimwort aus: Vorlage und Anleitung in
+   `examples/google-apps-script-antworten.gs` (im Repo: `plugin/data/examples/`). Die URL lautet
+   dann `<Web-App-URL>?key=<Geheimwort>`.
+
+   **Formulare** (Google Forms per Tabellen-Link, API oder als CSV/XLSX/ZIP-Export): Jede Einreichung erscheint
    in der Auswahl „Einreichung auswählen“ mit Vorschau. Die Fragetitel sind die Felder:
    - Kopfdaten-Fragen (Zeitstempel, E-Mail-Adresse, Punktzahl, Datum, Uhrzeit, Woche, Tag,
      Verantwortlich) beschriften nur die Einreichung und landen nicht auf Karten.
    - Fragen der Form „Gruppe - Feld“ mit gleicher Gruppe ergeben zusammen eine Karte (z. B.
      „Eingangslied - Nummer“ und „Eingangslied - Titel“), jede andere Frage eine eigene Karte, in
-     Formularreihenfolge. Werte wie oben: erster → Zeile 1, zweiter → Zeile 2, weitere → Zeile 3.
+     Formularreihenfolge. Die Feldteile („Nummer“, „Titel“) sind die Spaltennamen; sie gehen in
+     gleichnamige Kartenzeilen, sonst der Reihe nach (siehe oben).
      Eine unbeantwortete Frage ergibt eine leere Karte, damit die Positionen stabil bleiben.
    - Das ältere Formular-Layout mit 12 Blöcken („Block N - Nr/Zeilen/Titel“ oder
      „N. Name - GL-Nummer/Verse/Titel“) wird erkannt und wie bisher abgebildet: 12 Karten mit
@@ -192,6 +238,7 @@ Eigene HTML-Vorlagen werden im Vorlagen-Ordner (Einstellungen › Vorlagen › V
 | `{{zeile1}}`, `{{zeile2}}`, `{{zeile3}}` | Textzeilen (bei clear=1 leer) |
 | `{{zeile-N}}` (N=1..8) | Dynamische Zeilen-Werte |
 | `{{zeile-count}}` | Anzahl aktiver Zeilen |
+| `{{feld:NAME}}` | Wert der Kartenzeile mit diesem Namen (`{{feld:titel}}` → Zeile `--titel`), unabhängig von Position und Zeilenzahl; fehlt die Zeile, leer |
 | `{{text_color}}` | Textfarbe als `rgba(...)` |
 | `{{box_color}}` | Box-Hintergrundfarbe als `rgba(...)` |
 | `{{corner_a}}`, `{{corner_b}}` | Eckfarben als `rgba(...)` |
@@ -243,15 +290,16 @@ Eigene HTML-Vorlagen werden im Vorlagen-Ordner (Einstellungen › Vorlagen › V
 Das Zahnrad unten im Dock öffnet das Einstellungen-Fenster:
 
 - **Allgemein** — Google-Form-ID und OAuth-Token-Pfad. Die Gruppe erscheint nur, wenn im
-  Datenarchiv die Quelle „Google Forms (OAuth)“ gewählt ist oder schon eine Form-ID eingetragen
-  ist; sonst steht dort ein Hinweis (dieselben Felder bietet die Google-Seite des Datenarchivs).
+  Datenarchiv die Quelle „Erweitert: Google-Forms-API (OAuth)“ gewählt ist oder schon eine
+  Form-ID eingetragen ist; sonst steht dort ein Hinweis (dieselben Felder bietet die
+  Google-Seite des Datenarchivs).
 - **Vorlagen** — Vorlagen-Ordner öffnen; neue Vorlage aus `index.html` kopieren.
 - **AI-Import** — AI-Anbieter (Basis-URL, API-Key-Datei, Modell, Modelle laden, Verbindung
   testen), Master-Prompt-Datei, MarkItDown-Python-Pfad und die optionale **Nachschlagetabelle
   (Referenz-Index)**: eine Markdown-Tabelle, die Nummern einen Titel zuordnet (z. B. Liednummer →
   Liedtitel), Kopfzeile `| Nr | Titel |`, danach je Eintrag `| 123 | Großer Gott |`. Beim AI-Import
-  (auch bei der Offline-Analyse) und beim Formular-Import wird eine leere Zeile 3 mit dem Titel zur
-  Nummer in Zeile 2 gefüllt.
+  (auch bei der Offline-Analyse) und beim Formular-Import bekommt der erste Wert mit bekannter Nummer
+  den Titel in den Wert danach, wenn dieser leer ist oder fehlt.
 - **Profile** — Schnell-Profile: komplette Karten-Konfiguration speichern, übernehmen, löschen.
 - **Backup** — JSON-Backup aller Karten, Profile und Einstellungen erstellen/wiederherstellen.
 

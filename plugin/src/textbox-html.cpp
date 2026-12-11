@@ -967,6 +967,30 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 			pos += esc.size();
 		}
 	}
+	// Zeilen nach Namen: {{feld:titel}} = Wert der Zeile "--titel" (Schreibweise egal),
+	// unabhängig von Position und Anzahl der Zeilen; ohne solche Zeile leer.
+	{
+		const std::string prefix = "{{feld:";
+		std::size_t pos = 0;
+		while ((pos = out.find(prefix, pos)) != std::string::npos) {
+			const std::size_t close = out.find("}}", pos + prefix.size());
+			if (close == std::string::npos)
+				break;
+			const std::string want =
+				normalize_field_key(out.substr(pos + prefix.size(), close - pos - prefix.size()));
+			std::string val;
+			for (const auto &r : rows) {
+				if (!clear && normalize_field_key(r.label) == want) {
+					val = r.value;
+					break;
+				}
+			}
+			const std::string esc = token_in_quoted_string(out, pos) ? escape_css_string(val)
+										 : escape_html(val);
+			out.replace(pos, close + 2 - pos, esc);
+			pos += esc.size();
+		}
+	}
 	{
 		const std::string key = "{{zeile-count}}";
 		const std::string val = std::to_string(rows.size());

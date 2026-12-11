@@ -80,7 +80,7 @@ struct TextboxService {
 	std::string zeitstempel;
 	std::vector<TextboxPoint> punkte;                        // altes Block-Layout: 12 Einträge, sonst leer
 	std::vector<std::pair<std::string, std::string>> fields; // geordnete Kopfdaten-/Nicht-Punkt-Spalten
-	std::vector<std::array<std::string, 3>> lines;           // eine Karte je Block bzw. Frage(-gruppe)
+	std::vector<ImportEntry> lines;                          // eine Karte je Block bzw. Frage(-gruppe)
 
 	bool operator==(const TextboxService &other) const
 	{
@@ -188,8 +188,9 @@ Record api_response_to_record(const nlohmann::json &response, const nlohmann::js
 //     Verantwortlich) landen nur in fields (Einreichungs-Auswahl), nicht auf Karten;
 //   - Fragen "Gruppe - Feld" mit gleichem Präfix bilden zusammen eine Karte,
 //     jede andere Frage eine eigene; Reihenfolge wie im Formular;
-//   - Werte einer Karte wie beim generischen Import: erster → Zeile 1, zweiter → Zeile 2,
-//     weitere → Zeile 3. Unbeantwortet = leere Karte (Positionen bleiben stabil).
+//   - je Karte alle Werte der Gruppe, benannt nach dem Feldteil ("Lied - Nummer" -> "Nummer");
+//     die Verteilung auf Kartenzeilen regelt fill_card_from_entry.
+//     Unbeantwortet = leere Karte (Positionen bleiben stabil).
 struct FormQuestion {
 	std::string id;
 	std::string title;
@@ -229,11 +230,12 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error = null
 
 // ── Generischer Import ──────────────────────────────────────────────────────
 // Beliebige Tabellen, JSON-Listen und Texte auf Karten abbilden (nicht nur
-// Formular-Exporte). Je Eintrag drei Kartenzeilen: erster Wert -> Zeile 1,
-// zweiter -> Zeile 2, alle weiteren (nicht leeren) mit " · " -> Zeile 3.
+// Formular-Exporte). Je Eintrag ein ImportEntry mit allen Werten und ihren Namen
+// (Spaltenkopf/Schlüssel); welche Kartenzeile was bekommt, entscheidet die Karte
+// (fill_card_from_entry in textbox-state.hpp), nicht der Parser.
 //   JSON: Liste (Wurzel-Array oder erstes Array-Feld, bevorzugt items/data/...);
 //         Objekte: Titel-Feld (title/titel/name/label/...) zuerst, dann die
-//         übrigen Felder in Dateireihenfolge; zeile1..3-Objekte 1:1.
+//         übrigen Felder in Dateireihenfolge, jeweils mit ihrem Schlüssel.
 //   CSV/Tabelle: erste Zeile = Kopfzeile, jede weitere Zeile eine Karte.
 //   Text: Blöcke durch Leerzeilen getrennt (Zeilen des Blocks = Kartenzeilen);
 //         ein einziger Block mit mehr als 3 Zeilen = eine Karte je Zeile;
@@ -247,19 +249,46 @@ enum class GenericFormat { Auto, Json, Csv, Text, Document };
 inline constexpr std::size_t kGenericMaxCards = 100;
 
 struct GenericImport {
-	std::vector<std::array<std::string, 3>> lines;
-	std::string format;     // "JSON", "CSV", "Text", "Tabelle"
-	bool truncated = false; // mehr als kGenericMaxCards Einträge
-	bool table = false;     // Text/Dokument: Einträge stammen aus Markdown-Tabellen
+	std::vector<ImportEntry> lines; // je Eintrag alle Werte (mit Spalten-/Schlüsselnamen)
+	std::string format;             // "JSON", "CSV", "Text", "Tabelle"
+	bool truncated = false;         // mehr als kGenericMaxCards Einträge
+	bool table = false;             // Text/Dokument: Einträge stammen aus Markdown-Tabellen
 };
 
 struct FetchedData {
 	std::string body;
 	std::string content_type; // leer bei file://
 	std::string name;         // URL bzw. lokaler Pfad (Format-Erkennung per Endung)
+	std::string service;      // erkannter Dienst des Freigabelinks, sonst leer
 };
 
-std::array<std::string, 3> values_to_lines(const std::vector<std::string> &values);
+// Freigabelinks bekannter Dienste -> direkter Download-/Export-Link:
+//   Google Tabellen  .../spreadsheets/d/<id>/edit#gid=N -> .../export?format=csv&gid=N
+//                    veröffentlicht .../d/e/<id>/pubhtml -> .../pub?output=csv
+//   Google Docs      .../document/d/<id>/edit -> .../export?format=txt
+//   Google Drive     /file/d/<id>/view, /open?id= -> /uc?export=download&id=<id>
+//   Dropbox          dl=1;  OneDrive/SharePoint download=1;  GitHub blob -> raw;
+//   Nextcloud        .../s/<token> -> .../s/<token>/download
+// Google-Formular-Links selbst liefern keine Antworten (form_page). Sonst unverändert.
+struct ShareLink {
+	std::string url;
+	std::string service;
+	bool form_page = false;
+};
+ShareLink resolve_share_link(std::string_view url);
+// Zugangsschlüssel -> HTTP-Kopfzeile: "Header: wert" bleibt, sonst "Authorization: Bearer <schlüssel>".
+std::string auth_header_line(std::string_view secret);
+// Schlüssel aus einer Textdatei: erste Zeile ohne # ("NAME=wert" -> wert, "Header: wert" ganz).
+std::string read_secret_file(const std::filesystem::path &path, std::string *out_error = nullptr);
+// Antwort ist eine HTML-Seite (Login-/Vorschauseite statt Daten).
+bool looks_like_html(std::string_view body);
+// Abgerufene Daten: Formular-Tabelle (Block-Layout/Zeitstempel vorn) -> form + is_form,
+// sonst generisch (CSV/XLSX/ZIP/JSON/Text) -> gi.
+ImportError parse_fetched(const FetchedData &data, TextboxImportResult &form, GenericImport &gi, bool &is_form,
+			  std::string *out_error = nullptr);
+
+// Werte (getrimmt, leere am Ende entfernt) mit optionalen Namen als Import-Eintrag.
+ImportEntry values_to_entry(const std::vector<std::string> &values, const std::vector<std::string> &keys = {});
 // Inline-Markdown entfernen: gepaarte **, __, *, _, `-Begrenzer, Backslash-Escapes,
 // Links ([Text](url) -> Text) und Bilder (entfallen). Einzelne "*" bleiben stehen.
 std::string strip_inline_markdown(std::string_view text);
@@ -273,8 +302,10 @@ ImportError parse_generic_table(const std::vector<std::vector<std::string>> &row
 ImportError parse_generic_file(const std::filesystem::path &path, GenericImport &out, std::string *out_error = nullptr);
 // "file:///C:/a%20b.json" -> "C:/a b.json"; "file://server/x" -> "//server/x"; sonst "".
 std::string file_url_to_path(std::string_view url);
-// http(s) per WinHTTP (≤20 MB, 2xx) oder file:// lokal; ohne Zugangsdaten.
-std::optional<FetchedData> fetch_url(const std::string &url, std::string *out_error = nullptr);
+// http(s) per WinHTTP (≤20 MB, 2xx) oder file:// lokal. Freigabelinks werden über
+// resolve_share_link umgesetzt; secret (optional) geht nur über https als Kopfzeile mit.
+std::optional<FetchedData> fetch_url(const std::string &url, std::string *out_error = nullptr,
+				     const std::string &secret = {});
 
 // Rohtabellen der Formate (fuer den generischen Weg).
 ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::string>> &out_rows,

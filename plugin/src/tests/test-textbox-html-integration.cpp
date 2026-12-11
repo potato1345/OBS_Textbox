@@ -195,6 +195,16 @@ int main()
 				<< "[SKIP] 8h. plugin/data/index.html nicht vorhanden, überspringe Repo-Inhalt-Test\n";
 		}
 
+		// 8n. {{feld:NAME}}: Zeile nach Namen, Schreibweise egal, fehlende leer, HTML escaped
+		{
+			TextboxCard cf;
+			cf.rows = {{"--zeit", "10:00"}, {"--Titel", "A & B"}};
+			const std::string out = textbox_html::substitute_tokens(
+				cf, "<p>{{feld:titel}}|{{feld: ZEIT }}|{{feld:fehlt}}|{{zeile-count}}</p>");
+			check(out == "<p>A &amp; B|10:00||2</p>",
+			      "8n. {{feld:NAME}} liefert die Zeile mit diesem Namen, unabhängig von der Position", out);
+		}
+
 		// 8k. build_inject_css: custom Corner-Colors/Opacity + leere Color-Felder -> Default #fce647
 		TextboxCard c_corners;
 		c_corners.zeile1 = "100";
