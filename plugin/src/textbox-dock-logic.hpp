@@ -104,6 +104,24 @@ struct RuleSplit {
 RuleSplit split_valid_rules(const std::vector<TextboxStyleRule> &raw,
 			    const std::function<std::string(const std::string &)> &sanitize_name);
 
+// "1 Eintrag" / "3 Einträge": Zahl plus Singular- oder Pluralform (nur 1 ist Singular).
+QString count_noun(qulonglong n, const QString &one, const QString &many);
+
+// Kartenliste vor/nach einem Import: welche Karten-Widgets neu gebaut werden muessen.
+// structural = Karten entfernt oder Reihenfolge/IDs vorne geaendert -> alles neu.
+struct CardListDiff {
+	bool structural = false;
+	std::vector<std::size_t> changed; // Index in after, Karte existierte schon
+	std::vector<std::size_t> added;   // Index in after, hinten angehaengt
+};
+CardListDiff diff_card_list(const std::vector<TextboxCard> &before, const std::vector<TextboxCard> &after);
+
+// Vorschau-Tabellen: Breiten aller Spalten ausser der letzten (die streckt sich).
+// Jede bekommt ihren Inhalt, mindestens min_w (Kopf lesbar), hoechstens 35 % des
+// Viewports — lange Zellen werden gekuerzt statt die letzte Spalte wegzuschieben.
+std::vector<int> preview_column_widths(const std::vector<int> &content_w, const std::vector<int> &min_w,
+				       int viewport_w);
+
 // ── Klappzustaende der Karten (ui-state.json, Key "cardCollapse") ───────
 // Pro Karte nur die Abschnitte, die der Nutzer umgeschaltet hat; fehlende behalten
 // beim Laden den Standard (SPEZIFISCHE offen, GENERELLE zu, Stil-Bereich offen).

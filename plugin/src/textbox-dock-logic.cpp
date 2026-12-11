@@ -242,6 +242,45 @@ RuleSplit split_valid_rules(const std::vector<TextboxStyleRule> &raw,
 	return out;
 }
 
+QString count_noun(qulonglong n, const QString &one, const QString &many)
+{
+	return QStringLiteral("%1 %2").arg(n).arg(n == 1 ? one : many);
+}
+
+CardListDiff diff_card_list(const std::vector<TextboxCard> &before, const std::vector<TextboxCard> &after)
+{
+	CardListDiff d;
+	if (after.size() < before.size()) {
+		d.structural = true;
+		return d;
+	}
+	for (std::size_t i = 0; i < before.size(); ++i) {
+		if (after[i].id != before[i].id) {
+			d.structural = true;
+			d.changed.clear();
+			return d;
+		}
+		if (!(after[i] == before[i]))
+			d.changed.push_back(i);
+	}
+	for (std::size_t i = before.size(); i < after.size(); ++i)
+		d.added.push_back(i);
+	return d;
+}
+
+std::vector<int> preview_column_widths(const std::vector<int> &content_w, const std::vector<int> &min_w, int viewport_w)
+{
+	std::vector<int> out;
+	out.reserve(content_w.size());
+	for (std::size_t i = 0; i < content_w.size(); ++i) {
+		const int lo = i < min_w.size() ? std::max(0, min_w[i]) : 0;
+		// Ohne Layout (Breite 0) nicht deckeln, sonst schrumpften alle auf den Kopf.
+		const int cap = viewport_w > 0 ? std::max(lo, viewport_w * 35 / 100) : std::max(lo, content_w[i]);
+		out.push_back(std::clamp(content_w[i], lo, cap));
+	}
+	return out;
+}
+
 QString collapse_states_to_json(const QHash<QString, bool> &rows, const QHash<QString, bool> &css,
 				const QHash<QString, bool> &style, const std::vector<std::string> &card_ids)
 {

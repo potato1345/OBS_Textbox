@@ -339,6 +339,60 @@ void test_legacy_settings_tab()
 	      "legacy_settings_tab: Index außerhalb -> leer");
 }
 
+void test_count_noun()
+{
+	const QString e1 = QStringLiteral("Eintrag"), en = QStringLiteral("Einträge");
+	check(count_noun(1, e1, en) == QStringLiteral("1 Eintrag"), "count_noun: 1 -> Singular");
+	check(count_noun(0, e1, en) == QStringLiteral("0 Einträge"), "count_noun: 0 -> Plural");
+	check(count_noun(2, e1, en) == QStringLiteral("2 Einträge") &&
+		      count_noun(21, QStringLiteral("Einreichung"), QStringLiteral("Einreichungen")) ==
+			      QStringLiteral("21 Einreichungen"),
+	      "count_noun: >1 -> Plural");
+}
+
+void test_diff_card_list()
+{
+	auto card = [](const char *id, const char *z1) {
+		TextboxCard c;
+		c.id = id;
+		c.zeile1 = z1;
+		return c;
+	};
+	const std::vector<TextboxCard> before = {card("a", "1"), card("b", "2"), card("c", "3")};
+	auto d = diff_card_list(before, before);
+	check(!d.structural && d.changed.empty() && d.added.empty(), "diff_card_list: unveraendert -> nichts");
+
+	std::vector<TextboxCard> after = before;
+	after[1].zeile1 = "neu";
+	after.push_back(card("d", "4"));
+	d = diff_card_list(before, after);
+	check(!d.structural && d.changed == std::vector<std::size_t>{1} && d.added == std::vector<std::size_t>{3},
+	      "diff_card_list: geaenderte + angehaengte Karte");
+
+	after = before;
+	std::swap(after[0], after[1]);
+	check(diff_card_list(before, after).structural, "diff_card_list: Reihenfolge geaendert -> alles neu");
+	after = {before[0], before[1]};
+	check(diff_card_list(before, after).structural, "diff_card_list: Karte entfernt -> alles neu");
+	check(!diff_card_list({}, before).structural && diff_card_list({}, before).added.size() == 3,
+	      "diff_card_list: leere Liste -> alle neu angehaengt");
+}
+
+void test_preview_column_widths()
+{
+	// Viewport 600: Deckel 210; Kopf-Minimum 60.
+	auto w = preview_column_widths({100, 900}, {60, 60}, 600);
+	check(w.size() == 2 && w[0] == 100 && w[1] == 210, "preview_column_widths: Inhalt bzw. Deckel", join(w));
+	w = preview_column_widths({10, 20}, {60, 70}, 600);
+	check(w[0] == 60 && w[1] == 70, "preview_column_widths: Kopf-Minimum", join(w));
+	w = preview_column_widths({900, 900}, {60, 60}, 600);
+	check(w[0] + w[1] <= 600 * 70 / 100 + 1, "preview_column_widths: letzte Spalte behaelt >= 30 %", join(w));
+	w = preview_column_widths({900, 50}, {60, 60}, 0);
+	check(w[0] == 900 && w[1] == 60, "preview_column_widths: ohne Viewport ungedeckelt", join(w));
+	w = preview_column_widths({50, 50}, {300, 300}, 400);
+	check(w[0] == 300 && w[1] == 300, "preview_column_widths: Kopf-Minimum schlaegt Deckel", join(w));
+}
+
 void test_collapse_states()
 {
 	QHash<QString, bool> rows, css, style;
@@ -385,6 +439,9 @@ int main()
 	test_metrics();
 	test_legacy_settings_tab();
 	test_collapse_states();
+	test_count_noun();
+	test_preview_column_widths();
+	test_diff_card_list();
 
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";

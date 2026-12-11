@@ -13,6 +13,7 @@
 #include "textbox-ai.hpp"
 #include "textbox-cancel.hpp"
 #include "textbox-dock-helpers.hpp"
+#include "textbox-dock-logic.hpp"
 #include "textbox-dock-metrics.hpp"
 #include "textbox-events.hpp"
 #include "textbox-import.hpp"
@@ -63,6 +64,44 @@
 using namespace tb::ui;
 
 namespace {
+// Spalten 1..n-1 auf Inhalt (gedeckelt), letzte streckt sich; ueberlange Zellen
+// werden mit "…" gekuerzt (voller Text beim Bearbeiten und im Tooltip der Zelle).
+void fit_lines_table(QTableWidget *table)
+{
+	const int n = table->columnCount() - 1;
+	if (n <= 0)
+		return;
+	std::vector<int> content, min_w;
+	const QFontMetrics hfm = table->horizontalHeader()->fontMetrics();
+	for (int c = 0; c < n; ++c) {
+		// sizeHintForColumn ist in QTableView protected, in QAbstractItemView public.
+		content.push_back(static_cast<QAbstractItemView *>(table)->sizeHintForColumn(c));
+		const QTableWidgetItem *h = table->horizontalHeaderItem(c);
+		min_w.push_back((h ? hfm.horizontalAdvance(h->text()) : 0) + 2 * hfm.averageCharWidth() + 8);
+	}
+	const std::vector<int> w = tb::logic::preview_column_widths(content, min_w, table->viewport()->width());
+	for (int c = 0; c < n; ++c)
+		table->setColumnWidth(c, w[static_cast<std::size_t>(c)]);
+}
+
+// Viewport-Breite steht erst nach dem Layout fest (und aendert sich mit dem Dialog).
+// Gefiltert wird der Viewport: beim Resize der Tabelle selbst hat er noch die alte Breite.
+class LinesTableFit : public QObject {
+public:
+	explicit LinesTableFit(QTableWidget *table) : QObject(table), table_(table) {}
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override
+	{
+		if (watched == table_->viewport() && event->type() == QEvent::Resize)
+			fit_lines_table(table_);
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	QTableWidget *table_;
+};
+
 // Vorschau-Tabelle (Zeile 1..3) für AI- und generische Importe.
 QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int min_rows_px)
 {
@@ -74,8 +113,11 @@ QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int 
 		QStringLiteral("Zeile 3"),
 	});
 	table->horizontalHeader()->setStretchLastSection(true);
-	table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-	table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+	// ResizeToContents liess eine lange Zelle die letzte Spalte aus dem Bild schieben.
+	table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+	table->setWordWrap(false);
+	table->setTextElideMode(Qt::ElideRight);
+	table->viewport()->installEventFilter(new LinesTableFit(table));
 	table->verticalHeader()->setVisible(false);
 	// Zellen vor dem Übernehmen korrigierbar; übernommen wird der Tabelleninhalt.
 	table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |
@@ -85,15 +127,23 @@ QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int 
 	return table;
 }
 
+QTableWidgetItem *preview_item(const QString &text)
+{
+	auto *it = new QTableWidgetItem(text);
+	it->setToolTip(text); // gekuerzte Zellen bleiben lesbar
+	return it;
+}
+
 void fill_lines_table(QTableWidget *table, const std::vector<std::array<std::string, 3>> &lines)
 {
 	table->setRowCount(static_cast<int>(lines.size()));
 	for (std::size_t r = 0; r < lines.size(); ++r) {
 		for (int col = 0; col < 3; ++col)
-			table->setItem(static_cast<int>(r), col,
-				       new QTableWidgetItem(
-					       QString::fromUtf8(lines[r][static_cast<std::size_t>(col)].c_str())));
+			table->setItem(
+				static_cast<int>(r), col,
+				preview_item(QString::fromUtf8(lines[r][static_cast<std::size_t>(col)].c_str())));
 	}
+	fit_lines_table(table);
 }
 
 // Offenen Zell-Editor übernehmen, dann den Tabelleninhalt lesen: Bearbeitungen sind das,
@@ -173,8 +223,9 @@ QString placement_suffix(const ImportPlacement &p)
 
 QString generic_summary(const textbox_import::GenericImport &gi, const QString &source)
 {
-	QString msg = QStringLiteral("Vorschau: %1 Einträge (%2, Quelle: %3)")
-			      .arg(gi.lines.size())
+	QString msg = QStringLiteral("Vorschau: %1 (%2, Quelle: %3)")
+			      .arg(tb::logic::count_noun(gi.lines.size(), QStringLiteral("Eintrag"),
+							 QStringLiteral("Einträge")))
 			      .arg(QString::fromUtf8(gi.format.c_str()))
 			      .arg(source);
 	if (gi.truncated)
@@ -964,10 +1015,14 @@ void TextboxDock::make_import_service_views(ImportDialogUi &ui)
 				service_combo->addItem(joined.isEmpty() ? QStringLiteral("—") : joined);
 				const std::size_t n_entries = count_service_blocks(svc);
 				if (joined.isEmpty()) {
-					preview_lines.append(QStringLiteral("• %1 Einträge").arg(n_entries));
+					preview_lines.append(QStringLiteral("• %1").arg(tb::logic::count_noun(
+						n_entries, QStringLiteral("Eintrag"), QStringLiteral("Einträge"))));
 				} else {
 					preview_lines.append(
-						QStringLiteral("• %1 · %2 Einträge").arg(joined).arg(n_entries));
+						QStringLiteral("• %1 · %2")
+							.arg(joined)
+							.arg(tb::logic::count_noun(n_entries, QStringLiteral("Eintrag"),
+										   QStringLiteral("Einträge"))));
 				}
 			}
 			service_combo->setCurrentIndex(clamped_idx);
@@ -1156,15 +1211,21 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 		error_lbl->clear();
 		error_lbl->setVisible(false);
 		const std::size_t svc_count = loaded_services->size();
-		const QString count_str = QStringLiteral("%1 Einreichungen gefunden").arg(svc_count);
+		const QString count_str = tb::logic::count_noun(svc_count, QStringLiteral("Einreichung"),
+								QStringLiteral("Einreichungen")) +
+					  QStringLiteral(" gefunden");
 		const QString msg =
 			source_name.isEmpty()
-				? QStringLiteral("%1 — Vorschau: %2 Einträge — prüfen und „In Karten übernehmen“.")
+				? QStringLiteral("%1 — Vorschau: %2 — prüfen und „In Karten übernehmen“.")
 					  .arg(count_str)
-					  .arg(service_lines(loaded_services->front()).size())
-				: QStringLiteral("%1 — Vorschau: %2 Einträge (Quelle: %3)")
+					  .arg(tb::logic::count_noun(service_lines(loaded_services->front()).size(),
+								     QStringLiteral("Eintrag"),
+								     QStringLiteral("Einträge")))
+				: QStringLiteral("%1 — Vorschau: %2 (Quelle: %3)")
 					  .arg(count_str)
-					  .arg(service_lines(loaded_services->front()).size())
+					  .arg(tb::logic::count_noun(service_lines(loaded_services->front()).size(),
+								     QStringLiteral("Eintrag"),
+								     QStringLiteral("Einträge")))
 					  .arg(source_name);
 		status_lbl->setText(msg);
 		if (!source_name.isEmpty())
@@ -1255,10 +1316,13 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 			const auto lines = table_lines(ai_table);
 			const ImportPlacement placement = placement_of(opts);
 			const QString label_q = QString::fromUtf8(pending_ai_res->model_label.c_str());
-			apply_after_close(
-				dlg, lines, placement,
-				QStringLiteral("AI-Import: %1 Einträge (Quelle: %2)").arg(lines.size()).arg(label_q) +
-					placement_suffix(placement));
+			apply_after_close(dlg, lines, placement,
+					  QStringLiteral("AI-Import: %1 (Quelle: %2)")
+							  .arg(tb::logic::count_noun(lines.size(),
+										     QStringLiteral("Eintrag"),
+										     QStringLiteral("Einträge")))
+							  .arg(label_q) +
+						  placement_suffix(placement));
 		});
 }
 
@@ -1332,7 +1396,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 					if (*cancel)
 						return;
 					// Grund ins Log: sonst sieht man nur "Offline-Fallback" ohne Ursache.
-					blog(LOG_INFO, "[textbox] AI-Import: Wechsle auf Offline-Fallback-Parser (%s)",
+					blog(LOG_INFO,
+					     "[textbox] AI-Import: AI fehlgeschlagen, wechsle auf Offline-Analyse (ungenau) (%s)",
 					     llm_ex.what());
 					post_progress(std::string(info.display_name) +
 						      " nicht nutzbar – nutze Offline-Analyse (ungenau) ...");
@@ -1345,7 +1410,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 					ai_res.notice = llm_ex.what();
 				}
 			} else {
-				blog(LOG_INFO, "[textbox] AI-Import: Verwende lokalen Offline-Parser");
+				blog(LOG_INFO, "[textbox] AI-Import: Kein API-Key, verwende Offline-Analyse (ungenau)");
 				post_progress("Kein API-Key – Offline-Analyse ohne AI (ungenau)");
 				auto local_items = offline_document_items(text);
 				if (local_items.empty()) {
@@ -1408,23 +1473,28 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			for (std::size_t r = 0; r < pending_ai_res->items.size(); ++r) {
 				const auto &pt = pending_ai_res->items[r];
 				ai_table->setItem(static_cast<int>(r), 0,
-						  new QTableWidgetItem(QString::fromUtf8(pt.zeile1.c_str())));
+						  preview_item(QString::fromUtf8(pt.zeile1.c_str())));
 				ai_table->setItem(static_cast<int>(r), 1,
-						  new QTableWidgetItem(QString::fromUtf8(pt.zeile2.c_str())));
+						  preview_item(QString::fromUtf8(pt.zeile2.c_str())));
 				ai_table->setItem(static_cast<int>(r), 2,
-						  new QTableWidgetItem(QString::fromUtf8(pt.zeile3.c_str())));
+						  preview_item(QString::fromUtf8(pt.zeile3.c_str())));
 			}
+			fit_lines_table(ai_table);
 			prepare_apply_options(ai_opts, self_ptr->state_.cards.size());
 			ai_preview_group->setVisible(true);
-			QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
-						 .arg(pending_ai_res->items.size())
+			QString ok_msg = QStringLiteral("Vorschau: %1 (%2)")
+						 .arg(tb::logic::count_noun(pending_ai_res->items.size(),
+									    QStringLiteral("Eintrag"),
+									    QStringLiteral("Einträge")))
 						 .arg(src_tag);
 			if (offline && !pending_ai_res->notice.empty()) {
 				// Fallback nach AI-Fehler: deutlich sagen, dass die Einträge nur geraten sind.
 				ok_msg = QStringLiteral(
 						 "AI fehlgeschlagen – stattdessen Offline-Analyse (ungenau) verwendet, "
-						 "bitte die %1 Einträge der Vorschau prüfen. Grund: %2")
-						 .arg(pending_ai_res->items.size())
+						 "bitte %1 der Vorschau prüfen. Grund: %2")
+						 .arg(tb::logic::count_noun(pending_ai_res->items.size(),
+									    QStringLiteral("Eintrag"),
+									    QStringLiteral("Einträge")))
 						 .arg(QString::fromUtf8(pending_ai_res->notice.c_str()));
 				self_ptr->set_dock_status(
 					QStringLiteral("AI fehlgeschlagen – Offline-Analyse (ungenau) verwendet"),
@@ -1563,17 +1633,41 @@ bool TextboxDock::apply_import_lines(const std::vector<std::array<std::string, 3
 	// Ein Snapshot vor dem ganzen Import: Rückgängig nimmt ihn in einem Schritt zurück,
 	// auch neu angelegte Karten.
 	capture_undo_snapshot();
+	const std::vector<TextboxCard> before = state_.cards;
 	apply_lines_to_cards(state_, lines, placement, is_standard_card);
 	save_state();
-	for (std::size_t i = 0; i < state_.cards.size(); ++i) {
+	// Nur geaenderte und neue Karten anfassen: der Neuaufbau aller Karten-Widgets
+	// kostete bei vielen Karten Sekunden, obwohl ein Import meist wenige betrifft.
+	const tb::logic::CardListDiff diff = tb::logic::diff_card_list(before, state_.cards);
+	std::vector<std::size_t> touched = diff.changed;
+	touched.insert(touched.end(), diff.added.begin(), diff.added.end());
+	if (diff.structural) {
+		touched.clear();
+		for (std::size_t i = 0; i < state_.cards.size(); ++i)
+			touched.push_back(i);
+	}
+	for (std::size_t i : touched) {
 		if (cancel_ && *cancel_)
 			return false;
 		textbox_scene::update_everywhere(state_.cards[i], false, state_.settings);
 	}
-	rebuild_rows();
-	blog(LOG_INFO, "[textbox] Import übernommen: %zu Einträge ab Karte %zu%s (%lld ms)", lines.size(),
-	     placement.start + 1, placement.clear_rest ? ", restliche Karten geleert" : "",
-	     static_cast<long long>(timer.elapsed()));
+	if (diff.structural) {
+		rebuild_rows();
+	} else {
+		for (std::size_t i : diff.changed) {
+			rebuild_card(state_.cards[i].id);
+			update_search_entry(state_.cards[i].id);
+		}
+		for (std::size_t i : diff.added)
+			create_row_item(state_.cards[i]);
+		if (!diff.added.empty()) {
+			update_card_list_height();
+			refresh_top_row();
+		}
+	}
+	blog(LOG_INFO, "[textbox] Import übernommen: %zu Einträge ab Karte %zu%s, %zu Karte(n) neu gebaut (%lld ms)",
+	     lines.size(), placement.start + 1, placement.clear_rest ? ", restliche Karten geleert" : "",
+	     diff.structural ? state_.cards.size() : touched.size(), static_cast<long long>(timer.elapsed()));
 	return true;
 }
 
@@ -1614,7 +1708,10 @@ void TextboxDock::wire_import_url(QDialog &dlg, const ImportDialogUi &ui)
 			const auto lines = table_lines(url_table);
 			const ImportPlacement placement = placement_of(opts);
 			apply_after_close(dlg, lines, placement,
-					  QStringLiteral("URL-Import: %1 Einträge übernommen").arg(lines.size()) +
+					  QStringLiteral("URL-Import: %1 übernommen")
+							  .arg(tb::logic::count_noun(lines.size(),
+										     QStringLiteral("Eintrag"),
+										     QStringLiteral("Einträge"))) +
 						  placement_suffix(placement));
 		});
 }
@@ -1709,7 +1806,10 @@ void TextboxDock::wire_import_file(QDialog &dlg, const ImportDialogUi &ui)
 			const auto lines = table_lines(file_table);
 			const ImportPlacement placement = placement_of(opts);
 			apply_after_close(dlg, lines, placement,
-					  QStringLiteral("Datei-Import: %1 Einträge übernommen").arg(lines.size()) +
+					  QStringLiteral("Datei-Import: %1 übernommen")
+							  .arg(tb::logic::count_noun(lines.size(),
+										     QStringLiteral("Eintrag"),
+										     QStringLiteral("Einträge"))) +
 						  placement_suffix(placement));
 		});
 }
