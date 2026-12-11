@@ -152,6 +152,11 @@ inline QColor drag_line(const QPalette &p = current())
 {
 	return p.color(QPalette::Active, QPalette::Text);
 }
+/* Text einer markierten Listenzeile (Karten-Suche): wie in nativen OBS-Listen. */
+inline QColor selection_fg(const QPalette &p = current())
+{
+	return p.color(QPalette::Active, QPalette::HighlightedText);
+}
 /* Aussenradius der Header-/Toolbar-Baender: eckig wie die
  * nativen OBS-Dock-Toolbars. */
 constexpr int kBandRadius = 0;
@@ -201,12 +206,10 @@ inline QString css(const QColor &c)
  * sonst gewinnt live die OBS-Widget-Fuellung statt band_bg (SVG #323540). */
 QString band_qss(const QPalette &p = current());
 
-/* Popups/Drop-downs/Completer-Listen des Docks (Combo-Listen, QCompleter-Popups;
- * das Karten-Suche-Sortier-Popup malt dieselben Rollen selbst): Flaeche card_bg,
- * Rahmen chip_border, Eintraege als band_bg-Zeilen (Radius 3, wie die Zeilen im
- * Sortier-Popup), Text item_fg. Die Scrollbar bleibt die native OBS-Scrollbar
- * (wie die Dock-Scrollbar, Spur = card_bg der Flaeche). Regel:
- * hover/pressed/selected = Normalzustand.
+/* Popups/Drop-downs/Completer-Listen des Docks (Combo-Listen, QCompleter-Popups):
+ * Flaeche card_bg, Rahmen chip_border, Text item_fg. Die Zeilen selbst (Hoehe,
+ * Innenabstand, Markierung) stylt das OBS-Theme wie in nativen OBS-Listen; die
+ * Scrollbar bleibt die native OBS-Scrollbar.
  * scope = Selektor-Praefix ("QComboBox " im Dock-QSS; leer fuer das eigene
  * Stylesheet eines parentlosen Completer-Popups, das kein Dock-QSS erbt). */
 QString popup_qss(const QString &scope = QString(), const QPalette &p = current());
@@ -214,7 +217,7 @@ QString popup_qss(const QString &scope = QString(), const QPalette &p = current(
 /* Karten-Suche-Sortier-Popup (SearchPopup, Qt::Tool-Fenster): erbt das Dock-QSS
  * live NICHT (Live-Messung: Flaeche/Rahmen kamen aus dem OBS-App-QSS) — bekommt
  * daher dieses eigene Widget-Stylesheet. Flaeche card_bg + Rahmen chip_border,
- * Liste transparent (die band_bg-Zeilen malt SearchReorderView selbst). */
+ * Liste transparent (die Zeilen malt SearchReorderView selbst). */
 QString search_popup_qss(const QPalette &p = current());
 
 /* Scoped Dock-QSS, Farben vollstaendig aus der Palette (Regel: Farben nur

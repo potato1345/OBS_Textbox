@@ -26,25 +26,23 @@ QString band_qss(const QPalette &p)
 
 QString popup_qss(const QString &scope, const QPalette &p)
 {
+	// Keine ::item-Regeln: Zeilenhoehe, Innenabstand und Markierung kommen aus dem
+	// OBS-Theme, damit die Listen wie native OBS-Drop-downs aussehen (jedes Design,
+	// jede Dichte). Nur Flaeche, Rahmen und Text in den Dock-Rollen.
 	const QString v = scope + QStringLiteral("QAbstractItemView");
-	return QStringLiteral(
-		       "%1 { background-color: %2; color: %3; border: 1px solid %4; outline: 0px;"
-		       " selection-background-color: %5; selection-color: %3; }"
-		       "%1::item, %1::item:hover, %1::item:selected, %1::item:pressed, %1::item:focus"
-		       " { background-color: %5; color: %3; border: none; border-radius: 3px; margin: 1px 2px; }")
-		.arg(v, css(card_bg(p)), css(item_fg(p)), css(chip_border(p)), css(band_bg(p)));
+	return QStringLiteral("%1 { background-color: %2; color: %3; border: 1px solid %4; outline: 0px; }")
+		.arg(v, css(card_bg(p)), css(item_fg(p)), css(chip_border(p)));
 }
 
 QString search_popup_qss(const QPalette &p)
 {
+	// Die Zeilen malt SearchReorderView selbst; die Markierung zeichnet dabei der
+	// Style mit der ::item:selected-Regel des Themes, deshalb hier keine ::item-Regel.
+	// padding 0: den Abstand zur Kante setzt die Liste aus dem nativen Combo-Popup.
 	return QStringLiteral(
 		       "QWidget#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
 		       "QWidget#tbSearchPopup QListView"
-		       " { background-color: transparent; color: %3; border: none; outline: 0px;"
-		       " selection-background-color: transparent; selection-color: %3; }"
-		       "QWidget#tbSearchPopup QListView::item, QWidget#tbSearchPopup QListView::item:hover,"
-		       " QWidget#tbSearchPopup QListView::item:selected, QWidget#tbSearchPopup QListView::item:pressed"
-		       " { background-color: transparent; color: %3; border: none; }")
+		       " { background-color: transparent; color: %3; border: none; outline: 0px; padding: 0px; }")
 		.arg(css(card_bg(p)), css(chip_border(p)), css(item_fg(p)));
 }
 

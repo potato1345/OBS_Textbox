@@ -18,6 +18,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QStyle>
+#include <QStyleOptionViewItem>
+#include <QStyledItemDelegate>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -35,6 +38,59 @@
 using namespace tb::ui;
 
 // ── SearchReorderView implementation ──────────────────────────────────────
+
+namespace {
+// Zeilenhoehe wie im nativen Combo-Popup; ohne Referenz die Theme-Hoehe der Liste.
+class SearchRowDelegate : public QStyledItemDelegate {
+public:
+	explicit SearchRowDelegate(SearchReorderView *view) : QStyledItemDelegate(view), view_(view) {}
+
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		QSize s = QStyledItemDelegate::sizeHint(option, index);
+		if (view_ && view_->native_row_cb) {
+			const int h = view_->native_row_cb().height;
+			if (h > 0)
+				s.setHeight(h);
+		}
+		return s;
+	}
+
+private:
+	SearchReorderView *view_;
+};
+} // namespace
+
+SearchReorderView::SearchReorderView(QWidget *parent) : QListView(parent)
+{
+	setItemDelegate(new SearchRowDelegate(this));
+}
+
+void SearchReorderView::apply_native_margins()
+{
+	if (!native_row_cb)
+		return;
+	// Die Liste fuellt das ganze Popup samt seinem 1-px-Rahmen (Layout-Rand 0):
+	// der native Abstand (Rahmen + padding) gilt daher 1:1.
+	const tb::ui::NativeRowMetrics nr = native_row_cb();
+	setViewportMargins(nr.inner_x, nr.inner_y, nr.inner_x, nr.inner_y);
+}
+
+void SearchReorderView::set_hover_row(int row)
+{
+	if (row >= 0 && isRowHidden(row))
+		row = -1;
+	if (row == hover_row_)
+		return;
+	hover_row_ = row;
+	viewport()->update();
+}
+
+void SearchReorderView::leaveEvent(QEvent *event)
+{
+	set_hover_row(-1);
+	QListView::leaveEvent(event);
+}
 
 void SearchReorderView::showEvent(QShowEvent *event)
 {
@@ -90,11 +146,13 @@ void SearchReorderView::paintEvent(QPaintEvent *)
 	QPainter p(viewport());
 	p.setRenderHint(QPainter::Antialiasing);
 	const QPalette tb_pal = tb_palette::current();
-	// Dock-Rollen: Zeile band_bg, Text item_fg, Drag-Striche placeholder (wie
-	// die Drag-Striche der Regelzeilen). Flaeche/Rahmen: #tbSearchPopup im Dock-QSS.
-	const QColor item_bg = tb_palette::band_bg(tb_pal);
+	// Zeilen flach wie in nativen OBS-Drop-downs; nur die Zeile unter dem Cursor
+	// (bzw. die gezogene) traegt die Markierung. Die malt der Style mit der
+	// ::item:selected-Regel des OBS-Themes, Masse vom nativen Combo-Popup.
 	const QColor item_fg = tb_palette::item_fg(tb_pal);
-	p.setPen(Qt::NoPen);
+	const QColor sel_fg = tb_palette::selection_fg(tb_pal);
+	const tb::ui::NativeRowMetrics nr = native_row_cb ? native_row_cb() : tb::ui::NativeRowMetrics{};
+	const int text_inset = nr.text_inset > 0 ? nr.text_inset : 6;
 	p.setFont(font());
 	const int handle_w = 22;
 	const int handle_h = 2;
@@ -107,6 +165,29 @@ void SearchReorderView::paintEvent(QPaintEvent *)
 		const qreal t = qreal(anim_timer_.elapsed()) / 140.0;
 		ease = t >= 1.0 ? 1.0 : 1.0 - std::pow(1.0 - t, 3.0); // ease-out cubic
 	}
+	const int lit_row = drag_active_ ? drag_row_ : (in_drag() ? -1 : hover_row_);
+	auto paint_row = [&](int i, const QRect &r) {
+		const bool lit = i == lit_row;
+		if (lit) {
+			QStyleOptionViewItem opt;
+			initViewItemOption(&opt);
+			opt.rect = r;
+			opt.index = model()->index(i, 0);
+			opt.state |= QStyle::State_Selected | QStyle::State_Enabled | QStyle::State_Active;
+			style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &opt, &p, this);
+		}
+		const QString text = model()->index(i, 0).data(Qt::DisplayRole).toString();
+		p.setPen(lit ? sel_fg : item_fg);
+		p.drawText(r.left() + text_inset, r.top(), r.width() - text_inset - margin_right - handle_w - 8,
+			   r.height(), Qt::AlignVCenter | Qt::AlignLeft, text);
+		p.setPen(Qt::NoPen);
+		p.setBrush(tb_palette::drag_line(tb_pal)); // wie die Regelzeilen, aktivierungsunabhaengig
+		const int x = r.right() - margin_right - handle_w;
+		const int cy = r.center().y();
+		p.drawRect(x, cy - gap / 2 - handle_h / 2, handle_w, handle_h);
+		p.drawRect(x, cy + gap / 2 - handle_h / 2, handle_w, handle_h);
+	};
+	QRect dragged_rect;
 	for (int i = 0; i < model()->rowCount(); ++i) {
 		const QRect base = visualRect(model()->index(i, 0));
 		if (isRowHidden(i))
@@ -122,24 +203,16 @@ void SearchReorderView::paintEvent(QPaintEvent *)
 				top = 0;
 			if (top > vh - rh)
 				top = vh - rh;
-		} else if (anim && anim_lo_ <= anim_hi_ && i >= anim_lo_ && i <= anim_hi_) {
-			top += int(double(anim_dir_) * double(rh) * (1.0 - ease));
+			// Zuletzt malen: die gezogene Zeile liegt ueber den mitrutschenden.
+			dragged_rect = QRect(base.left(), top, base.width(), rh);
+			continue;
 		}
-		const QRect r(base.left(), top, base.width(), rh);
-		p.setBrush(item_bg); // gezogene Zeile wie unselektiert (keine Press-Farbe)
-		p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 3, 3);
-		const QString text = model()->index(i, 0).data(Qt::DisplayRole).toString();
-		p.setPen(item_fg);
-		p.drawText(r.left() + 6, top, r.width() - margin_right - handle_w - 14, rh,
-			   Qt::AlignVCenter | Qt::AlignLeft, text);
-		p.setPen(Qt::NoPen);
-		const QColor line_color = tb_palette::drag_line(tb_pal); // wie die Regelzeilen, aktivierungsunabhaengig
-		p.setBrush(line_color);
-		const int x = r.right() - margin_right - handle_w;
-		const int cy = r.center().y();
-		p.drawRect(x, cy - gap / 2 - handle_h / 2, handle_w, handle_h);
-		p.drawRect(x, cy + gap / 2 - handle_h / 2, handle_w, handle_h);
+		if (anim && anim_lo_ <= anim_hi_ && i >= anim_lo_ && i <= anim_hi_)
+			top += int(double(anim_dir_) * double(rh) * (1.0 - ease));
+		paint_row(i, QRect(base.left(), top, base.width(), rh));
 	}
+	if (dragged_rect.isValid())
+		paint_row(drag_row_, dragged_rect);
 	if (anim && ease < 1.0) {
 		// Animation fortschreiben, bis die Zeilen am Ziel sind
 		QTimer::singleShot(16, viewport(), [this]() {
@@ -205,6 +278,7 @@ void SearchReorderView::mouseMoveEvent(QMouseEvent *event)
 	// Ohne Buttons: Cursor über Handle-Spalte = OpenHand
 	if (!(event->buttons() & Qt::LeftButton)) {
 		const int row = indexAt(event->pos()).row();
+		set_hover_row(row);
 		if (row >= 0) {
 			QRect r = visualRect(model()->index(row, 0));
 			if (event->pos().x() >= r.right() - 34) {
@@ -255,6 +329,7 @@ void SearchReorderView::hideEvent(QHideEvent *event)
 {
 	if (in_drag())
 		end_drag();
+	set_hover_row(-1);
 	QListView::hideEvent(event);
 }
 
@@ -289,6 +364,8 @@ bool SearchReorderView::scroll_one_row_wheel(QWheelEvent *e)
 					next += dir;
 				if (next >= 0 && next < model()->rowCount()) {
 					scrollTo(model()->index(next, 0), QAbstractItemView::PositionAtTop);
+					// Unter dem ruhenden Cursor liegt jetzt eine andere Zeile.
+					set_hover_row(indexAt(viewport()->mapFromGlobal(QCursor::pos())).row());
 					e->accept();
 					return true;
 				}
@@ -559,8 +636,10 @@ void SearchCombo::showPopup()
 	// View hat zuletzt QComboBox::changeEvent (FontChange) mitten im Theme-
 	// Re-Polish vermessen, als die Zeilen-QSS noch nicht griff (19 statt 26 px).
 	// Vor dem Oeffnen mit dem fertigen Style neu vermessen.
-	if (view)
+	if (view) {
+		view->apply_native_margins();
 		view->doItemsLayout();
+	}
 	int popup_h = 200;
 	if (view && view->sizeHint().isValid())
 		popup_h = qMin(view->sizeHint().height(), 300);

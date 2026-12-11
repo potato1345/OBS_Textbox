@@ -334,15 +334,13 @@ void TextboxDock::build_profile_combo(QWidget *tbTopRow, int tb_btn_sz)
 	profil_select_->setAccessibleName(QStringLiteral("Schnellprofil-Wahl"));
 	profil_select_->setToolTip(
 		QStringLiteral("Schnellprofile-Liste (gespeicherte Karten-Sets, nicht Kartenfarben)"));
-	// Combo-Text vollständig + Popup-Item-Höhe
-	profil_select_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"
-						     "QComboBox QAbstractItemView { padding: 2px; }"
-						     "QComboBox QAbstractItemView::item { min-height: %1px; }")
-					      .arg(fontMetrics().height() + 10));
+	// Combo-Text vollständig. Popup-Zeilen und -Abstaende bleiben beim OBS-Theme
+	// (wie native Drop-downs); das Karten-Suche-Popup misst sie hier ab.
+	profil_select_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"));
 	if (QCompleter *c = profil_select_->completer()) {
 		c->setCaseSensitivity(Qt::CaseInsensitive);
 		c->setFilterMode(Qt::MatchContains);
-		tb_style_completer_popup(c);
+		tb_style_completer_popup(c, profil_select_);
 	}
 	if (profil_select_->lineEdit()) {
 		profil_select_->lineEdit()->setPlaceholderText(QStringLiteral("Schnellprofil suchen…"));
@@ -385,9 +383,11 @@ void TextboxDock::build_card_search(QWidget *tbTopRow, int tb_btn_sz)
 		order_view->setSelectionBehavior(QAbstractItemView::SelectRows);
 		order_view->setAccessibleName(
 			QStringLiteral("Kartenreihenfolge — Listeneinträge ziehen zum Verschieben"));
-		// Auswahlmenü-Texte unten nicht abschneiden — Item-Mindesthöhe setzen
-		order_view->setStyleSheet(
-			QStringLiteral("QListView::item { min-height: %1px; }").arg(fontMetrics().height() + 10));
+		// Zeilen wie im nativen Drop-down der Profil-Combo (vom OBS-Theme gestylt):
+		// gleiche Hoehe und Einzuege in jeder Dichte.
+		order_view->native_row_cb = [this]() {
+			return tb_native_row_metrics(profil_select_);
+		};
 		// View MUSS dem Combo gesetzt werden, BEVOR er in SearchPopup reparentet wird,
 		// damit das Combo-Model-Wiring intakt bleibt.
 		card_search_->setView(order_view);
@@ -938,7 +938,7 @@ void TextboxDock::refreshTheme()
 	/* Parentlose Completer-Popups (Header-Combos, Karten-Felder) erben das neue
 	 * Dock-QSS nicht — Popup-Rollen aus der aktuellen Palette neu setzen. */
 	for (QCompleter *c : findChildren<QCompleter *>())
-		tb_style_completer_popup(c);
+		tb_style_completer_popup(c, profil_select_);
 	/* OBS setzt die App-Schrift erst nach Dock-Konstruktion —
 	 * feste Größen hier mit dem Theme-Font neu anwenden, damit Buttons,
 	 * Combos und Felder exakt gleich groß bleiben (tb_icon_sz ist die einzige Quelle). */

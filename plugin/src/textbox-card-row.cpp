@@ -1195,7 +1195,7 @@ void CardRowBuilder::make_css_rule_row_factory()
 		QObject::connect(nedit, &QLineEdit::editingFinished, nedit, [nedit]() { nedit->setCursorPosition(0); });
 		auto *comp = new QCompleter(*css_var_model, css_frame);
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
-		tb_style_completer_popup(comp);
+		tb_style_completer_popup(comp, dock->profil_select_);
 		nedit->setCompleter(comp);
 		nedit->setAccessibleName(QStringLiteral("Name der CSS-Regel %1").arg(name));
 		auto *tcombo = new QComboBox(css_frame);
@@ -1534,7 +1534,7 @@ void CardRowBuilder::build_template_group()
 				auto *completer = new QCompleter(html_files, style_section);
 				completer->setCaseSensitivity(Qt::CaseInsensitive);
 				completer->setFilterMode(Qt::MatchContains);
-				tb_style_completer_popup(completer);
+				tb_style_completer_popup(completer, dock->profil_select_);
 				tpl_edit->setCompleter(completer);
 			}
 		}

@@ -11,6 +11,8 @@
 #include <QPointer>
 #include <QWidget>
 
+#include "widgets/tb-combos.hpp"
+
 #include <functional>
 #include <memory>
 #include <string>
@@ -38,13 +40,19 @@ class PopupNativePressFilter;
 // Klick außerhalb = normale Auswahl.
 class SearchReorderView : public QListView {
 public:
+	explicit SearchReorderView(QWidget *parent = nullptr);
+	// Abstand der Zeilen zur Popup-Kante wie im nativen Combo-Popup.
+	void apply_native_margins();
+
 	std::function<void(const std::string &, int)> reorder_cb; // (id, target_row)
 	std::function<void()> end_cb;                             // Release nach aktivem Drag → save + Rebuild
 	std::function<void(int)> select_cb;                       // Klick auf nicht-Handle-Zeile → Auswahl
 	std::function<void()> hide_popup_cb;                      // Callback zum Schließen des Popups
-	bool drag_pending = false;                                // Drag fand statt, Save noch offen
-	qreal drag_cursor_y_ = 0;                                 // Cursor-Y im View während des Drags (Ghost-Folge)
-	QElapsedTimer anim_timer_;                                // Ease-Animation der mitrutschenden Zeilen
+	// Zeilenmasse eines nativen Combo-Popups (Hoehe, Text-Einzug, Seitenabstand).
+	std::function<tb::ui::NativeRowMetrics()> native_row_cb;
+	bool drag_pending = false; // Drag fand statt, Save noch offen
+	qreal drag_cursor_y_ = 0;  // Cursor-Y im View während des Drags (Ghost-Folge)
+	QElapsedTimer anim_timer_; // Ease-Animation der mitrutschenden Zeilen
 	int anim_lo_ = -1, anim_hi_ = -1, anim_dir_ = 0;
 
 protected:
@@ -55,6 +63,7 @@ protected:
 	void mouseMoveEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
 	void hideEvent(QHideEvent *event) override;
+	void leaveEvent(QEvent *event) override;
 
 	// Smooth Scroll — Wheel bewegt genau eine sichtbare Zeile,
 	// springt nicht über ausgeblendete (Suchfilter) Zeilen hinweg.
@@ -68,8 +77,11 @@ private:
 	// weiter am Cursor (Ghost) und der naechste Klick galt als Drop.
 	void end_drag();
 	bool in_drag() const { return drag_row_ >= 0 || drag_active_ || drag_pending; }
+	// Markierte Zeile wie in nativen Drop-down-Listen: die Zeile unter dem Cursor.
+	void set_hover_row(int row);
 
 	int drag_row_ = -1;
+	int hover_row_ = -1;
 	int wheel_pixel_accum_ = 0; // Touchpad-pixelDelta bis zur naechsten Zeile
 	QPoint drag_press_pos_;
 	bool drag_active_ = false;
