@@ -1707,6 +1707,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 	(void)referenz_path;
 	(void)on_progress;
 	(void)cancel;
+	(void)fields;
 	throw std::runtime_error("WinHTTP ist nur unter Windows verfügbar.");
 #else
 	if (cancel && cancel->load())

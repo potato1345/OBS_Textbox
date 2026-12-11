@@ -339,7 +339,7 @@ Abschluss Protokoll
 		const ProviderInfo *an = find_provider("anthropic");
 		const ProviderInfo *ge = find_provider("gemini");
 		const ProviderInfo *oc = find_provider("openai_compat");
-		const ProviderInfo &def = provider_or_default("");
+		const ProviderInfo def = provider_or_default("");
 		const bool ok =
 			ids.size() == providers().size() && ids.size() == 6 && urls_ok &&
 			std::string(providers().front().id) == "openrouter" && std::string(def.id) == "openrouter" &&
@@ -370,7 +370,7 @@ Abschluss Protokoll
 
 	// 16. Anfrage-Bau OpenAI-Format (OpenRouter mit Reasoning aus, Ollama ohne Auth).
 	{
-		const ProviderInfo &orp = provider_or_default("openrouter");
+		const ProviderInfo orp = provider_or_default("openrouter");
 		const AiConnection c{"openrouter", "", "sk-test", ""};
 		const HttpRequestSpec r = build_chat_request(orp, c, "SYS", "USER", 8000, true);
 		const nlohmann::json b = nlohmann::json::parse(r.body);
@@ -381,7 +381,7 @@ Abschluss Protokoll
 			}
 			return "<fehlt>";
 		};
-		const ProviderInfo &ol = provider_or_default("ollama");
+		const ProviderInfo ol = provider_or_default("ollama");
 		const HttpRequestSpec r2 = build_chat_request(ol, {"ollama", "", "", "llama3.2"}, "S", "U", 100, true);
 		const nlohmann::json b2 = nlohmann::json::parse(r2.body);
 		const HttpRequestSpec r3 = build_chat_request(provider_or_default("openai_compat"),
@@ -405,7 +405,7 @@ Abschluss Protokoll
 
 	// 17. Anfrage-Bau Anthropic-Messages: x-api-key, anthropic-version, system-Feld, kein temperature.
 	{
-		const ProviderInfo &an = provider_or_default("anthropic");
+		const ProviderInfo an = provider_or_default("anthropic");
 		const HttpRequestSpec r =
 			build_chat_request(an, {"anthropic", "", "ak", ""}, "SYS", "USER", 16000, true);
 		const nlohmann::json b = nlohmann::json::parse(r.body);
@@ -426,8 +426,8 @@ Abschluss Protokoll
 
 	// 18. Antwort-Parsing beider Formate (aufgezeichnete Formen, gekürzt).
 	{
-		const ProviderInfo &orp = provider_or_default("openrouter");
-		const ProviderInfo &an = provider_or_default("anthropic");
+		const ProviderInfo orp = provider_or_default("openrouter");
+		const ProviderInfo an = provider_or_default("anthropic");
 		const std::string openai_body =
 			R"({"id":"gen-1","model":"deepseek/deepseek-v4.1-flash","choices":[{"index":0,"finish_reason":"stop",)"
 			R"("message":{"role":"assistant","content":"{\"items\":[{\"zeile1\":\"Eingang\",\"zeile2\":\"\",\"zeile3\":\"\"}]}"}}],)"
@@ -498,10 +498,10 @@ Abschluss Protokoll
 
 	// 20. Fehler-Zuordnung: deutsch, konkret, ohne Key.
 	{
-		const ProviderInfo &orp = provider_or_default("openrouter");
-		const ProviderInfo &ol = provider_or_default("ollama");
-		const ProviderInfo &stp = provider_or_default("strata");
-		const ProviderInfo &an = provider_or_default("anthropic");
+		const ProviderInfo orp = provider_or_default("openrouter");
+		const ProviderInfo ol = provider_or_default("ollama");
+		const ProviderInfo stp = provider_or_default("strata");
+		const ProviderInfo an = provider_or_default("anthropic");
 		const std::string u = "https://openrouter.ai/api/v1/chat/completions";
 		const std::string e401 = describe_http_error(
 			orp, 401, R"({"error":{"message":"No auth credentials found","code":401}})", "m", u);
@@ -575,12 +575,12 @@ Abschluss Protokoll
 				return "env-openai";
 			return "";
 		};
-		const auto &orp = provider_or_default("openrouter");
-		const auto &an = provider_or_default("anthropic");
-		const auto &ge = provider_or_default("gemini");
-		const auto &oc = provider_or_default("openai_compat");
-		const auto &ol = provider_or_default("ollama");
-		const auto &stp = provider_or_default("strata");
+		const ProviderInfo orp = provider_or_default("openrouter");
+		const ProviderInfo an = provider_or_default("anthropic");
+		const ProviderInfo ge = provider_or_default("gemini");
+		const ProviderInfo oc = provider_or_default("openai_compat");
+		const ProviderInfo ol = provider_or_default("ollama");
+		const ProviderInfo stp = provider_or_default("strata");
 		const KeyResolution k1 = resolve_api_key(orp, multi.u8string(), "", fake_env);
 		const KeyResolution k2 = resolve_api_key(an, multi.u8string(), "", fake_env);
 		const KeyResolution k3 = resolve_api_key(ge, multi.u8string(), "", fake_env);
