@@ -339,6 +339,37 @@ void test_legacy_settings_tab()
 	      "legacy_settings_tab: Index außerhalb -> leer");
 }
 
+void test_collapse_states()
+{
+	QHash<QString, bool> rows, css, style;
+	rows.insert("a", true);
+	css.insert("a", false);
+	style.insert("b", true);
+	rows.insert("geloescht", true);
+	const QString json = collapse_states_to_json(rows, css, style, {"a", "b", "c"});
+
+	QHash<QString, bool> r2, c2, s2;
+	collapse_states_from_json(json, r2, c2, s2);
+	check(r2.value("a") == true && c2.value("a") == false && !s2.contains("a"),
+	      "collapse_states: Rundreise Karte a (rows/css, style fehlt)");
+	check(s2.value("b") == true && !r2.contains("b") && !c2.contains("b"),
+	      "collapse_states: Rundreise Karte b (nur style)");
+	check(!r2.contains("geloescht") && !r2.contains("c"),
+	      "collapse_states: unbekannte Karte entfaellt, Karte ohne Eintrag bleibt Standard");
+
+	QHash<QString, bool> r3, c3, s3;
+	collapse_states_from_json(QString(), r3, c3, s3);
+	collapse_states_from_json("kein json", r3, c3, s3);
+	collapse_states_from_json("[1,2]", r3, c3, s3);
+	check(r3.isEmpty() && c3.isEmpty() && s3.isEmpty(), "collapse_states: leer/ungueltig -> nichts geladen");
+
+	collapse_states_from_json(R"({"x":{"rows":"ja","css":1,"style":false},"":{"rows":true},"y":5})", r3, c3, s3);
+	check(r3.isEmpty() && c3.isEmpty() && s3.size() == 1 && s3.value("x") == false,
+	      "collapse_states: falsche Typen werden einzeln ignoriert");
+
+	check(collapse_states_to_json({}, {}, {}, {"a"}) == "{}", "collapse_states: ohne Umschaltungen -> {}");
+}
+
 } // namespace
 
 int main()
@@ -353,6 +384,7 @@ int main()
 	test_split_rules();
 	test_metrics();
 	test_legacy_settings_tab();
+	test_collapse_states();
 
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";

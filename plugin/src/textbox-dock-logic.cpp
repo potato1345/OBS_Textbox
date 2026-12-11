@@ -6,6 +6,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTextBoundaryFinder>
 
 #include <algorithm>
@@ -238,6 +240,47 @@ RuleSplit split_valid_rules(const std::vector<TextboxStyleRule> &raw,
 		out.valid.push_back(rule);
 	}
 	return out;
+}
+
+QString collapse_states_to_json(const QHash<QString, bool> &rows, const QHash<QString, bool> &css,
+				const QHash<QString, bool> &style, const std::vector<std::string> &card_ids)
+{
+	QJsonObject root;
+	for (const std::string &id : card_ids) {
+		const QString key = QString::fromStdString(id);
+		QJsonObject entry;
+		if (rows.contains(key))
+			entry.insert(QStringLiteral("rows"), rows.value(key));
+		if (css.contains(key))
+			entry.insert(QStringLiteral("css"), css.value(key));
+		if (style.contains(key))
+			entry.insert(QStringLiteral("style"), style.value(key));
+		if (!entry.isEmpty())
+			root.insert(key, entry);
+	}
+	return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
+}
+
+void collapse_states_from_json(const QString &json, QHash<QString, bool> &rows, QHash<QString, bool> &css,
+			       QHash<QString, bool> &style)
+{
+	const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+	if (!doc.isObject())
+		return;
+	const QJsonObject root = doc.object();
+	for (auto it = root.begin(); it != root.end(); ++it) {
+		if (it.key().isEmpty() || !it.value().isObject())
+			continue;
+		const QJsonObject entry = it.value().toObject();
+		auto take = [&entry, &it](const char *name, QHash<QString, bool> &into) {
+			const QJsonValue v = entry.value(QLatin1String(name));
+			if (v.isBool())
+				into.insert(it.key(), v.toBool());
+		};
+		take("rows", rows);
+		take("css", css);
+		take("style", style);
+	}
 }
 
 } // namespace tb::logic

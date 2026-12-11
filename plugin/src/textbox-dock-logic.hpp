@@ -7,6 +7,7 @@
 
 #include "textbox-state.hpp"
 
+#include <QHash>
 #include <QString>
 
 #include <cstddef>
@@ -102,5 +103,15 @@ struct RuleSplit {
 // bleiben mit Rohnamen als "pending" im Dock, bis sie benannt sind.
 RuleSplit split_valid_rules(const std::vector<TextboxStyleRule> &raw,
 			    const std::function<std::string(const std::string &)> &sanitize_name);
+
+// ── Klappzustaende der Karten (ui-state.json, Key "cardCollapse") ───────
+// Pro Karte nur die Abschnitte, die der Nutzer umgeschaltet hat; fehlende behalten
+// beim Laden den Standard (SPEZIFISCHE offen, GENERELLE zu, Stil-Bereich offen).
+// Nur Karten aus card_ids werden geschrieben (geloeschte fallen heraus).
+QString collapse_states_to_json(const QHash<QString, bool> &rows, const QHash<QString, bool> &css,
+				const QHash<QString, bool> &style, const std::vector<std::string> &card_ids);
+// Ungueltiges JSON oder falsche Typen werden ignoriert (alte ui-state.json ohne Key).
+void collapse_states_from_json(const QString &json, QHash<QString, bool> &rows, QHash<QString, bool> &css,
+			       QHash<QString, bool> &style);
 
 } // namespace tb::logic

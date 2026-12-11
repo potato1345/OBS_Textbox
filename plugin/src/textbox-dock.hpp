@@ -36,6 +36,7 @@
 #include <QListView>
 #include <QComboBox>
 #include <QHash>
+#include <QSet>
 #include <QStyledItemDelegate>
 #include <QScrollBar>
 #include <QMouseEvent>
@@ -124,6 +125,11 @@ public:
 	// Szenen-Record der Karte aus dem tatsaechlichen Stand der geladenen Sammlung
 	// (nur waehrend die Sammlung geladen ist; siehe textbox-state.hpp).
 	void record_card_scenes(const std::string &card_id);
+	// Klappzustaende in ui-state.json festhalten (nach jeder Umschaltung), damit sie
+	// einen OBS-Neustart ueberleben.
+	void save_collapse_state();
+	// Umbenannte Karte behaelt ihre Klappzustaende.
+	void rename_collapse_state(const std::string &old_id, const std::string &new_id);
 
 	// Shutdown (OBS_FRONTEND_EVENT_EXIT / Destruktor): offene Debounce-Änderungen
 	// sofort speichern — sonst gingen die letzten 150 ms Bearbeitung verloren.
@@ -323,7 +329,8 @@ protected:
 	std::shared_ptr<std::atomic<bool>> import_job_cancel_;
 	// Ergebnis-Ziel der Worker-Threads (statt QPointer-Lesen im Worker).
 	std::shared_ptr<tb_jobs::GuiTarget> gui_target_ = std::make_shared<tb_jobs::GuiTarget>(this);
-	// Collapse-Zustände pro Karte, überleben rebuild_rows
+	// Collapse-Zustände pro Karte, überleben rebuild_rows und (über ui-state.json,
+	// Key "cardCollapse") auch Neustarts
 	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
 	QHash<QString, bool> m_rows_collapsed;
 	QHash<QString, bool> m_css_collapsed;
@@ -339,6 +346,11 @@ protected:
 	// Per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
 	int m_split_rows_px = -1;
 	int m_split_css_px = -1;
+	// Karten, deren GENERELLE-Namensbreite bei noch unsichtbarer Liste (Start mit
+	// gespeichert ausgeklapptem Abschnitt) gedeckelt wurde: die Listenbreite war
+	// noch nicht final, nach dem ersten Layout einmal neu bauen.
+	QSet<QString> m_css_width_stale;
+	void refresh_stale_css_widths();
 
 	// Debounce-Timer (150 ms) fuer save_state(); Kind des Scroll-Inhalts, daher QPointer.
 	QPointer<QTimer> save_timer_;

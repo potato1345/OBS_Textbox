@@ -476,6 +476,7 @@ void CardRowBuilder::build_rows_section()
 	QObject::connect(lbl_rows, &QToolButton::clicked, rows_frame, [dock, card_id, rows_collapsed, lbl_rows]() {
 		*rows_collapsed = !*rows_collapsed;
 		dock->m_rows_collapsed[QString::fromStdString(card_id)] = *rows_collapsed;
+		dock->save_collapse_state();
 		const QString title = *rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
 						      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN");
 		lbl_rows->setText(title);
@@ -853,6 +854,7 @@ void CardRowBuilder::make_css_state()
 	QObject::connect(lbl_css, &QToolButton::clicked, dock, [dock, card_id, lbl_css, css_collapsed]() {
 		*css_collapsed = !*css_collapsed;
 		dock->m_css_collapsed[QString::fromStdString(card_id)] = *css_collapsed;
+		dock->save_collapse_state();
 		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
 						     : QStringLiteral("▼ GENERELLE CSS-REGELN");
 		lbl_css->setText(title);
@@ -1384,6 +1386,8 @@ void CardRowBuilder::fill_css_rows()
 			const int max_w = frame_inner > 0 ? std::max(min_w, frame_inner * 42 / 100)
 							  : text_w + chrome + 2;
 			const int w = std::clamp(text_w + chrome + 2, min_w, max_w);
+			if (!dock->tbCardList_ || !dock->tbCardList_->isVisible())
+				dock->m_css_width_stale.insert(QString::fromStdString(card_id));
 			for (const auto &r : *css_rows) {
 				r.name_edit->setFixedWidth(w);
 				r.name_edit->setCursorPosition(0);
@@ -1403,6 +1407,7 @@ void CardRowBuilder::fill_css_rows()
 					 schedule_save();
 				 // Eingeklappt waere die neue Zeile unsichtbar: Section aufklappen.
 				 dock->m_css_collapsed[QString::fromStdString(card_id)] = false;
+				 dock->save_collapse_state();
 				 dock->rebuild_deferred(card_id); // neue Zeile -> Box neu aufbauen
 			 });
 
@@ -1559,6 +1564,7 @@ void CardRowBuilder::build_template_group()
 				 const bool expand = style_section->isHidden();
 				 style_section->setVisible(expand);
 				 dock->m_style_collapsed[QString::fromStdString(card_id)] = !expand;
+				 dock->save_collapse_state();
 				 style_toggle_btn->setIcon(
 					 dock->palette_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
 				 style_toggle_btn->setToolTip(expand ? QStringLiteral("Stil-Optionen einklappen")
@@ -1776,6 +1782,7 @@ void CardRowBuilder::wire_card_buttons()
 		const bool had_text = card_any_text_field(*c);
 		c->id = new_id;
 		scene_record_rename_card(dock->state_, card_id, new_id);
+		dock->rename_collapse_state(card_id, new_id);
 		// Neue ID "boxN" sofort reservieren, damit sie auch im gespeicherten next_id steckt.
 		dock->state_.sync_next_id();
 		dock->save_state();

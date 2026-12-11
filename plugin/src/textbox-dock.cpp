@@ -112,6 +112,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
@@ -171,6 +172,9 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	wire_header_signals();
 	load_state_with_recovery();
+	// Vor dem ersten Aufbau laden, sonst springen die Abschnitte nach dem Start auf.
+	tb::logic::collapse_states_from_json(QString::fromStdString(tb_load_ui_string(state_path_, "cardCollapse")),
+					     m_rows_collapsed, m_css_collapsed, m_style_collapsed);
 
 	rebuild_rows();
 
@@ -1224,7 +1228,10 @@ void TextboxDock::showEvent(QShowEvent *event)
 	QTimer::singleShot(4000, this, &TextboxDock::refresh_icon_sizes);
 	// Dock-Toggle (aus-/einblenden) — Baender+Panel sofort im naechsten
 	// Event-Loop an die Card-Flucht, nicht erst nach 500 ms (kein Layoutrest).
-	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	QTimer::singleShot(0, this, [this] {
+		apply_top_row_margins();
+		refresh_stale_css_widths();
+	});
 	QTimer::singleShot(500, this, [this] { apply_top_row_margins(); });
 	QTimer::singleShot(2000, this, [this] { apply_top_row_margins(); });
 }
@@ -1284,7 +1291,19 @@ void TextboxDock::resizeEvent(QResizeEvent *event)
 {
 	QWidget::resizeEvent(event);
 	refresh_icon_sizes(); // Idempotenz ueber m_icon_sz_applied
-	QTimer::singleShot(0, this, [this] { apply_top_row_margins(); });
+	QTimer::singleShot(0, this, [this] {
+		apply_top_row_margins();
+		refresh_stale_css_widths();
+	});
+}
+
+void TextboxDock::refresh_stale_css_widths()
+{
+	if (m_css_width_stale.isEmpty() || !tbCardList_ || !tbCardList_->isVisible())
+		return;
+	const QSet<QString> ids = std::exchange(m_css_width_stale, {});
+	for (const QString &id : ids)
+		rebuild_card(id.toStdString());
 }
 
 void TextboxDock::update_card_list_height()
@@ -1785,4 +1804,27 @@ void TextboxDock::flush_pending_save()
 		blog(LOG_INFO, "[textbox] Offene Änderungen vor dem Beenden gespeichert");
 		save_state();
 	}
+}
+
+void TextboxDock::save_collapse_state()
+{
+	std::vector<std::string> ids;
+	ids.reserve(state_.cards.size());
+	for (const auto &c : state_.cards)
+		ids.push_back(c.id);
+	// Geloeschte Karten fallen hier heraus; die Hashes selbst bleiben unberuehrt.
+	tb_save_ui_string(state_path_, "cardCollapse",
+			  tb::logic::collapse_states_to_json(m_rows_collapsed, m_css_collapsed, m_style_collapsed, ids)
+				  .toStdString());
+}
+
+void TextboxDock::rename_collapse_state(const std::string &old_id, const std::string &new_id)
+{
+	const QString from = QString::fromStdString(old_id);
+	const QString to = QString::fromStdString(new_id);
+	for (QHash<QString, bool> *h : {&m_rows_collapsed, &m_css_collapsed, &m_style_collapsed}) {
+		if (h->contains(from))
+			h->insert(to, h->take(from));
+	}
+	save_collapse_state();
 }
