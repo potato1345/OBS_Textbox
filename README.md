@@ -233,8 +233,11 @@ Das Zahnrad unten im Dock öffnet das Einstellungen-Fenster:
   ist; sonst steht dort ein Hinweis (dieselben Felder bietet die Google-Seite des Datenarchivs).
 - **Vorlagen** — Vorlagen-Ordner öffnen; neue Vorlage aus `index.html` kopieren.
 - **AI-Import** — AI-Anbieter (Basis-URL, API-Key-Datei, Modell, Modelle laden, Verbindung
-  testen), Master-Prompt-Datei, MarkItDown-Python-Pfad, optionaler Referenz-Index (Markdown-Tabelle `Nummer | Titel`, ergänzt
-  fehlende Titel anhand der Nummer in Zeile 2).
+  testen), Master-Prompt-Datei, MarkItDown-Python-Pfad und die optionale **Nachschlagetabelle
+  (Referenz-Index)**: eine Markdown-Tabelle, die Nummern einen Titel zuordnet (z. B. Liednummer →
+  Liedtitel), Kopfzeile `| Nr | Titel |`, danach je Eintrag `| 123 | Großer Gott |`. Beim AI-Import
+  (auch bei der Offline-Analyse) und beim Formular-Import wird eine leere Zeile 3 mit dem Titel zur
+  Nummer in Zeile 2 gefüllt.
 - **Profile** — Schnell-Profile: komplette Karten-Konfiguration speichern, übernehmen, löschen.
 - **Backup** — JSON-Backup aller Karten, Profile und Einstellungen erstellen/wiederherstellen.
 

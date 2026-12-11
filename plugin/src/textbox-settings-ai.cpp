@@ -1,7 +1,7 @@
 /*
  * textbox-settings-ai.cpp — Tab „AI-Import“ des Einstellungen-Fensters:
  * Anbieter, Basis-URL, API-Key-Datei, Modell (mit „Modelle laden“) und
- * „Verbindung testen“, dazu Master-Prompt, MarkItDown-Python und Referenz-Index.
+ * „Verbindung testen“, dazu Master-Prompt, MarkItDown-Python und Nachschlagetabelle (Referenz-Index).
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -522,9 +522,21 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 					   browse_py_btn, QStringLiteral("Markitdown-Python-Pfad"));
 
 	QPushButton *browse_referenz_btn = nullptr;
-	auto *edit_referenz_path = make_path_row(m5_layout, QStringLiteral("REFERENZ-INDEX"),
+	// Neutral benannt (nicht nur Liednummern); der State-Schlüssel referenz_path bleibt.
+	auto *edit_referenz_path = make_path_row(m5_layout, QStringLiteral("NACHSCHLAGETABELLE (REFERENZ-INDEX)"),
 						 state_.settings.referenz_path, def_settings.referenz_path,
-						 browse_referenz_btn, QStringLiteral("Referenz-Index"));
+						 browse_referenz_btn,
+						 QStringLiteral("Nachschlagetabelle (Referenz-Index)"));
+	auto *referenz_hint = new QLabel(
+		QStringLiteral(
+			"Optional: ordnet Nummern einen Titel zu, z. B. Liednummer → Liedtitel. Beim AI-Import "
+			"(auch bei der Offline-Analyse) und beim Formular-Import gilt: Ist Zeile 3 leer und steht "
+			"in Zeile 2 eine Nummer, wird der Titel aus der Tabelle eingesetzt. Format: Markdown-Tabelle "
+			"mit Kopfzeile „| Nr | Titel |“, danach je Eintrag eine Zeile wie „| 123 | Großer Gott |“."),
+		m5_group);
+	tb_mark_hint(referenz_hint);
+	referenz_hint->setWordWrap(true);
+	m5_layout->addWidget(referenz_hint);
 
 	page_ai->addWidget(m5_group);
 	page_ai->addStretch(1);

@@ -602,6 +602,20 @@ Abschluss Protokoll
 		      k3.key + "|" + k5.key + "|" + k9.key + "|" + k11.err);
 	}
 
+	// 22. Das im Einstellungs-Hinweis beschriebene Format der Nachschlagetabelle wird gelesen
+	//     und ergänzt nur eine leere Zeile 3 anhand der Nummer in Zeile 2.
+	{
+		const auto ref = parse_reference_table("| Nr | Titel |\n|---|---|\n| 123 | Gro\xC3\x9F"
+						       "er Gott |\n");
+		std::vector<AiPoint> items = {{"Lied", "123", ""}, {"Lied", "123", "Eigener Titel"}, {"Lied", "9", ""}};
+		enrich_titles_from_reference(items, ref);
+		check(ref.size() == 1 &&
+			      items[0].zeile3 == "Gro\xC3\x9F"
+						 "er Gott" &&
+			      items[1].zeile3 == "Eigener Titel" && items[2].zeile3.empty(),
+		      "22. Nachschlagetabelle im Hinweis-Format: Titel nur bei leerer Zeile 3 ergänzt");
+	}
+
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
 

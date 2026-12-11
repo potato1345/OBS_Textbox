@@ -353,7 +353,7 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 
 	connect(browse_referenz_btn, &QPushButton::clicked, &dlg, [&dlg, edit_referenz_path]() {
 		const QString chosen = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("Referenz-Index-Datei wählen"), edit_referenz_path->text(),
+			&dlg, QStringLiteral("Nachschlagetabelle (Referenz-Index) wählen"), edit_referenz_path->text(),
 			QStringLiteral("Markdown-Dateien (*.md);;Alle Dateien (*.*)"), nullptr, dialog_options());
 		if (!chosen.isEmpty())
 			edit_referenz_path->setText(chosen);
