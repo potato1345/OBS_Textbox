@@ -166,6 +166,9 @@ struct TextboxSettings {
 // Effektive URL-Quelle: gespeicherte Wahl, sonst "google", wenn nur eine Formular-ID
 // existiert (Bestandsnutzer), sonst die allgemeine URL-Quelle.
 std::string effective_url_source(const TextboxSettings &s);
+// Google-Forms-Felder in den Einstellungen nur, wenn die Quelle genutzt wird oder schon
+// eine Form-ID eingetragen ist (sonst verwirren sie bei rein generischen Importen).
+bool google_forms_in_use(const TextboxSettings &s);
 
 // Gewählter AI-Anbieter, leer -> "openrouter".
 std::string effective_ai_provider(const TextboxSettings &s);

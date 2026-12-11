@@ -228,7 +228,9 @@ Eigene HTML-Vorlagen werden im Vorlagen-Ordner (Einstellungen › Vorlagen › V
 
 Das Zahnrad unten im Dock öffnet das Einstellungen-Fenster:
 
-- **Allgemein** — Google-Form-ID und OAuth-Token-Pfad (nur für die Quelle „Google Forms“).
+- **Allgemein** — Google-Form-ID und OAuth-Token-Pfad. Die Gruppe erscheint nur, wenn im
+  Datenarchiv die Quelle „Google Forms (OAuth)“ gewählt ist oder schon eine Form-ID eingetragen
+  ist; sonst steht dort ein Hinweis (dieselben Felder bietet die Google-Seite des Datenarchivs).
 - **Vorlagen** — Vorlagen-Ordner öffnen; neue Vorlage aus `index.html` kopieren.
 - **AI-Import** — AI-Anbieter (Basis-URL, API-Key-Datei, Modell, Modelle laden, Verbindung
   testen), Master-Prompt-Datei, MarkItDown-Python-Pfad, optionaler Referenz-Index (Markdown-Tabelle `Nummer | Titel`, ergänzt

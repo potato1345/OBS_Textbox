@@ -1436,6 +1436,23 @@ int main()
 		      "66e. Frueheres Verhalten (ab Karte 1, Rest leeren) bleibt erreichbar");
 	}
 
+	// 67. Google-Forms-Gruppe in den Einstellungen: nur bei Quelle Google oder gesetzter Form-ID
+	{
+		TextboxSettings fresh;
+		TextboxSettings url_only;
+		url_only.url_source = "url";
+		url_only.data_url = "https://example.org/a.json";
+		TextboxSettings google;
+		google.url_source = "google";
+		TextboxSettings legacy; // alter Zustand: nur Form-ID, keine gewählte Quelle
+		legacy.google_form_id = "abc";
+		TextboxSettings url_with_id = url_only;
+		url_with_id.google_form_id = "abc";
+		check(!google_forms_in_use(fresh) && !google_forms_in_use(url_only) && google_forms_in_use(google) &&
+			      google_forms_in_use(legacy) && google_forms_in_use(url_with_id),
+		      "67. google_forms_in_use: Quelle Google oder Form-ID gesetzt, sonst ausgeblendet");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;

@@ -189,6 +189,23 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 	oauth_layout->addWidget(lbl_token);
 	oauth_layout->addLayout(token_row);
 	page_general->addWidget(oauth_group);
+
+	/* Ausgeblendet statt eingeklappt: dieselben Felder stehen ohnehin auf der Google-Seite
+	 * des Datenarchivs. Ein Hinweis sagt, wann die Gruppe hier erscheint; die Werte bleiben
+	 * gespeichert und werden beim Speichern unverändert zurückgeschrieben. */
+	const bool google_used = google_forms_in_use(state_.settings);
+	oauth_group->setVisible(google_used);
+	if (!google_used) {
+		auto *google_hint = new QLabel(
+			QStringLiteral("Google Forms wird nicht genutzt. Form-ID und OAuth-Token-Pfad erscheinen hier, "
+				       "sobald im Datenarchiv unter „Daten von URL“ die Quelle „Google Forms (OAuth)“ "
+				       "gewählt ist."),
+			&dlg);
+		google_hint->setObjectName(QStringLiteral("tbGoogleHiddenHint"));
+		tb_mark_hint(google_hint);
+		google_hint->setWordWrap(true);
+		page_general->addWidget(google_hint);
+	}
 	page_general->addStretch(1);
 
 	ui.edit_form = edit_form;

@@ -1051,6 +1051,11 @@ std::string effective_url_source(const TextboxSettings &s)
 	return (!s.google_form_id.empty() && s.data_url.empty()) ? "google" : "url";
 }
 
+bool google_forms_in_use(const TextboxSettings &s)
+{
+	return effective_url_source(s) == "google" || !s.google_form_id.empty();
+}
+
 std::string effective_ai_provider(const TextboxSettings &s)
 {
 	return s.ai_provider.empty() ? std::string("openrouter") : s.ai_provider;
