@@ -618,25 +618,39 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ai_layout->addWidget(lbl_ai_file);
 	ai_layout->addLayout(ai_file_row);
 
-	auto *lbl_ai_key = new QLabel(QStringLiteral("API-Key"), ai_group);
+	// Anbieter, Basis-URL, Key und Modell kommen aus den Einstellungen (Tab „AI-Import“).
+	const std::string provider_id = effective_ai_provider(state_.settings);
+	const textbox_ai::ProviderInfo &pinfo = textbox_ai::provider_or_default(provider_id);
+	const AiProviderSettings pset = ai_provider_settings(state_.settings, pinfo.id);
+	const QString pname = QString::fromUtf8(pinfo.display_name);
+
+	auto *ai_key_box = new QWidget(ai_group);
+	auto *ai_key_box_layout = new QVBoxLayout(ai_key_box);
+	ai_key_box_layout->setContentsMargins(0, 0, 0, 0);
+	ai_key_box_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
+	auto *lbl_ai_key = new QLabel(QStringLiteral("API-Key (%1)").arg(pname), ai_key_box);
 	lbl_ai_key->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *ai_key_row = new QHBoxLayout();
 	ai_key_row->setSpacing(tb_dialog_metrics::kCompactSpacing);
-	std::string env_key_err;
-	const std::string prefilled_key = textbox_ai::read_env_key(state_.settings.openrouter_key_path, env_key_err);
-	auto *ai_key_edit = new QLineEdit(QString::fromUtf8(prefilled_key.c_str()), ai_group);
+	const textbox_ai::KeyResolution key_res = textbox_ai::resolve_api_key(pinfo, pset.key_path, pset.base_url);
+	const std::string prefilled_key = key_res.key;
+	auto *ai_key_edit = new QLineEdit(QString::fromUtf8(prefilled_key.c_str()), ai_key_box);
 	ai_key_edit->setObjectName(QStringLiteral("tbAiApiKey"));
 	ai_key_edit->setEchoMode(QLineEdit::Password);
-	ai_key_edit->setAccessibleName(QStringLiteral("OpenRouter API-Key"));
-	ai_key_edit->setPlaceholderText(QStringLiteral("OpenRouter API-Key (leer = lokale Offline-Analyse)"));
+	ai_key_edit->setAccessibleName(QStringLiteral("%1 API-Key").arg(pname));
+	ai_key_edit->setPlaceholderText(
+		pinfo.key_required ? QStringLiteral("%1 API-Key (leer = lokale Offline-Analyse)").arg(pname)
+				   : QStringLiteral("optional"));
 	/* Ui4: kein Auge-Emoji — natives Text-Toggle (OBS-Style: Text, kein Glyph). */
-	auto *ai_key_toggle = new QPushButton(QStringLiteral("Key zeigen"), ai_group);
+	auto *ai_key_toggle = new QPushButton(QStringLiteral("Key zeigen"), ai_key_box);
 	ai_key_toggle->setObjectName(QStringLiteral("tbBtnAiKeyToggle"));
 	ai_key_toggle->setToolTip(QStringLiteral("API-Key ein-/ausblenden"));
 	ai_key_row->addWidget(ai_key_edit, 1);
 	ai_key_row->addWidget(ai_key_toggle);
-	ai_layout->addWidget(lbl_ai_key);
-	ai_layout->addLayout(ai_key_row);
+	ai_key_box_layout->addWidget(lbl_ai_key);
+	ai_key_box_layout->addLayout(ai_key_row);
+	ai_key_box->setVisible(pinfo.key_supported);
+	ai_layout->addWidget(ai_key_box);
 
 	connect(ai_key_toggle, &QPushButton::clicked, &dlg, [ai_key_edit, ai_key_toggle]() {
 		const bool now_visible = ai_key_edit->echoMode() != QLineEdit::Password;
@@ -655,10 +669,12 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 								     .u8string()
 								     .c_str()));
 	}
-	prompt_info += QStringLiteral(" · Modell: %1")
-			       .arg(state_.settings.openrouter_model.empty()
-					    ? QStringLiteral("automatisch (kostenlos)")
-					    : QString::fromUtf8(state_.settings.openrouter_model.c_str()));
+	const std::string eff_model = textbox_ai::effective_model(pinfo, pset.model);
+	prompt_info += QStringLiteral(" · Anbieter: %1 · Modell: %2")
+			       .arg(pname, eff_model == textbox_ai::kModelAutoFree
+						   ? QStringLiteral("automatisch (kostenlos)")
+						   : (eff_model.empty() ? QStringLiteral("erstes Modell des Servers")
+									: QString::fromUtf8(eff_model.c_str())));
 	auto *ai_prompt_lbl =
 		new QLabel(prompt_info + QStringLiteral(" — ändern unter Einstellungen › AI-Import."), ai_group);
 	tb_mark_hint(ai_prompt_lbl);
@@ -671,15 +687,25 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ai_start_btn->setObjectName(QStringLiteral("tbBtnAiStart"));
 	ai_layout->addWidget(ai_start_btn);
 
-	auto *ai_status_lbl = new QLabel(prefilled_key.empty() ? QStringLiteral("Kein API-Key – lokale Offline-Analyse")
-							       : QStringLiteral("Bereit für AI-Import."),
-					 ai_group);
+	const bool needs_key = pinfo.key_required;
+	auto *ai_status_lbl = new QLabel(ai_group);
+	if (needs_key && prefilled_key.empty()) {
+		ai_status_lbl->setText(QStringLiteral("Kein API-Key – lokale Offline-Analyse") +
+				       (key_res.err.empty()
+						? QString()
+						: QStringLiteral(" (%1)").arg(QString::fromUtf8(key_res.err.c_str()))));
+	} else {
+		ai_status_lbl->setText(key_res.source.empty()
+					       ? QStringLiteral("Bereit für AI-Import.")
+					       : QStringLiteral("Bereit für AI-Import (Key aus %1).")
+							 .arg(QString::fromUtf8(key_res.source.c_str())));
+	}
 	ai_status_lbl->setObjectName(QStringLiteral("tbImportStatus"));
 	ai_status_lbl->setWordWrap(true);
 	ai_layout->addWidget(ai_status_lbl);
 
-	connect(ai_key_edit, &QLineEdit::textChanged, &dlg, [ai_status_lbl](const QString &txt) {
-		if (txt.trimmed().isEmpty()) {
+	connect(ai_key_edit, &QLineEdit::textChanged, &dlg, [ai_status_lbl, needs_key](const QString &txt) {
+		if (needs_key && txt.trimmed().isEmpty()) {
 			ai_status_lbl->setText(QStringLiteral("Kein API-Key – lokale Offline-Analyse"));
 		} else {
 			ai_status_lbl->setText(QStringLiteral("Bereit für AI-Import."));
@@ -1112,7 +1138,10 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				      const std::string &api_key, const std::string &user_prompt,
 				      const std::string &python_exe, const std::string &referenz_path)
 {
-	const std::string model = state_.settings.openrouter_model;
+	const textbox_ai::ProviderInfo &pinfo = textbox_ai::provider_or_default(effective_ai_provider(state_.settings));
+	const AiProviderSettings pset = ai_provider_settings(state_.settings, pinfo.id);
+	const textbox_ai::AiConnection conn{pinfo.id, pset.base_url, api_key, pset.model};
+	const bool use_llm = !pinfo.key_required || !api_key.empty();
 	QLabel *ai_status_lbl = ui.ai_status_lbl;
 	QGroupBox *ai_preview_group = ui.ai_preview_group;
 	QLabel *ai_source_lbl = ui.ai_source_lbl;
@@ -1127,8 +1156,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 	const auto job_cancel = ui.job_cancel;
 	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
 	std::thread([cancel, job_cancel, self_ptr, gui, set_jobs_enabled, dlg_ptr, ai_status_lbl, error_lbl,
-		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, api_key, user_prompt,
-		     python_exe, referenz_path, model]() {
+		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, user_prompt, python_exe,
+		     referenz_path, conn, use_llm]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
@@ -1158,11 +1187,14 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				throw std::runtime_error(ext_err.empty() ? "Kein Text im Dokument gefunden." : ext_err);
 			}
 
-			if (!api_key.empty()) {
-				blog(LOG_INFO, "[textbox] AI-Import: Verwende OpenRouter LLM");
+			if (use_llm) {
+				const auto &info = textbox_ai::provider_or_default(conn.provider_id);
+				const std::string model_log = textbox_ai::effective_model(info, conn.model);
+				blog(LOG_INFO, "[textbox] AI-Import: Anbieter %s, Modell %s", info.display_name,
+				     model_log.empty() ? "(erstes Server-Modell)" : model_log.c_str());
 				try {
-					ai_res = textbox_ai::process_with_llm(api_key, text, user_prompt, referenz_path,
-									      post_progress, job_cancel, model);
+					ai_res = textbox_ai::process_with_provider(
+						conn, text, user_prompt, referenz_path, post_progress, job_cancel);
 					if (*cancel)
 						return;
 				} catch (const std::exception &llm_ex) {
@@ -1171,12 +1203,14 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 					// Grund ins Log: sonst sieht man nur "Offline-Fallback" ohne Ursache.
 					blog(LOG_INFO, "[textbox] AI-Import: Wechsle auf Offline-Fallback-Parser (%s)",
 					     llm_ex.what());
-					post_progress("Free-Tier nicht erreichbar – nutze lokalen Offline-Parser...");
+					post_progress(std::string(info.display_name) +
+						      " nicht nutzbar – nutze lokalen Offline-Parser...");
 					auto local_items = offline_document_items(text);
 					if (local_items.empty())
 						throw std::runtime_error(llm_ex.what());
 					ai_res.items = std::move(local_items);
 					ai_res.model_label = "Offline-Fallback";
+					ai_res.notice = llm_ex.what();
 				}
 			} else {
 				blog(LOG_INFO, "[textbox] AI-Import: Verwende lokalen Offline-Parser");
@@ -1248,9 +1282,12 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 						  new QTableWidgetItem(QString::fromUtf8(pt.zeile3.c_str())));
 			}
 			ai_preview_group->setVisible(true);
-			const QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
-						       .arg(pending_ai_res->items.size())
-						       .arg(src_tag);
+			QString ok_msg = QStringLiteral("Vorschau: %1 Einträge (%2)")
+						 .arg(pending_ai_res->items.size())
+						 .arg(src_tag);
+			if (!pending_ai_res->notice.empty())
+				ok_msg += QStringLiteral(" – Grund: %1")
+						  .arg(QString::fromUtf8(pending_ai_res->notice.c_str()));
 			ai_status_lbl->setText(ok_msg);
 		});
 	}).detach();

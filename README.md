@@ -50,24 +50,52 @@ Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
      (max. 20 MB, 100 Karten). JSON: Liste an der Wurzel oder im ersten Listenfeld (`items`,
      `data`, …); Titel-Felder (`title`, `name`, …) zuerst. Ohne Anmeldung/Zugangsdaten.
    - *Google Forms (OAuth)*: Form-ID + OAuth-Token-Datei; lädt die Antworten über die Forms-API.
-3. **AI-Import** — PDF/DOCX → Text (MarkItDown) → OpenRouter-LLM → Karten. Die Anweisung an die AI
-   kommt aus der **Master-Prompt-Datei** (Einstellungen › AI-Import). Ohne Datei gilt eine
-   neutrale Standardanweisung; das JSON-Ausgabeformat hängt das Plugin immer selbst an, damit
-   ein eigener Prompt das Einlesen nicht brechen kann. Ohne API-Key oder wenn OpenRouter nicht
-   erreichbar ist, greift ein einfacher lokaler Offline-Parser.
+3. **AI-Import** — PDF/DOCX → Text (MarkItDown) → LLM des gewählten Anbieters → Karten. Die
+   Anweisung an die AI kommt aus der **Master-Prompt-Datei** (Einstellungen › AI-Import). Ohne Datei
+   gilt eine neutrale Standardanweisung; das JSON-Ausgabeformat hängt das Plugin immer selbst an,
+   damit ein eigener Prompt das Einlesen nicht brechen kann. Ohne API-Key oder wenn der Anbieter
+   nicht erreichbar ist, greift ein einfacher lokaler Offline-Parser; der Grund steht in der
+   Statuszeile.
 
 Ein Beispiel-Prompt für Gottesdienst-Ablaufpläne liegt im Plugin-Datenordner unter
 `examples/ablaufplan-master-prompt.md` (im Repo: `plugin/data/examples/`). Er ist nicht aktiv,
 bis er in den Einstellungen ausgewählt wird.
 
-### OpenRouter (AI-Import)
+### AI-Anbieter und Modelle
 
-1. API-Key auf [openrouter.ai](https://openrouter.ai) anlegen.
-2. Eine Textdatei (z. B. `api.env`) mit der Zeile `OPENROUTER_API_KEY=sk-or-…` anlegen.
-3. Unter **Einstellungen › AI-Import › OPENROUTER-API-KEY-PFAD** diese Datei wählen. Der Key wird
-   nur aus der Datei gelesen, nicht im Zustand gespeichert und nicht ins Log geschrieben.
-4. Optional **OPENROUTER-MODELL** setzen (Modell-ID wie auf openrouter.ai). Leer = ein kostenloses
-   Modell wird automatisch gewählt.
+Unter **Einstellungen › AI-Import › AI-Anbieter** wird der Anbieter gewählt; jeder Anbieter
+behält seine eigene Basis-URL, Key-Datei und sein Modell.
+
+| Anbieter | Standard-Adresse | Key | Standard-Modell |
+|----------|------------------|-----|-----------------|
+| **OpenRouter** (Standard) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4.1-flash-1017` |
+| **Anthropic (Claude)** | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` |
+| **Google Gemini** | OpenAI-kompatibler Gemini-Endpunkt | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `gemini-3.5-flash-lite` |
+| **Ollama (lokal)** | `http://127.0.0.1:11434/v1` | keiner | erstes geladenes Modell |
+| **Strata (lokal)** | `http://127.0.0.1:8080/v1` | optional | das geladene Modell |
+| **OpenAI-kompatibel (eigene URL)** | `http://localhost:1234/v1` (LM Studio) | optional | erstes Modell des Servers |
+
+- **Modell**: Liste mit Vorschlägen oder freie Eingabe. **Modelle laden** fragt die Modell-Liste
+  beim Anbieter ab (bei OpenRouter mit Preis pro 1M Tokens). **Verbindung testen** schickt eine
+  sehr kurze Anfrage und zeigt das Ergebnis darunter.
+- **DeepSeek als Standard**: OpenRouter nutzt ohne Modell-Eintrag DeepSeek V4.1 Flash, Stand
+  1017 (Dezember 2026: etwa $0.05 Eingabe / $0.25 Ausgabe pro 1M Tokens; ein Ablaufplan kostet
+  damit Bruchteile eines Cents). Weitere DeepSeek-Modelle stehen in der Liste;
+  **Automatisch (kostenlose Modelle)** stellt die frühere Auswahl kostenloser Modelle ein.
+- **Keys**: pro Anbieter eine **API-Key-Datei** (z. B. `api.env` mit der Zeile
+  `OPENROUTER_API_KEY=sk-or-…`; auch eine Datei, die nur den Key enthält, geht). Ohne Datei gilt
+  die Umgebungsvariable des Anbieters (siehe Tabelle; beim OpenAI-kompatiblen Anbieter
+  `OPENAI_API_KEY` nur für `api.openai.com`). Der Key wird nie im Zustand gespeichert, nicht
+  protokolliert und nicht in den Einstellungen angezeigt.
+- **Lokale Modelle**: *Ollama* installieren, ein Modell laden (`ollama pull llama3.2`), Ollama
+  läuft dann im Hintergrund. *Strata* starten (App oder `strata launch`); Strata spricht unter
+  `http://127.0.0.1:8080/v1` das OpenAI-Format. *LM Studio*: im Entwickler-Tab den Server
+  starten und „OpenAI-kompatibel“ wählen; ebenso llama.cpp (`llama-server`) oder vLLM.
+  Lokale Modelle brauchen je nach Hardware mehrere Minuten für einen Ablaufplan.
+- Fehlermeldungen nennen die Ursache: kein Key, lokaler Server läuft nicht, Key ungültig
+  (HTTP 401), Modell oder Adresse nicht gefunden (HTTP 404), Rate-Limit (HTTP 429).
+- Bestehende Einstellungen (OpenRouter-Key-Pfad und -Modell) gelten unverändert für den Anbieter
+  OpenRouter weiter.
 
 ### MarkItDown (Text aus PDF/DOCX)
 
@@ -195,8 +223,8 @@ Das Zahnrad unten im Dock öffnet das Einstellungen-Fenster:
 
 - **Allgemein** — Google-Form-ID und OAuth-Token-Pfad (nur für die Quelle „Google Forms“).
 - **Vorlagen** — Vorlagen-Ordner öffnen; neue Vorlage aus `index.html` kopieren.
-- **AI-Import** — Master-Prompt-Datei, OpenRouter-API-Key-Pfad, OpenRouter-Modell,
-  MarkItDown-Python-Pfad, optionaler Referenz-Index (Markdown-Tabelle `Nummer | Titel`, ergänzt
+- **AI-Import** — AI-Anbieter (Basis-URL, API-Key-Datei, Modell, Modelle laden, Verbindung
+  testen), Master-Prompt-Datei, MarkItDown-Python-Pfad, optionaler Referenz-Index (Markdown-Tabelle `Nummer | Titel`, ergänzt
   fehlende Titel anhand der Nummer in Zeile 2).
 - **Profile** — Schnell-Profile: komplette Karten-Konfiguration speichern, übernehmen, löschen.
 - **Backup** — JSON-Backup aller Karten, Profile und Einstellungen erstellen/wiederherstellen.

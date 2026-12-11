@@ -1326,6 +1326,60 @@ int main()
 		std::filesystem::remove_all(dir, ec);
 	}
 
+	// 64. AI-Anbieter: alter Zustand (nur openrouter_key_path/openrouter_model) wird zu
+	//     Anbieter "openrouter" mit denselben Werten, und eine erneute Serialisierung
+	//     schreibt keine neuen Schlüssel (byte-gleicher Round-trip).
+	{
+		const std::string old_json =
+			R"({"version":1,"cards":[{"id":"box1"}],"settings":{"openrouter_key_path":"C:/k/api.env",)"
+			R"("openrouter_model":"anbieter/modell:free"}})";
+		TextboxState legacy;
+		const std::string err = legacy.deserialize_json(old_json);
+		const AiProviderSettings or_ps = ai_provider_settings(legacy.settings, "openrouter");
+		const std::string again = legacy.serialize_json();
+		TextboxState legacy2;
+		const std::string err2 = legacy2.deserialize_json(again);
+		const bool ok = err.empty() && err2.empty() && effective_ai_provider(legacy.settings) == "openrouter" &&
+				legacy.settings.ai_provider.empty() && legacy.settings.ai_providers.empty() &&
+				or_ps.key_path == "C:/k/api.env" && or_ps.model == "anbieter/modell:free" &&
+				or_ps.base_url.empty() && again.find("ai_provider") == std::string::npos &&
+				legacy2.settings == legacy.settings && legacy2.serialize_json() == again;
+		check(ok, "64. AI-Anbieter: Alt-Zustand -> openrouter mit gleichen Werten, keine neuen Schlüssel", err);
+	}
+
+	// 65. AI-Anbieter: set/get je Anbieter, OpenRouter schreibt in die Alt-Felder,
+	//     Round-trip von ai_provider/ai_providers, leere Einträge entfallen.
+	{
+		TextboxState a;
+		set_ai_provider_settings(a.settings, "openrouter", {"", "C:/k/or.env", "deepseek/deepseek-v4.1-flash"});
+		set_ai_provider_settings(a.settings, "ollama", {"http://localhost:11434/v1", "", "llama3.2"});
+		set_ai_provider_settings(a.settings, "strata", {"", "", ""});
+		set_ai_provider_settings(a.settings, "anthropic", {"", "C:/k/anthropic.env", ""});
+		a.settings.ai_provider = "ollama";
+		TextboxState b;
+		const std::string err = b.deserialize_json(a.serialize_json());
+		const AiProviderSettings ol = ai_provider_settings(b.settings, "ollama");
+		const AiProviderSettings orp = ai_provider_settings(b.settings, "openrouter");
+		const AiProviderSettings unknown = ai_provider_settings(b.settings, "gibt-es-nicht");
+		// Falsch typisierte Einträge werden ignoriert, der Rest lädt.
+		TextboxState c;
+		const std::string err3 = c.deserialize_json(
+			R"({"version":1,"cards":[{"id":"box1"}],"settings":{"ai_provider":5,)"
+			R"("ai_providers":{"ollama":"kaputt","strata":{"base_url":"http://127.0.0.1:9090/v1","model":7}}}})");
+		const bool ok = err.empty() && err3.empty() && b.settings == a.settings &&
+				effective_ai_provider(b.settings) == "ollama" && ol.model == "llama3.2" &&
+				ol.base_url == "http://localhost:11434/v1" && orp.key_path == "C:/k/or.env" &&
+				orp.model == "deepseek/deepseek-v4.1-flash" &&
+				b.settings.openrouter_key_path == "C:/k/or.env" &&
+				b.settings.ai_providers.count("openrouter") == 0 &&
+				b.settings.ai_providers.count("strata") == 0 && unknown.empty() &&
+				ai_provider_settings(b.settings, "anthropic").key_path == "C:/k/anthropic.env" &&
+				c.settings.ai_provider.empty() && c.settings.ai_providers.count("ollama") == 0 &&
+				ai_provider_settings(c.settings, "strata").base_url == "http://127.0.0.1:9090/v1" &&
+				ai_provider_settings(c.settings, "strata").model.empty();
+		check(ok, "65. AI-Anbieter: set/get, Alt-Felder für OpenRouter, Round-trip, Typfehler", err + err3);
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;

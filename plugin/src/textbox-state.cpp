@@ -319,7 +319,7 @@ nlohmann::json state_to_json(const TextboxState &s)
 		});
 	}
 
-	return {
+	nlohmann::json out = {
 		{"version", 1},
 		{"next_id", s.next_id},
 		{"active_profile", s.active_profile},
@@ -341,6 +341,18 @@ nlohmann::json state_to_json(const TextboxState &s)
 		{"quick_profiles", std::move(qp_json)},
 		{"cards", std::move(cards_json)},
 	};
+	// Nur geschrieben, wenn gesetzt: Zustände ohne Anbieter-Wahl bleiben byte-gleich.
+	if (!s.settings.ai_provider.empty())
+		out["settings"]["ai_provider"] = s.settings.ai_provider;
+	nlohmann::json prov = nlohmann::json::object();
+	for (const auto &[id, ps] : s.settings.ai_providers) {
+		if (ps.empty())
+			continue;
+		prov[id] = {{"base_url", ps.base_url}, {"key_path", ps.key_path}, {"model", ps.model}};
+	}
+	if (!prov.empty())
+		out["settings"]["ai_providers"] = std::move(prov);
+	return out;
 }
 
 // Einstellungen aus "settings"; fehlende oder falsch typisierte Keys behalten den Default.
@@ -373,6 +385,22 @@ TextboxSettings settings_from_json(const nlohmann::json &st)
 	      std::pair{"data_url", &loaded_settings.data_url}, std::pair{"url_source", &loaded_settings.url_source}}) {
 		if (st.contains(key) && st[key].is_string())
 			*dst = st[key].get<std::string>();
+	}
+	if (st.contains("ai_provider") && st["ai_provider"].is_string())
+		loaded_settings.ai_provider = st["ai_provider"].get<std::string>();
+	if (st.contains("ai_providers") && st["ai_providers"].is_object()) {
+		for (const auto &[id, pj] : st["ai_providers"].items()) {
+			if (!pj.is_object())
+				continue;
+			AiProviderSettings ps;
+			for (auto [key, dst] : {std::pair{"base_url", &ps.base_url},
+						std::pair{"key_path", &ps.key_path}, std::pair{"model", &ps.model}}) {
+				if (pj.contains(key) && pj[key].is_string())
+					*dst = pj[key].get<std::string>();
+			}
+			if (!ps.empty())
+				loaded_settings.ai_providers[id] = ps;
+		}
 	}
 	if (st.contains("kopf_fields") && st["kopf_fields"].is_array()) {
 		for (const auto &kf : st["kopf_fields"]) {
@@ -1011,6 +1039,39 @@ std::string effective_url_source(const TextboxSettings &s)
 	if (s.url_source == "url" || s.url_source == "google")
 		return s.url_source;
 	return (!s.google_form_id.empty() && s.data_url.empty()) ? "google" : "url";
+}
+
+std::string effective_ai_provider(const TextboxSettings &s)
+{
+	return s.ai_provider.empty() ? std::string("openrouter") : s.ai_provider;
+}
+
+AiProviderSettings ai_provider_settings(const TextboxSettings &s, const std::string &provider_id)
+{
+	AiProviderSettings out;
+	if (auto it = s.ai_providers.find(provider_id); it != s.ai_providers.end())
+		out = it->second;
+	if (provider_id == "openrouter") {
+		out.key_path = s.openrouter_key_path;
+		out.model = s.openrouter_model;
+	}
+	return out;
+}
+
+void set_ai_provider_settings(TextboxSettings &s, const std::string &provider_id, const AiProviderSettings &v)
+{
+	AiProviderSettings stored = v;
+	if (provider_id == "openrouter") {
+		// Alte Felder bleiben die Quelle: ältere Plugin-Versionen lesen nur diese.
+		s.openrouter_key_path = v.key_path;
+		s.openrouter_model = v.model;
+		stored.key_path.clear();
+		stored.model.clear();
+	}
+	if (stored.empty())
+		s.ai_providers.erase(provider_id);
+	else
+		s.ai_providers[provider_id] = stored;
 }
 
 bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir, std::string &written_path)

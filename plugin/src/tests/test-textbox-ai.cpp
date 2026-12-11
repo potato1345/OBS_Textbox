@@ -15,10 +15,12 @@
 #include "../textbox-ai.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -321,6 +323,283 @@ Abschluss Protokoll
 				e2.find("nicht gefunden") != std::string::npos &&
 				e3.find("leer") != std::string::npos && t4.empty() && e4.empty();
 		check(ok, "14. read_prompt_file: BOM, fehlende/leere Datei, leerer Pfad", t1 + " | " + e2 + " | " + e3);
+	}
+
+	// 15. Anbieter-Tabelle: IDs eindeutig, Standard OpenRouter mit DeepSeek, lokale ohne Key.
+	{
+		std::set<std::string> ids;
+		bool urls_ok = true;
+		for (const auto &p : providers()) {
+			ids.insert(p.id);
+			const std::string u = p.default_base_url;
+			urls_ok = urls_ok && !u.empty() && u.back() != '/' && u.rfind("http", 0) == 0;
+		}
+		const ProviderInfo *ol = find_provider("ollama");
+		const ProviderInfo *stp = find_provider("strata");
+		const ProviderInfo *an = find_provider("anthropic");
+		const ProviderInfo *ge = find_provider("gemini");
+		const ProviderInfo *oc = find_provider("openai_compat");
+		const ProviderInfo &def = provider_or_default("");
+		const bool ok =
+			ids.size() == providers().size() && ids.size() == 6 && urls_ok &&
+			std::string(providers().front().id) == "openrouter" && std::string(def.id) == "openrouter" &&
+			std::string(provider_or_default("unbekannt").id) == "openrouter" &&
+			find_provider("unbekannt") == nullptr &&
+			std::string(def.default_model) == "deepseek/deepseek-v4.1-flash-1017" &&
+			std::string(def.default_base_url) == "https://openrouter.ai/api/v1" && ol &&
+			!ol->key_required && !ol->key_supported && ol->local &&
+			std::string(ol->default_base_url) == "http://127.0.0.1:11434/v1" && stp && !stp->key_required &&
+			stp->key_supported && std::string(stp->default_base_url) == "http://127.0.0.1:8080/v1" && an &&
+			an->format == ApiFormat::AnthropicMessages && an->key_required && ge &&
+			ge->format == ApiFormat::OpenAiChat && std::string(ge->env_var_alt) == "GOOGLE_API_KEY" && oc &&
+			oc->show_base_url && !oc->key_required &&
+			effective_base_url(*ol, "http://host:1/v1///") == "http://host:1/v1" &&
+			effective_base_url(*ol, "  ") == "http://127.0.0.1:11434/v1" &&
+			effective_model(def, "") == "deepseek/deepseek-v4.1-flash-1017" &&
+			effective_model(*ol, "").empty() && is_local_url("http://127.0.0.1:8080/v1") &&
+			is_local_url("http://LOCALHOST:11434") && is_local_url("http://[::1]:8080/v1") &&
+			!is_local_url("https://openrouter.ai/api/v1");
+		bool presets_ok = false;
+		for (const char *pr : def.presets) {
+			if (pr && std::string(pr) == kModelAutoFree)
+				presets_ok = true;
+		}
+		check(ok && presets_ok,
+		      "15. Anbieter-Tabelle: Standards, lokale Anbieter ohne Key, Auto-Free als Option");
+	}
+
+	// 16. Anfrage-Bau OpenAI-Format (OpenRouter mit Reasoning aus, Ollama ohne Auth).
+	{
+		const ProviderInfo &orp = provider_or_default("openrouter");
+		const AiConnection c{"openrouter", "", "sk-test", ""};
+		const HttpRequestSpec r = build_chat_request(orp, c, "SYS", "USER", 8000, true);
+		const nlohmann::json b = nlohmann::json::parse(r.body);
+		auto header = [](const HttpRequestSpec &spec, const std::string &name) -> std::string {
+			for (const auto &h : spec.headers) {
+				if (h.first == name)
+					return h.second;
+			}
+			return "<fehlt>";
+		};
+		const ProviderInfo &ol = provider_or_default("ollama");
+		const HttpRequestSpec r2 = build_chat_request(ol, {"ollama", "", "", "llama3.2"}, "S", "U", 100, true);
+		const nlohmann::json b2 = nlohmann::json::parse(r2.body);
+		const HttpRequestSpec r3 = build_chat_request(provider_or_default("openai_compat"),
+							      {"openai_compat", "https://api.openai.com/v1", "k", "m"},
+							      "S", "U", 100, false);
+		const nlohmann::json b3 = nlohmann::json::parse(r3.body);
+		const HttpRequestSpec m = build_models_request(ol, {"ollama", "", "", ""});
+		const bool ok =
+			r.method == "POST" && r.url == "https://openrouter.ai/api/v1/chat/completions" &&
+			header(r, "Authorization") == "Bearer sk-test" && header(r, "X-Title") == "OBS-Textbox" &&
+			b["model"] == "deepseek/deepseek-v4.1-flash-1017" && b["messages"][0]["role"] == "system" &&
+			b["messages"][0]["content"] == "SYS" && b["messages"][1]["content"] == "USER" &&
+			b["max_tokens"] == 8000 && b["temperature"] == 0 && b["reasoning"]["enabled"] == false &&
+			r.timeout_ms == 180000 && r2.url == "http://127.0.0.1:11434/v1/chat/completions" &&
+			header(r2, "Authorization") == "<fehlt>" && !b2.contains("reasoning") &&
+			b2["model"] == "llama3.2" && r2.timeout_ms == 600000 && !b3.contains("temperature") &&
+			b3["max_completion_tokens"] == 100 && !b3.contains("max_tokens") && m.method == "GET" &&
+			m.url == "http://127.0.0.1:11434/v1/models" && m.headers.empty();
+		check(ok, "16. build_chat_request/build_models_request: OpenAI-Format, Header, Timeouts", r.body);
+	}
+
+	// 17. Anfrage-Bau Anthropic-Messages: x-api-key, anthropic-version, system-Feld, kein temperature.
+	{
+		const ProviderInfo &an = provider_or_default("anthropic");
+		const HttpRequestSpec r =
+			build_chat_request(an, {"anthropic", "", "ak", ""}, "SYS", "USER", 16000, true);
+		const nlohmann::json b = nlohmann::json::parse(r.body);
+		bool key_hdr = false, ver_hdr = false, auth_hdr = false;
+		for (const auto &h : r.headers) {
+			key_hdr = key_hdr || (h.first == "x-api-key" && h.second == "ak");
+			ver_hdr = ver_hdr || (h.first == "anthropic-version" && h.second == "2026-10-21");
+			auth_hdr = auth_hdr || h.first == "Authorization";
+		}
+		const HttpRequestSpec m = build_models_request(an, {"anthropic", "", "ak", ""});
+		const bool ok = r.url == "https://api.anthropic.com/v1/messages" && key_hdr && ver_hdr && !auth_hdr &&
+				b["system"] == "SYS" && b["messages"].size() == 1 &&
+				b["messages"][0]["role"] == "user" && b["model"] == "claude-haiku-5-5" &&
+				b["max_tokens"] == 16000 && !b.contains("temperature") &&
+				m.url == "https://api.anthropic.com/v1/models?limit=100";
+		check(ok, "17. build_chat_request: Anthropic-Messages-Format", r.body);
+	}
+
+	// 18. Antwort-Parsing beider Formate (aufgezeichnete Formen, gekürzt).
+	{
+		const ProviderInfo &orp = provider_or_default("openrouter");
+		const ProviderInfo &an = provider_or_default("anthropic");
+		const std::string openai_body =
+			R"({"id":"gen-1","model":"deepseek/deepseek-v4.1-flash","choices":[{"index":0,"finish_reason":"stop",)"
+			R"("message":{"role":"assistant","content":"{\"items\":[{\"zeile1\":\"Eingang\",\"zeile2\":\"\",\"zeile3\":\"\"}]}"}}],)"
+			R"("usage":{"prompt_tokens":10,"completion_tokens":5}})";
+		const ChatReply r1 = parse_chat_response(orp, openai_body);
+		const std::string parts_body =
+			R"({"choices":[{"message":{"content":[{"type":"text","text":"Hallo "},{"type":"text","text":"Welt"}]}}]})";
+		const ChatReply r2 = parse_chat_response(orp, parts_body);
+		const std::string anthropic_body =
+			R"({"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",)"
+			R"("content":[{"type":"thinking","thinking":""},{"type":"text","text":"OK"}],"stop_reason":"end_turn"})";
+		const ChatReply r3 = parse_chat_response(an, anthropic_body);
+		std::string e_len, e_empty, e_json;
+		try {
+			parse_chat_response(orp,
+					    R"({"choices":[{"finish_reason":"length","message":{"content":""}}]})");
+		} catch (const std::exception &ex) {
+			e_len = ex.what();
+		}
+		try {
+			parse_chat_response(an, R"({"content":[],"stop_reason":"end_turn"})");
+		} catch (const std::exception &ex) {
+			e_empty = ex.what();
+		}
+		try {
+			parse_chat_response(orp, "<html>Bad Gateway</html>");
+		} catch (const std::exception &ex) {
+			e_json = ex.what();
+		}
+		const bool ok = r1.model == "deepseek/deepseek-v4.1-flash" && r1.finish_reason == "stop" &&
+				parse_json_clean(r1.content)["items"][0]["zeile1"] == "Eingang" &&
+				r2.content == "Hallo Welt" && r3.content == "OK" && r3.model == "claude-haiku-5-5" &&
+				r3.finish_reason == "end_turn" && e_len.find("abgeschnitten") != std::string::npos &&
+				e_empty.find("Leere Antwort") != std::string::npos &&
+				e_json.find("kein JSON") != std::string::npos;
+		check(ok, "18. parse_chat_response: OpenAI, Inhalts-Teile, Anthropic (Thinking übersprungen), Fehler",
+		      e_len + " | " + e_empty + " | " + e_json);
+	}
+
+	// 19. Modell-Listen: OpenRouter mit Preisen, Ollama /api/tags, Gemini-Präfix, Anthropic.
+	{
+		const auto orl = parse_models_response(
+			R"({"data":[{"id":"deepseek/deepseek-v4.1-flash","name":"DeepSeek: DeepSeek V4.1 Flash",)"
+			R"("context_length":1048576,"pricing":{"prompt":"0.0000000498","completion":"0.0000001992"}},)"
+			R"({"id":"x/frei:free","name":"Frei","pricing":{"prompt":"0","completion":"0"}},{"id":"ohne/preis"}]})");
+		const auto oll = parse_models_response(
+			R"({"models":[{"name":"llama3.2:latest","model":"llama3.2:latest","size":2019393189}]})");
+		const auto gem = parse_models_response(
+			R"({"object":"list","data":[{"id":"models/gemini-3.5-flash-lite","object":"model","owned_by":"google"}]})");
+		const auto ant = parse_models_response(
+			R"({"data":[{"type":"model","id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5"}],"has_more":false})");
+		std::string bad;
+		try {
+			parse_models_response(R"({"foo":1})");
+		} catch (const std::exception &ex) {
+			bad = ex.what();
+		}
+		const bool ok = orl.size() == 3 && orl[0].id == "deepseek/deepseek-v4.1-flash" &&
+				orl[0].context == 1048576 && std::abs(orl[0].price_in - 0.0498) < 1e-9 &&
+				format_model_price(orl[0]) == "$0.05 / $0.199 pro 1M Tokens" &&
+				format_model_price(orl[1]) == "kostenlos" && format_model_price(orl[2]).empty() &&
+				oll.size() == 1 && oll[0].id == "llama3.2:latest" && gem.size() == 1 &&
+				gem[0].id == "gemini-3.5-flash-lite" && ant.size() == 1 &&
+				ant[0].id == "claude-haiku-5-5" && ant[0].name == "Claude Haiku 5.5" && !bad.empty();
+		check(ok, "19. parse_models_response/format_model_price: vier Listen-Formen",
+		      orl.empty() ? std::string("leer") : format_model_price(orl[0]));
+	}
+
+	// 20. Fehler-Zuordnung: deutsch, konkret, ohne Key.
+	{
+		const ProviderInfo &orp = provider_or_default("openrouter");
+		const ProviderInfo &ol = provider_or_default("ollama");
+		const ProviderInfo &stp = provider_or_default("strata");
+		const ProviderInfo &an = provider_or_default("anthropic");
+		const std::string u = "https://openrouter.ai/api/v1/chat/completions";
+		const std::string e401 = describe_http_error(
+			orp, 401, R"({"error":{"message":"No auth credentials found","code":401}})", "m", u);
+		const std::string e400 = describe_http_error(
+			orp, 400, R"({"error":{"message":"foo/bar is not a valid model ID","code":400}})", "foo/bar",
+			u);
+		const std::string e404m =
+			describe_http_error(ol, 404, R"({"error":"model \"llama9\" not found, try pulling it first"})",
+					    "llama9", "http://localhost:11434/v1/chat/completions");
+		const std::string e404a = describe_http_error(
+			an, 404, R"({"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}})",
+			"claude-x", "https://api.anthropic.com/v1/messages");
+		const std::string e404u = describe_http_error(stp, 404, "Not Found", "strata",
+							      "http://127.0.0.1:8080/v2/chat/completions");
+		const std::string e429 =
+			describe_http_error(orp, 429, R"({"error":{"message":"Rate limit exceeded"}})", "m", u);
+		const std::string e402 = describe_http_error(orp, 402, "{}", "m", u);
+		const std::string e503 = describe_http_error(orp, 503, "", "m", u);
+		const std::string n_local =
+			describe_network_error(ol, "http://localhost:11434/v1/chat/completions", 12029);
+		const std::string n_strata = describe_network_error(stp, "http://127.0.0.1:8080/v1/models", 12029);
+		const std::string n_remote = describe_network_error(orp, u, 12029);
+		const std::string n_dns = describe_network_error(orp, u, 12007);
+		const std::string n_to = describe_network_error(orp, u, 12002);
+		const std::string nokey = missing_key_message(provider_or_default("gemini"));
+		const bool ok =
+			e401.find("API-Key ungültig") != std::string::npos &&
+			e401.find("HTTP 401") != std::string::npos &&
+			e400.find("Modell „foo/bar“ nicht gefunden") != std::string::npos &&
+			e404m.find("Modell „llama9“ nicht gefunden") != std::string::npos &&
+			e404a.find("Modell „claude-x“ nicht gefunden") != std::string::npos &&
+			e404u.find("Endpunkt nicht gefunden") != std::string::npos &&
+			e404u.find("/v2/") != std::string::npos && e429.find("Rate-Limit") != std::string::npos &&
+			e429.find("HTTP 429") != std::string::npos && e402.find("Guthaben") != std::string::npos &&
+			e503.find("Server-Fehler") != std::string::npos &&
+			n_local.find("lokale Server läuft nicht") != std::string::npos &&
+			n_local.find("localhost:11434") != std::string::npos &&
+			n_local.find("ollama serve") != std::string::npos &&
+			n_strata.find("Strata") != std::string::npos &&
+			n_strata.find("127.0.0.1:8080") != std::string::npos &&
+			n_remote.find("Internetverbindung") != std::string::npos &&
+			n_dns.find("nicht gefunden") != std::string::npos &&
+			n_to.find("Zeitüberschreitung") != std::string::npos &&
+			nokey.find("GEMINI_API_KEY") != std::string::npos &&
+			nokey.find("GOOGLE_API_KEY") != std::string::npos && is_retryable_status(429) &&
+			is_retryable_status(503) && !is_retryable_status(401) && !is_retryable_status(404);
+		check(ok, "20. describe_http_error/describe_network_error: 401/400/404/429/402/5xx, Server läuft nicht",
+		      e400 + " | " + e404m + " | " + n_local);
+	}
+
+	// 21. Key-Auflösung: Datei vor Umgebungsvariable, generischer Anbieter nur für api.openai.com,
+	//     lokale Anbieter ohne Key; Key-Datei mit mehreren Keys, nur dem Key oder "export".
+	{
+		const auto multi = temp_dir / "multi.env";
+		{
+			std::ofstream out(multi, std::ios::binary);
+			out << "OPENROUTER_API_KEY=or-1\nANTHROPIC_API_KEY=\"an-2\"\nexport GOOGLE_API_KEY=go-3\n";
+		}
+		const auto bare = temp_dir / "bare.txt";
+		{
+			std::ofstream out(bare, std::ios::binary);
+			out << "\xEF\xBB\xBF  nur-der-key  \n";
+		}
+		const auto fake_env = [](const char *n) -> std::string {
+			const std::string s = n;
+			if (s == "OPENROUTER_API_KEY")
+				return "env-or";
+			if (s == "GOOGLE_API_KEY")
+				return "env-google";
+			if (s == "OPENAI_API_KEY")
+				return "env-openai";
+			return "";
+		};
+		const auto &orp = provider_or_default("openrouter");
+		const auto &an = provider_or_default("anthropic");
+		const auto &ge = provider_or_default("gemini");
+		const auto &oc = provider_or_default("openai_compat");
+		const auto &ol = provider_or_default("ollama");
+		const auto &stp = provider_or_default("strata");
+		const KeyResolution k1 = resolve_api_key(orp, multi.u8string(), "", fake_env);
+		const KeyResolution k2 = resolve_api_key(an, multi.u8string(), "", fake_env);
+		const KeyResolution k3 = resolve_api_key(ge, multi.u8string(), "", fake_env);
+		const KeyResolution k4 = resolve_api_key(orp, "", "", fake_env);
+		const KeyResolution k5 = resolve_api_key(ge, "", "", fake_env);
+		const KeyResolution k6 = resolve_api_key(oc, "", "http://localhost:1234/v1", fake_env);
+		const KeyResolution k7 = resolve_api_key(oc, "", "https://api.openai.com/v1", fake_env);
+		const KeyResolution k8 = resolve_api_key(ol, multi.u8string(), "", fake_env);
+		const KeyResolution k9 = resolve_api_key(stp, bare.u8string(), "", fake_env);
+		const KeyResolution k10 = resolve_api_key(an, "", "", fake_env);
+		const KeyResolution k11 = resolve_api_key(an, (temp_dir / "fehlt.env").u8string(), "", fake_env);
+		const bool ok = k1.key == "or-1" && k1.source == "Datei" && k2.key == "an-2" && k3.key == "go-3" &&
+				k4.key == "env-or" && k4.source == "Umgebungsvariable OPENROUTER_API_KEY" &&
+				k5.key == "env-google" && k6.key.empty() && k7.key == "env-openai" && k8.key.empty() &&
+				k8.source.empty() && k9.key == "nur-der-key" && k10.key.empty() && k10.err.empty() &&
+				k11.key.empty() && k11.err.find("nicht gefunden") != std::string::npos;
+		check(ok,
+		      "21. resolve_api_key/read_key_file: Datei, Umgebungsvariable, nur api.openai.com, lokal ohne Key",
+		      k3.key + "|" + k5.key + "|" + k9.key + "|" + k11.err);
 	}
 
 	std::error_code ec;

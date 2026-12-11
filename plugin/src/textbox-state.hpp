@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -111,6 +112,20 @@ std::string default_google_token_path();
 std::string default_referenz_path();
 void textbox_set_module_referenz_path(const std::string &path);
 
+// Einstellungen eines AI-Anbieters. Der Key selbst wird nie gespeichert, nur der
+// Pfad zur Key-Datei.
+struct AiProviderSettings {
+	std::string base_url; // leer = Standard-URL des Anbieters
+	std::string key_path;
+	std::string model; // leer = Standard-Modell des Anbieters
+
+	bool empty() const { return base_url.empty() && key_path.empty() && model.empty(); }
+	bool operator==(const AiProviderSettings &other) const
+	{
+		return base_url == other.base_url && key_path == other.key_path && model == other.model;
+	}
+};
+
 struct TextboxSettings {
 	std::string google_form_id = "";
 	std::string token_path = default_google_token_path();
@@ -124,8 +139,13 @@ struct TextboxSettings {
 	// Altlast: früher im Import-Dialog editierter Prompt; wird beim Laden in eine
 	// Prompt-Datei überführt (migrate_legacy_ai_prompt) und danach nicht mehr genutzt.
 	std::string ai_system_prompt = "";
-	std::string ai_prompt_file = "";      // Master-Prompt-Datei; leer = neutrale Standardanweisung
-	std::string openrouter_model = "";    // leer = kostenloses Modell automatisch wählen
+	std::string ai_prompt_file = "";   // Master-Prompt-Datei; leer = neutrale Standardanweisung
+	std::string openrouter_model = ""; // leer = Standard-Modell (DeepSeek), "auto-free" = kostenlose
+	// AI-Anbieter: leer = "openrouter". Für OpenRouter gelten weiter
+	// openrouter_key_path/openrouter_model (alte Zustände laden unverändert);
+	// ai_providers hält die übrigen Anbieter und die OpenRouter-Basis-URL.
+	std::string ai_provider = "";
+	std::map<std::string, AiProviderSettings> ai_providers;
 	std::string data_url = "";            // Quelle "Daten von URL" (http/https/file)
 	std::string url_source = "";          // "url" oder "google"; leer = aus Altdaten ableiten
 	std::vector<std::string> kopf_fields; // leer = alle verfügbaren Felder anzeigen
@@ -137,13 +157,22 @@ struct TextboxSettings {
 		       markitdown_python == other.markitdown_python && referenz_path == other.referenz_path &&
 		       textbox_path == other.textbox_path && ai_system_prompt == other.ai_system_prompt &&
 		       ai_prompt_file == other.ai_prompt_file && openrouter_model == other.openrouter_model &&
-		       data_url == other.data_url && url_source == other.url_source && kopf_fields == other.kopf_fields;
+		       data_url == other.data_url && url_source == other.url_source &&
+		       kopf_fields == other.kopf_fields && ai_provider == other.ai_provider &&
+		       ai_providers == other.ai_providers;
 	}
 };
 
 // Effektive URL-Quelle: gespeicherte Wahl, sonst "google", wenn nur eine Formular-ID
 // existiert (Bestandsnutzer), sonst die allgemeine URL-Quelle.
 std::string effective_url_source(const TextboxSettings &s);
+
+// Gewählter AI-Anbieter, leer -> "openrouter".
+std::string effective_ai_provider(const TextboxSettings &s);
+// Einstellungen eines Anbieters; "openrouter" liest Key-Pfad/Modell aus den alten Feldern.
+AiProviderSettings ai_provider_settings(const TextboxSettings &s, const std::string &provider_id);
+// Gegenstück: "openrouter" schreibt in die alten Felder, leere Einträge entfallen.
+void set_ai_provider_settings(TextboxSettings &s, const std::string &provider_id, const AiProviderSettings &v);
 
 // Überführt einen alten ai_system_prompt in <config_dir>/master-prompt.txt, sofern noch keine
 // Prompt-Datei gesetzt ist. true = Einstellungen geändert (danach speichern). Schlägt das

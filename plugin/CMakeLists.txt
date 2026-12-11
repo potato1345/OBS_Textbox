@@ -65,6 +65,8 @@ if(ENABLE_QT)
       src/textbox-dock-logic.cpp
       src/textbox-dock-scene.cpp
       src/textbox-settings-dialog.cpp
+      src/textbox-settings-dialog-ui.hpp
+      src/textbox-settings-ai.cpp
       src/textbox-import-dialog.cpp
       src/textbox-card-row.cpp
       src/textbox-palette.hpp
