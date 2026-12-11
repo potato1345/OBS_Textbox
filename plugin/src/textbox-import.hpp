@@ -52,9 +52,9 @@ inline std::filesystem::path default_client_secret_path()
 			val.pop_back();
 		if (!val.empty()) {
 #ifdef _WIN32
-			return std::filesystem::u8path(val + "\\hermes\\google_client_secret.json");
+			return std::filesystem::u8path(val + "\\textbox-studio\\google_client_secret.json");
 #else
-			return std::filesystem::u8path(val + "/hermes/google_client_secret.json");
+			return std::filesystem::u8path(val + "/textbox-studio/google_client_secret.json");
 #endif
 		}
 	}

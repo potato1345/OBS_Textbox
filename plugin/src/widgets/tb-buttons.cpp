@@ -5,6 +5,7 @@
 #include "tb-buttons.hpp"
 #include "tb-row-sort.hpp"
 #include "../textbox-palette.hpp"
+#include "../textbox-i18n.hpp"
 
 #include <QApplication>
 #include <QEvent>
@@ -87,8 +88,8 @@ void IconSquareButton::paintEvent(QPaintEvent *)
 DragBar::DragBar(int btn_sz, QWidget *parent) : IconSquareButton(btn_sz, parent)
 {
 	setCursor(Qt::OpenHandCursor);
-	setAccessibleName(QStringLiteral("Zeile per Drag verschieben"));
-	setToolTip(QStringLiteral("Ziehen: nach oben oder unten verschieben"));
+	setAccessibleName(tbt("Widget.DragToMoveTheRow"));
+	setToolTip(tbt("Widget.DragToMoveUpOrDown"));
 }
 
 void DragBar::paintEvent(QPaintEvent *)

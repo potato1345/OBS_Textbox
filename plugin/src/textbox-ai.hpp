@@ -154,13 +154,13 @@ KeyResolution resolve_api_key(const ProviderInfo &info, const std::string &key_p
 // gewählten Prompt-Datei. Fest eingebaut ist nur, was der Parser zwingend braucht
 // (Ausgabeformat), plus ohne Datei eine neutrale Minimal-Aufgabe.
 constexpr const char *kNeutralTask =
-	"Zerlege den folgenden Dokumenttext in einzelne Einträge in Dokumentreihenfolge "
-	"(z. B. Programmpunkte, Abschnitte oder Listeneinträge), je Eintrag die Felder der Karten "
-	"kurz befüllen; ignoriere reine Kopf- und Metadaten.";
+	"Split the following document text into separate entries in document order "
+	"(e.g. agenda items, sections or list items) and fill the card fields briefly for each entry; "
+	"ignore pure header and metadata.";
 constexpr const char *kOutputContract =
-	"Ausgabeformat (verbindlich): Antworte AUSSCHLIESSLICH mit gültigem JSON ohne Markdown in der Form "
-	"{\"items\":[{\"<feld>\":\"...\"}]} — ein Objekt pro Karte, alle Werte als Zeichenketten, Felder in "
-	"Anzeigereihenfolge; nicht benötigte Felder leer lassen.";
+	"Output format (mandatory): reply ONLY with valid JSON without Markdown in the form "
+	"{\"items\":[{\"<field>\":\"...\"}]}, one object per card, all values as strings, fields in "
+	"display order; leave unused fields empty.";
 
 // System-Prompt eines AI-Imports: Inhalt der Prompt-Datei (leer = kNeutralTask), immer
 // gefolgt von kOutputContract und den Feldnamen der Karten (fields, z. B. "zeile-1" oder

@@ -18,8 +18,10 @@
 
 #include "textbox-ai.hpp"
 #include "textbox-text-util.hpp"
+#include "textbox-i18n.hpp"
 
 #include <algorithm>
+#include <set>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -166,7 +168,7 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 	uc.dwExtraInfoLength = static_cast<DWORD>(std::size(extra_buf));
 
 	if (!WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc)) {
-		result.net_err = "Ungültige URL: " + spec.url;
+		result.net_err = tb_text("AI.InvalidURL") + spec.url;
 		result.net_code = GetLastError();
 		return result;
 	}
@@ -177,7 +179,7 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 		WinHttpOpen(L"OBS-Textbox/1.0", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
 	if (!session) {
 		result.net_code = GetLastError();
-		result.net_err = "WinHttpOpen fehlgeschlagen (" + std::to_string(result.net_code) + ")";
+		result.net_err = tb_text("AI.WinHttpOpenFailed") + std::to_string(result.net_code) + ")";
 		return result;
 	}
 
@@ -189,7 +191,7 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 	WinHttpHandle connect(WinHttpConnect(session, host.c_str(), uc.nPort, 0));
 	if (!connect) {
 		result.net_code = GetLastError();
-		result.net_err = "WinHttpConnect fehlgeschlagen (" + std::to_string(result.net_code) + ")";
+		result.net_err = tb_text("AI.WinHttpConnectFailed") + std::to_string(result.net_code) + ")";
 		return result;
 	}
 
@@ -199,12 +201,12 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 						 WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
 	if (!request) {
 		result.net_code = GetLastError();
-		result.net_err = "WinHttpOpenRequest fehlgeschlagen (" + std::to_string(result.net_code) + ")";
+		result.net_err = tb_text("AI.WinHttpOpenRequestFailed") + std::to_string(result.net_code) + ")";
 		return result;
 	}
 	// Abbruch (Dialog zu / Dock-Shutdown) schliesst den Request sofort.
 	if (textbox_text::http_cancel_requested()) {
-		result.net_err = "Abgebrochen";
+		result.net_err = tb_text("AI.Cancelled");
 		result.cancelled = true;
 		return result;
 	}
@@ -222,12 +224,13 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 	    !WinHttpReceiveResponse(request, nullptr)) {
 		result.net_code = GetLastError();
 		result.cancelled = cancel_watch.cancelled();
-		result.net_err = result.cancelled ? std::string("Abgebrochen")
-						  : "Netzwerkfehler/Timeout (" + std::to_string(result.net_code) + ")";
+		result.net_err = result.cancelled
+					 ? std::string(tb_text("AI.Cancelled"))
+					 : tb_text("AI.NetworkErrorTimeout") + std::to_string(result.net_code) + ")";
 		return result;
 	}
 	if (cancel_watch.cancelled()) {
-		result.net_err = "Abgebrochen";
+		result.net_err = tb_text("AI.Cancelled");
 		result.cancelled = true;
 		return result;
 	}
@@ -241,7 +244,7 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 	while (true) {
 		DWORD avail = 0;
 		if (cancel_watch.cancelled()) {
-			result.net_err = "Abgebrochen";
+			result.net_err = tb_text("AI.Cancelled");
 			result.cancelled = true;
 			break;
 		}
@@ -338,20 +341,20 @@ std::string read_key_file(const std::string &path, const std::vector<std::string
 {
 	err.clear();
 	if (trim_str(path).empty()) {
-		err = "Kein Pfad zur API-Key-Datei angegeben.";
+		err = tb_text("AI.NoAPIKeyFileGiven");
 		return "";
 	}
 
 	std::error_code ec;
 	const std::filesystem::path fsp = std::filesystem::u8path(path);
 	if (!std::filesystem::exists(fsp, ec) || ec) {
-		err = "API-Key-Datei nicht gefunden: " + path;
+		err = tb_text("AI.APIKeyFileNotFound") + path;
 		return "";
 	}
 
 	std::ifstream in(fsp, std::ios::binary);
 	if (!in.is_open()) {
-		err = "API-Key-Datei konnte nicht geöffnet werden: " + path;
+		err = tb_text("AI.CouldNotOpenAPIKeyFile") + path;
 		return "";
 	}
 
@@ -398,7 +401,8 @@ std::string read_key_file(const std::string &path, const std::vector<std::string
 	if (assigned.empty() && bare_lines.size() == 1 && bare_lines[0].find(' ') == std::string::npos)
 		return bare_lines[0];
 
-	err = "Kein " + (names.empty() ? std::string("API_KEY") : names.front()) + " in Datei gefunden.";
+	err = tb_text("AI.No") + (names.empty() ? std::string("API_KEY") : names.front()) +
+	      tb_text("AI.FoundInTheFile");
 	return "";
 }
 
@@ -490,7 +494,7 @@ const std::vector<ProviderInfo> &providers()
 		 "gemini-3.5-flash-lite",
 		 {"gemini-3.5-flash-lite", "gemini-3.8-flash", nullptr, nullptr, nullptr, nullptr}},
 		{"ollama",
-		 "Ollama (lokal)",
+		 "Ollama (local)",
 		 "http://127.0.0.1:11434/v1",
 		 ApiFormat::OpenAiChat,
 		 AuthStyle::None,
@@ -501,11 +505,11 @@ const std::vector<ProviderInfo> &providers()
 		 nullptr,
 		 nullptr,
 		 nullptr,
-		 "Ollama-App öffnen oder „ollama serve“ starten; Modelle mit „ollama pull <modell>“ laden.",
+		 "AI.OllamaHint",
 		 "",
 		 {"llama3.2", "qwen2.5:7b", "gemma3", "mistral", nullptr, nullptr}},
 		{"strata",
-		 "Strata (lokal)",
+		 "Strata (local)",
 		 "http://127.0.0.1:8080/v1",
 		 ApiFormat::OpenAiChat,
 		 AuthStyle::Bearer,
@@ -516,11 +520,11 @@ const std::vector<ProviderInfo> &providers()
 		 nullptr,
 		 nullptr,
 		 "STRATA_API_KEY",
-		 "Strata-App starten oder „strata launch“ ausführen (das Modell braucht eine Weile zum Laden).",
+		 "AI.StrataHint",
 		 "",
 		 {"strata", nullptr, nullptr, nullptr, nullptr, nullptr}},
 		{"openai_compat",
-		 "OpenAI-kompatibel (eigene URL)",
+		 "OpenAI-compatible (custom URL)",
 		 "http://localhost:1234/v1",
 		 ApiFormat::OpenAiChat,
 		 AuthStyle::Bearer,
@@ -531,8 +535,7 @@ const std::vector<ProviderInfo> &providers()
 		 "OPENAI_API_KEY",
 		 nullptr,
 		 "OPENAI_API_KEY",
-		 "Server starten (LM Studio: Entwickler › Server starten; llama.cpp: llama-server; vLLM: vllm serve) "
-		 "und die Basis-URL prüfen.",
+		 "AI.CompatHint",
 		 "",
 		 {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
 	};
@@ -801,7 +804,7 @@ ChatReply parse_chat_response(const ProviderInfo &info, const std::string &body)
 {
 	const nlohmann::json d = nlohmann::json::parse(body, nullptr, false);
 	if (!d.is_object())
-		throw std::runtime_error("Ungültige Server-Antwort (kein JSON).");
+		throw std::runtime_error(tb_text("AI.InvalidServerResponseNoJSON"));
 
 	ChatReply reply;
 	if (d.contains("model") && d["model"].is_string())
@@ -846,8 +849,8 @@ ChatReply parse_chat_response(const ProviderInfo &info, const std::string &body)
 	reply.content = trim_str(reply.content);
 	if (reply.content.empty()) {
 		if (reply.finish_reason == "length" || reply.finish_reason == "max_tokens")
-			throw std::runtime_error("Antwort abgeschnitten (Token-Limit erreicht), bevor Text kam.");
-		throw std::runtime_error("Leere Antwort vom Modell erhalten.");
+			throw std::runtime_error(tb_text("AI.ResponseCutOffTokenLimitReached"));
+		throw std::runtime_error(tb_text("AI.TheModelReturnedAnEmptyResponse"));
 	}
 	return reply;
 }
@@ -865,7 +868,7 @@ std::vector<ModelInfo> parse_models_response(const std::string &body)
 			list = &d["models"];
 	}
 	if (!list)
-		throw std::runtime_error("Ungültige Modell-Liste vom Server (kein JSON mit data/models).");
+		throw std::runtime_error(tb_text("AI.InvalidModelListFromTheServer"));
 
 	std::vector<ModelInfo> out;
 	for (const auto &m : *list) {
@@ -916,8 +919,8 @@ std::string format_model_price(const ModelInfo &m)
 	if (m.price_in < 0 || m.price_out < 0)
 		return "";
 	if (m.price_in == 0 && m.price_out == 0)
-		return "kostenlos";
-	return format_usd(m.price_in) + " / " + format_usd(m.price_out) + " pro 1M Tokens";
+		return tb_text("AI.Free");
+	return format_usd(m.price_in) + " / " + format_usd(m.price_out) + tb_text("AI.Per1MTokens");
 }
 
 bool is_retryable_status(unsigned status)
@@ -928,15 +931,12 @@ bool is_retryable_status(unsigned status)
 
 std::string missing_key_message(const ProviderInfo &info)
 {
-	std::string msg = std::string("Kein API-Key für ") + info.display_name +
-			  ": unter Einstellungen › AI-Import eine API-Key-Datei wählen";
-	if (info.env_var) {
-		msg += std::string(" oder die Umgebungsvariable ") + info.env_var;
-		if (info.env_var_alt)
-			msg += std::string(" bzw. ") + info.env_var_alt;
-		msg += " setzen";
-	}
-	return msg + ".";
+	const std::string name = info.display_name;
+	if (info.env_var && info.env_var_alt)
+		return tb_format("AI.NoKeyEnv2", {name, info.env_var, info.env_var_alt});
+	if (info.env_var)
+		return tb_format("AI.NoKeyEnv", {name, info.env_var});
+	return tb_format("AI.NoKey", {name});
 }
 
 std::string describe_http_error(const ProviderInfo &info, unsigned status, const std::string &body,
@@ -946,39 +946,36 @@ std::string describe_http_error(const ProviderInfo &info, unsigned status, const
 	const std::string server_msg = server_error_message(body);
 	const std::string lower = utf8_casefold(server_msg);
 	const std::string type = server_error_type(body);
-	const std::string detail = server_msg.empty() ? "" : " (Server: " + shorten(server_msg, 200) + ")";
+	const std::string detail = server_msg.empty() ? "" : tb_text("AI.Server") + shorten(server_msg, 200) + ")";
 	const std::string code = " (HTTP " + std::to_string(status) + ")";
 
 	const bool model_missing = (status == 404 || status == 400 || status == 422) &&
 				   (mentions_missing_model(lower) || (status == 404 && type == "not_found_error"));
 	if (model_missing) {
-		return name + ": Modell „" + model + "“ nicht gefunden" + code +
-		       " – Modell-ID prüfen oder „Modelle laden“ verwenden." + detail;
+		return name + tb_text("AI.Model") + model + tb_text("AI.NotFound") + code +
+		       tb_text("AI.CheckTheModelIDOrUse") + detail;
 	}
 	switch (status) {
 	case 401:
-		return name + ": API-Key ungültig oder abgelaufen" + code + " – Key-Datei prüfen." + detail;
+		return name + tb_text("AI.APIKeyInvalidOrExpired") + code + tb_text("AI.CheckTheKeyFile") + detail;
 	case 402:
-		return name + ": Guthaben aufgebraucht" + code +
-		       " – Konto aufladen oder ein kostenloses Modell wählen." + detail;
+		return name + tb_text("AI.OutOfCredits") + code + tb_text("AI.TopUpTheAccountOrChoose") + detail;
 	case 403:
-		return name + ": Zugriff verweigert" + code + " – der Key hat keine Berechtigung für dieses Modell." +
-		       detail;
+		return name + tb_text("AI.AccessDenied") + code + tb_text("AI.TheKeyHasNoAccessTo") + detail;
 	case 404:
-		return name + ": Endpunkt nicht gefunden" + code + " – Basis-URL prüfen: " + url + detail;
+		return name + tb_text("AI.EndpointNotFound") + code + tb_text("AI.CheckTheBaseURL") + url + detail;
 	case 408:
-		return name + ": Zeitüberschreitung beim Server" + code + "." + detail;
+		return name + tb_text("AI.ServerTimeout") + code + "." + detail;
 	case 413:
-		return name + ": Dokument zu groß für dieses Modell" + code + "." + detail;
+		return name + tb_text("AI.DocumentTooLargeForThisModel") + code + "." + detail;
 	case 429:
-		return name + ": Rate-Limit erreicht" + code + " – kurz warten oder ein anderes Modell wählen." +
-		       detail;
+		return name + tb_text("AI.RateLimitReached") + code + tb_text("AI.WaitAMomentOrChooseAnother") + detail;
 	default:
 		break;
 	}
 	if (status >= 500)
-		return name + ": Server-Fehler" + code + " – später erneut versuchen." + detail;
-	return name + ": Anfrage abgelehnt" + code + "." + detail;
+		return name + tb_text("AI.ServerError") + code + tb_text("AI.TryAgainLater") + detail;
+	return name + tb_text("AI.RequestRejected") + code + "." + detail;
 }
 
 std::string describe_network_error(const ProviderInfo &info, const std::string &url, unsigned long win_err)
@@ -990,26 +987,27 @@ std::string describe_network_error(const ProviderInfo &info, const std::string &
 	case 12029: // ERROR_WINHTTP_CANNOT_CONNECT
 	case 12030: // ERROR_WINHTTP_CONNECTION_ERROR
 		if (local) {
-			std::string msg = name + ": keine Verbindung zu " + where + " – der lokale Server läuft nicht.";
+			std::string msg =
+				name + tb_text("AI.CannotConnectTo") + where + tb_text("AI.TheLocalServerIsNotRunning");
 			if (info.server_hint && *info.server_hint)
-				msg += std::string(" ") + info.server_hint;
+				msg += std::string(" ") + tb_text(info.server_hint);
 			return msg;
 		}
-		return name + ": keine Verbindung zu " + where + " – Internetverbindung oder Firewall prüfen.";
+		return name + tb_text("AI.CannotConnectTo") + where +
+		       tb_text("AI.CheckTheInternetConnectionOrFirewall");
 	case 12007: // ERROR_WINHTTP_NAME_NOT_RESOLVED
-		return name + ": Server-Adresse „" + url_host(url) +
-		       "“ nicht gefunden – Basis-URL bzw. Internetverbindung prüfen.";
+		return name + tb_text("AI.ServerAddress") + url_host(url) + tb_text("AI.NotFoundCheckTheBaseURL");
 	case 12002: // ERROR_WINHTTP_TIMEOUT
-		return name + ": Zeitüberschreitung – " + where + " hat nicht rechtzeitig geantwortet.";
+		return name + tb_text("AI.Timeout") + where + tb_text("AI.DidNotAnswerInTime");
 	case 12175: // ERROR_WINHTTP_SECURE_FAILURE
-		return name + ": TLS-/Zertifikatsfehler bei " + where + ".";
+		return name + tb_text("AI.TLSCertificateErrorAt") + where + ".";
 	case 12005: // ERROR_WINHTTP_INVALID_URL
 	case 12006: // ERROR_WINHTTP_UNRECOGNIZED_SCHEME
-		return name + ": ungültige Basis-URL „" + url + "“.";
+		return name + tb_text("AI.InvalidBaseURL") + url + tb_text("AI.QuoteEnd");
 	default:
 		break;
 	}
-	return name + ": Netzwerkfehler bei " + where + " (WinHTTP " + std::to_string(win_err) + ").";
+	return name + tb_text("AI.NetworkErrorAt") + where + " (WinHTTP " + std::to_string(win_err) + ").";
 }
 
 KeyResolution resolve_api_key(const ProviderInfo &info, const std::string &key_path, const std::string &base_url,
@@ -1026,7 +1024,7 @@ KeyResolution resolve_api_key(const ProviderInfo &info, const std::string &key_p
 		}
 		r.key = read_key_file(key_path, names, r.err);
 		if (!r.key.empty())
-			r.source = "Datei";
+			r.source = tb_text("AI.File");
 		return r;
 	}
 	if (!env)
@@ -1040,7 +1038,7 @@ KeyResolution resolve_api_key(const ProviderInfo &info, const std::string &key_p
 		const std::string v = env(n);
 		if (!v.empty()) {
 			r.key = v;
-			r.source = std::string("Umgebungsvariable ") + n;
+			r.source = std::string(tb_text("AI.EnvironmentVariable")) + n;
 			return r;
 		}
 	}
@@ -1079,15 +1077,13 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 	std::error_code ec;
 	const std::filesystem::path py_path = std::filesystem::u8path(resolved_python);
 	if (resolved_python.empty() || !std::filesystem::exists(py_path, ec) || ec) {
-		err = "MarkItDown-Python nicht gefunden. Python installieren (z.B. winget install "
-		      "Python.Python.3.12), dann 'python -m pip install markitdown', oder im Gear-Menue "
-		      "MARKITDOWN-PYTHON-PFAD setzen.";
+		err = tb_text("AI.MarkItDownPythonNotFoundInstallPython");
 		return "";
 	}
 
 	const std::filesystem::path doc_path = std::filesystem::u8path(path_arg);
 	if (path_arg.empty() || !std::filesystem::exists(doc_path, ec) || ec) {
-		err = "Dokument-Extraktion fehlgeschlagen (Exit 1)";
+		err = tb_text("AI.ExtractFailedExit1");
 		return "";
 	}
 
@@ -1100,7 +1096,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 	HANDLE stdout_read = nullptr;
 	HANDLE stdout_write = nullptr;
 	if (!CreatePipe(&stdout_read, &stdout_write, &sa, 0)) {
-		err = "Dokument-Extraktion fehlgeschlagen (Pipe-Fehler)";
+		err = tb_text("AI.DocumentExtractionFailedPipeError");
 		return "";
 	}
 	SetHandleInformation(stdout_read, HANDLE_FLAG_INHERIT, 0);
@@ -1135,7 +1131,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 		CloseHandle(stdout_read);
 		if (stderr_read)
 			CloseHandle(stderr_read);
-		err = "Dokument-Extraktion fehlgeschlagen (Exit -1)";
+		err = tb_text("AI.ExtractFailedExitMinus1");
 		return "";
 	}
 
@@ -1216,13 +1212,13 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 		return "";
 
 	if (wait_res == WAIT_TIMEOUT) {
-		err = "Dokument-Extraktion fehlgeschlagen (Timeout)";
+		err = tb_text("AI.DocumentExtractionFailedTimeout");
 		return "";
 	}
 
 	if (exit_code != 0) {
 		if (err_bytes.find("No module named markitdown") != std::string::npos) {
-			err = "markitdown fehlt im gefundenen Python: ausfuehren: " + resolved_python +
+			err = tb_text("AI.MarkitdownIsMissingInThePython") + resolved_python +
 			      " -m pip install markitdown";
 		} else {
 			std::string stderr_preview;
@@ -1235,7 +1231,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 						ch = ' ';
 				stderr_preview = trim_str(stderr_preview);
 			}
-			err = "Dokument-Extraktion fehlgeschlagen (Exit " + std::to_string(exit_code) + ")";
+			err = tb_text("AI.ExtractFailedExitPrefix") + std::to_string(exit_code) + ")";
 			if (!stderr_preview.empty())
 				err += " (" + stderr_preview + ")";
 		}
@@ -1244,14 +1240,14 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 
 	std::string cleaned = trim_str(out_bytes);
 	if (cleaned.empty()) {
-		err = "Kein Text im Dokument gefunden.";
+		err = tb_text("Import.NoTextFoundInTheDocument");
 		return "";
 	}
 
 	return cleaned;
 #else
 	(void)cancel;
-	err = "Dokument-Extraktion auf dieser Plattform nicht unterstützt.";
+	err = tb_text("AI.DocumentExtractionIsNotSupportedOn");
 	return "";
 #endif
 }
@@ -1288,13 +1284,13 @@ nlohmann::json parse_json_clean(const std::string &raw)
 	const std::size_t start = s.find('{');
 	const std::size_t end = s.rfind('}');
 	if (start == std::string::npos || end == std::string::npos || end < start) {
-		throw std::runtime_error("Kein valides JSON im Modell-Ergebnis gefunden.");
+		throw std::runtime_error(tb_text("AI.NoValidJSONFoundInThe"));
 	}
 
 	const std::string slice = s.substr(start, end - start + 1);
 	nlohmann::json parsed = nlohmann::json::parse(slice, nullptr, false);
 	if (parsed.is_discarded()) {
-		throw std::runtime_error("Kein valides JSON im Modell-Ergebnis gefunden.");
+		throw std::runtime_error(tb_text("AI.NoValidJSONFoundInThe"));
 	}
 	return parsed;
 }
@@ -1394,13 +1390,15 @@ std::map<std::string, std::pair<std::string, std::string>> parse_reference_table
 	const std::vector<std::string> lines = split_char(md, '\n');
 	std::size_t start = 0;
 
-	// Header-Zeile suchen: erste Pipe-Zelle lautet "Nr" (case-insensitiv)
+	// Header row: first cell is a number heading such as "Nr", "No" or "#" (case-insensitive).
 	for (std::size_t h = 0; h < lines.size(); ++h) {
 		const std::string line = trim_str(lines[h]);
 		if (line.empty() || line[0] != '|')
 			continue;
 		const auto cells = split_char(std::string_view(line).substr(1), '|');
-		if (!cells.empty() && utf8_casefold(trim_str(cells[0])) == "nr") {
+		static const std::set<std::string> kNumberHeadings = {"nr",     "nr.",    "no", "no.", "#",
+								      "number", "nummer", "id", "num"};
+		if (!cells.empty() && kNumberHeadings.count(utf8_casefold(trim_str(cells[0])))) {
 			start = h + 1;
 			break;
 		}
@@ -1516,9 +1514,8 @@ std::string build_system_prompt(const std::string &user_prompt, const std::vecto
 	const std::vector<std::string> def = {"zeile-1", "zeile-2", "zeile-3"};
 	for (const auto &f : fields.empty() ? def : fields)
 		names += (names.empty() ? "\"" : ", \"") + f + "\"";
-	return (task.empty() ? std::string(kNeutralTask) : task) + "\n\n" + kOutputContract +
-	       " Felder der Karten: " + names +
-	       ". Verwende diese Feldnamen; zusätzliche Felder werden an das letzte Feld angehängt.";
+	return (task.empty() ? std::string(kNeutralTask) : task) + "\n\n" + kOutputContract + " Card fields: " + names +
+	       ". Use these field names; extra fields are appended to the last field.";
 }
 
 std::string read_prompt_file(const std::string &path, std::string &err)
@@ -1530,11 +1527,11 @@ std::string read_prompt_file(const std::string &path, std::string &err)
 	const std::filesystem::path fsp = std::filesystem::u8path(path);
 	const auto sz = std::filesystem::file_size(fsp, ec);
 	if (ec) {
-		err = "Master-Prompt-Datei nicht gefunden: " + path;
+		err = tb_text("AI.MasterPromptFileNotFound") + path;
 		return "";
 	}
 	if (sz > 1024 * 1024) {
-		err = "Master-Prompt-Datei zu groß (mehr als 1 MB): " + path;
+		err = tb_text("AI.MasterPromptFileTooLargeOver") + path;
 		return "";
 	}
 	std::string text = read_file_utf8(path);
@@ -1542,7 +1539,7 @@ std::string read_prompt_file(const std::string &path, std::string &err)
 	    static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF)
 		text.erase(0, 3);
 	if (trim_str(text).empty())
-		err = "Master-Prompt-Datei ist leer: " + path;
+		err = tb_text("AI.MasterPromptFileIsEmpty") + path;
 	return text;
 }
 
@@ -1585,7 +1582,7 @@ std::vector<AiPoint> items_from_reply(const std::string &content)
 {
 	const nlohmann::ordered_json parsed = parse_json_clean_ordered(content);
 	if (!parsed.is_object() || !parsed.contains("items") || !parsed["items"].is_array() || parsed["items"].empty())
-		throw std::runtime_error("Antwort enthielt keine Einträge (items).");
+		throw std::runtime_error(tb_text("AI.TheAnswerContainedNoEntriesItems"));
 	std::vector<AiPoint> items;
 	for (const auto &it : parsed["items"]) {
 		AiPoint pt;
@@ -1605,7 +1602,7 @@ std::vector<AiPoint> items_from_reply(const std::string &content)
 		items.push_back(std::move(pt));
 	}
 	if (items.empty())
-		throw std::runtime_error("Antwort enthielt keine Einträge (items).");
+		throw std::runtime_error(tb_text("AI.TheAnswerContainedNoEntriesItems"));
 	return items;
 }
 
@@ -1621,7 +1618,7 @@ std::vector<ModelInfo> list_models(const AiConnection &conn, std::shared_ptr<std
 #ifndef _WIN32
 	(void)conn;
 	(void)cancel;
-	throw std::runtime_error("WinHTTP ist nur unter Windows verfügbar.");
+	throw std::runtime_error(tb_text("AI.OnlyAvailableOnWindows"));
 #else
 	if (cancel && cancel->load())
 		return {};
@@ -1640,7 +1637,7 @@ std::string test_connection(const AiConnection &conn, std::shared_ptr<std::atomi
 #ifndef _WIN32
 	(void)conn;
 	(void)cancel;
-	throw std::runtime_error("WinHTTP ist nur unter Windows verfügbar.");
+	throw std::runtime_error(tb_text("AI.OnlyAvailableOnWindows"));
 #else
 	if (cancel && cancel->load())
 		return "";
@@ -1660,20 +1657,19 @@ std::string test_connection(const AiConnection &conn, std::shared_ptr<std::atomi
 		if (model == kModelAutoFree) {
 			const auto free_models = discover_free_models(nlohmann::json::parse(raw, nullptr, false));
 			if (free_models.empty())
-				throw std::runtime_error("Keine kostenlosen Modelle auf OpenRouter verfügbar.");
+				throw std::runtime_error(tb_text("AI.NoFreeModelsAvailableOnOpenRouter"));
 			model = free_models.front();
 		} else {
 			if (models.empty())
-				throw std::runtime_error(
-					std::string(info.display_name) +
-					": der Server meldet keine Modelle – Modell in den Einstellungen eintragen.");
+				throw std::runtime_error(std::string(info.display_name) +
+							 tb_text("AI.TheServerReportsNoModelsEnter"));
 			model = models.front().id;
 		}
 	}
 	c.model = model;
 
 	const HttpRequestSpec spec =
-		build_chat_request(info, c, "Antworte nur mit OK.", "Verbindungstest", 16, is_openrouter(info));
+		build_chat_request(info, c, "Reply with OK only.", "Connection test", 16, is_openrouter(info));
 	const auto t0 = std::chrono::steady_clock::now();
 	const HttpResp resp = winhttp_call(spec);
 	if (resp.cancelled || (cancel && cancel->load()))
@@ -1684,14 +1680,14 @@ std::string test_connection(const AiConnection &conn, std::shared_ptr<std::atomi
 		throw std::runtime_error(describe_http_error(info, resp.status, resp.body, model, spec.url));
 	const nlohmann::json d = nlohmann::json::parse(resp.body, nullptr, false);
 	if (!d.is_object())
-		throw std::runtime_error(std::string(info.display_name) + ": ungültige Server-Antwort (kein JSON).");
+		throw std::runtime_error(std::string(info.display_name) + tb_text("AI.InvalidServerResponseSuffix"));
 	std::string used = model;
 	if (d.contains("model") && d["model"].is_string() && !d["model"].get<std::string>().empty())
 		used = d["model"].get<std::string>();
 	const auto ms =
 		std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-	return std::string("Verbindung OK: ") + info.display_name + " · " + used + " antwortet (" + std::to_string(ms) +
-	       " ms).";
+	return std::string(tb_text("AI.ConnectionOK")) + info.display_name + " · " + used + tb_text("AI.Answers") +
+	       std::to_string(ms) + tb_text("AI.Ms");
 #endif
 }
 
@@ -1708,7 +1704,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 	(void)on_progress;
 	(void)cancel;
 	(void)fields;
-	throw std::runtime_error("WinHTTP ist nur unter Windows verfügbar.");
+	throw std::runtime_error(tb_text("AI.OnlyAvailableOnWindows"));
 #else
 	if (cancel && cancel->load())
 		return {};
@@ -1725,13 +1721,13 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 	const std::string model = effective_model(info, conn.model);
 	const bool auto_free = (model == kModelAutoFree);
 	if (auto_free && !is_openrouter(info))
-		throw std::runtime_error("Die automatische Auswahl kostenloser Modelle gibt es nur bei OpenRouter.");
+		throw std::runtime_error(tb_text("AI.AutomaticFreeModelSelectionOnlyWorks"));
 
 	std::vector<std::string> candidates;
 	if (auto_free || model.empty()) {
 		if (on_progress)
-			on_progress(auto_free ? "Ermittle verfügbare freie Modelle..."
-					      : "Frage verfügbare Modelle ab...");
+			on_progress(auto_free ? tb_text("AI.FindingFreeModels")
+					      : tb_text("AI.AskingForAvailableModels"));
 		std::string raw;
 		const auto models = fetch_models(info, c, raw);
 		if (cancel && cancel->load())
@@ -1739,14 +1735,13 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 		if (auto_free) {
 			candidates = discover_free_models(nlohmann::json::parse(raw, nullptr, false));
 			if (candidates.empty())
-				throw std::runtime_error("Keine kostenlosen Modelle auf OpenRouter verfügbar.");
+				throw std::runtime_error(tb_text("AI.NoFreeModelsAvailableOnOpenRouter"));
 			if (candidates.size() > 6)
 				candidates.resize(6);
 		} else {
 			if (models.empty())
-				throw std::runtime_error(
-					std::string(info.display_name) +
-					": der Server meldet keine Modelle – Modell in den Einstellungen eintragen.");
+				throw std::runtime_error(std::string(info.display_name) +
+							 tb_text("AI.TheServerReportsNoModelsEnter"));
 			candidates.push_back(models.front().id);
 		}
 	} else {
@@ -1754,7 +1749,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 	}
 
 	const std::string sys_prompt = build_system_prompt(user_prompt, fields);
-	const std::string user_text = "Daten:\n" + document_text;
+	const std::string user_text = "Data:\n" + document_text;
 	// Freie Modelle wie bisher; feste Modelle bekommen Platz für lange Ablaufpläne.
 	const int max_tokens = auto_free ? 3500 : (info.format == ApiFormat::AnthropicMessages ? 16000 : 8000);
 
@@ -1769,10 +1764,10 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 				return {};
 
 			if (on_progress) {
-				std::string msg =
-					"Modell " + candidate + " (Versuch " + std::to_string(attempt) + "/2)";
+				std::string msg = tb_text("AI.ModelPrefix") + candidate + tb_text("AI.Attempt") +
+						  std::to_string(attempt) + "/2)";
 				if (info.local)
-					msg += " – lokale Modelle brauchen teils mehrere Minuten";
+					msg += tb_text("AI.LocalModelsCanTakeSeveralMinutes");
 				on_progress(msg + "...");
 			}
 
@@ -1832,7 +1827,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 				if (cancel && cancel->load())
 					return {};
 				if (on_progress)
-					on_progress("Warte 3s vor neuem Versuch...");
+					on_progress(tb_text("AI.Waiting3SBeforeRetrying"));
 				// Wartezeit vor Retry in kurzen Intervallen mit Abbruchprüfung überbrücken.
 				for (int w = 0; w < 30; ++w) {
 					if (cancel && cancel->load())
@@ -1854,7 +1849,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 			tail += "\n";
 		tail += errors[i];
 	}
-	throw std::runtime_error("Alle AI-Modelle fehlgeschlagen:\n" + tail);
+	throw std::runtime_error(std::string(tb_text("AI.AllModelsFailed")) + "\n" + tail);
 #endif
 }
 

@@ -17,6 +17,7 @@
 #include "textbox-settings-dialog-ui.hpp"
 #include "textbox-state.hpp"
 #include "widgets/tb-buttons.hpp"
+#include "textbox-i18n.hpp"
 
 #include <obs.h>
 
@@ -53,7 +54,7 @@ constexpr int kModelExtraRole = Qt::UserRole + 1;
 
 const QString &auto_free_label()
 {
-	static const QString s = QStringLiteral("Automatisch (kostenlose Modelle)");
+	static const QString s = tbt("AI.AutomaticFreeModels");
 	return s;
 }
 
@@ -116,8 +117,8 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		btn->setObjectName(QStringLiteral("tbBtn"));
 		btn->setIcon(palette_icon("folder.svg"));
 		btn->setIconSize(QSize(16, 16));
-		btn->setToolTip(QStringLiteral("Datei wählen"));
-		btn->setAccessibleName(acc_name + QStringLiteral(" wählen"));
+		btn->setToolTip(tbt("Settings.ChooseFile"));
+		btn->setAccessibleName(tbt("AI.Choose").arg(acc_name));
 		return btn;
 	};
 	// Abschnitt, der je nach Anbieter ein- oder ausgeblendet wird.
@@ -131,16 +132,16 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	};
 
 	// ---- Gruppe „AI-Anbieter“ ----
-	auto *prov_group = new QGroupBox(QStringLiteral("AI-Anbieter"), &dlg);
+	auto *prov_group = new QGroupBox(tbt("AI.AIProvider"), &dlg);
 	prov_group->setObjectName(QStringLiteral("tbAiProviderGroup"));
 	auto *prov_layout = new QVBoxLayout(prov_group);
 	prov_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	prov_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 
-	prov_layout->addWidget(make_label(QStringLiteral("ANBIETER"), prov_group));
+	prov_layout->addWidget(make_label(tbt("AI.ProviderLabel"), prov_group));
 	auto *provider_combo = new QComboBox(prov_group);
 	provider_combo->setObjectName(QStringLiteral("tbAiProvider"));
-	provider_combo->setAccessibleName(QStringLiteral("AI-Anbieter"));
+	provider_combo->setAccessibleName(tbt("AI.AIProvider"));
 	for (const auto &p : textbox_ai::providers())
 		provider_combo->addItem(QString::fromUtf8(p.display_name), QString::fromUtf8(p.id));
 	prov_layout->addWidget(provider_combo);
@@ -149,10 +150,10 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	const auto url_section = make_section(prov_group, prov_layout);
 	auto *url_box = url_section.first;
 	auto *url_layout = url_section.second;
-	url_layout->addWidget(make_label(QStringLiteral("BASIS-URL"), url_box));
+	url_layout->addWidget(make_label(tbt("AI.BaseUrlLabel"), url_box));
 	auto *edit_url = new QLineEdit(url_box);
 	edit_url->setObjectName(QStringLiteral("tbAiBaseUrl"));
-	edit_url->setAccessibleName(QStringLiteral("Basis-URL des AI-Servers"));
+	edit_url->setAccessibleName(tbt("AI.BaseURLOfTheAIServer"));
 	url_layout->addWidget(edit_url);
 	auto *url_hint = new QLabel(url_box);
 	tb_mark_hint(url_hint);
@@ -163,13 +164,13 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	const auto key_section = make_section(prov_group, prov_layout);
 	auto *key_box = key_section.first;
 	auto *key_layout = key_section.second;
-	key_layout->addWidget(make_label(QStringLiteral("API-KEY-DATEI"), key_box));
+	key_layout->addWidget(make_label(tbt("AI.ApiKeyFileLabel"), key_box));
 	auto *key_row = new QHBoxLayout();
 	key_row->setSpacing(tb_dialog_metrics::kRowSpacing);
 	auto *edit_key_path = new QLineEdit(key_box);
 	edit_key_path->setObjectName(QStringLiteral("tbAiKeyPath"));
-	edit_key_path->setAccessibleName(QStringLiteral("API-Key-Datei"));
-	auto *browse_key_btn = make_browse_btn(key_box, QStringLiteral("API-Key-Datei"));
+	edit_key_path->setAccessibleName(tbt("AI.APIKeyFile"));
+	auto *browse_key_btn = make_browse_btn(key_box, tbt("AI.APIKeyFile"));
 	key_row->addWidget(edit_key_path, 1);
 	key_row->addWidget(browse_key_btn);
 	key_layout->addLayout(key_row);
@@ -178,12 +179,12 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	key_hint->setWordWrap(true);
 	key_layout->addWidget(key_hint);
 
-	prov_layout->addWidget(make_label(QStringLiteral("MODELL"), prov_group));
+	prov_layout->addWidget(make_label(tbt("AI.ModelLabel"), prov_group));
 	auto *model_row = new QHBoxLayout();
 	model_row->setSpacing(tb_dialog_metrics::kRowSpacing);
 	auto *model_combo = new QComboBox(prov_group);
 	model_combo->setObjectName(QStringLiteral("tbAiModel"));
-	model_combo->setAccessibleName(QStringLiteral("AI-Modell"));
+	model_combo->setAccessibleName(tbt("AI.AIModel"));
 	model_combo->setEditable(true);
 	model_combo->setInsertPolicy(QComboBox::NoInsert);
 	model_combo->setMaxVisibleItems(20);
@@ -195,9 +196,9 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		comp->setFilterMode(Qt::MatchContains);
 		comp->setCompletionMode(QCompleter::PopupCompletion);
 	}
-	auto *load_models_btn = new QPushButton(QStringLiteral("Modelle laden"), prov_group);
+	auto *load_models_btn = new QPushButton(tbt("AI.LoadModels"), prov_group);
 	load_models_btn->setObjectName(QStringLiteral("tbBtnAiLoadModels"));
-	load_models_btn->setToolTip(QStringLiteral("Modell-Liste beim Anbieter abfragen"));
+	load_models_btn->setToolTip(tbt("AI.AskTheProviderForItsModel"));
 	model_row->addWidget(model_combo, 1);
 	model_row->addWidget(load_models_btn);
 	prov_layout->addLayout(model_row);
@@ -208,9 +209,9 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 
 	auto *test_row = new QHBoxLayout();
 	test_row->setSpacing(tb_dialog_metrics::kRowSpacing);
-	auto *test_btn = new QPushButton(QStringLiteral("Verbindung testen"), prov_group);
+	auto *test_btn = new QPushButton(tbt("AI.TestConnection"), prov_group);
 	test_btn->setObjectName(QStringLiteral("tbBtnAiTest"));
-	test_btn->setToolTip(QStringLiteral("Sendet eine sehr kurze Anfrage an das gewählte Modell"));
+	test_btn->setToolTip(tbt("AI.SendsAVeryShortRequestTo"));
 	test_row->addWidget(test_btn);
 	test_row->addStretch(1);
 	prov_layout->addLayout(test_row);
@@ -250,22 +251,20 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		if (idx >= 0) {
 			hint = model_combo->itemData(idx, kModelExtraRole).toString();
 			if (text == auto_free_label())
-				hint = QStringLiteral(
-					"Wählt bei jedem Import ein kostenloses Modell (wechselnde Qualität, "
-					"oft ausgelastet).");
+				hint = tbt("AI.PicksAFreeModelForEach");
 		} else if (text.isEmpty()) {
 			if (*info.default_model) {
-				hint = QStringLiteral("Leer = Standard: %1").arg(QString::fromUtf8(info.default_model));
+				hint = tbt("AI.EmptyDefault").arg(QString::fromUtf8(info.default_model));
 				const int di = model_combo->findText(QString::fromUtf8(info.default_model));
 				const QString extra = di >= 0 ? model_combo->itemData(di, kModelExtraRole).toString()
 							      : QString();
 				if (!extra.isEmpty())
 					hint += QStringLiteral(" (%1)").arg(extra);
 			} else {
-				hint = QStringLiteral("Leer = das erste Modell, das der Server meldet.");
+				hint = tbt("AI.EmptyTheFirstModelTheServer");
 			}
 		} else if (st->loaded.count(info.id) && !st->loaded[info.id].empty()) {
-			hint = QStringLiteral("Nicht in der geladenen Liste – Modell-ID prüfen.");
+			hint = tbt("AI.NotInTheLoadedListCheck");
 		}
 		model_hint->setText(hint);
 		model_hint->setVisible(!hint.isEmpty());
@@ -315,9 +314,9 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		model_combo->setEditText(shown);
 		if (model_combo->lineEdit()) {
 			model_combo->lineEdit()->setPlaceholderText(
-				*info.default_model ? QStringLiteral("leer = Standard (%1)")
-							      .arg(QString::fromUtf8(info.default_model))
-						    : QStringLiteral("leer = erstes Modell des Servers"));
+				*info.default_model
+					? tbt("AI.ModelPlaceholderDefault").arg(QString::fromUtf8(info.default_model))
+					: tbt("AI.ModelPlaceholderFirst"));
 		}
 		update_model_hint();
 	};
@@ -329,35 +328,30 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		edit_url->setPlaceholderText(QString::fromUtf8(info.default_base_url));
 		url_hint->setText(
 			info.local
-				? QStringLiteral("Adresse des lokalen Servers (Standard: %1). Ein Key ist nicht nötig.")
-					  .arg(QString::fromUtf8(info.default_base_url))
-				: QStringLiteral("Adresse eines OpenAI-kompatiblen Servers inkl. /v1."));
+				? tbt("AI.AddressOfTheLocalServerDefault").arg(QString::fromUtf8(info.default_base_url))
+				: tbt("AI.AddressOfAnOpenAICompatibleServer"));
 		url_box->setVisible(info.show_base_url);
 
 		edit_key_path->setText(QString::fromUtf8(ps.key_path.c_str()));
 		QString hint;
 		if (info.key_required) {
 			const QString name = QString::fromUtf8(info.key_file_name);
-			hint = QStringLiteral("Datei mit der Zeile %1=… ").arg(name);
-			if (info.env_var) {
-				hint += info.env_var_alt
-						? QStringLiteral("– ohne Datei gilt die Umgebungsvariable %1 bzw. %2. ")
-							  .arg(QString::fromUtf8(info.env_var),
-							       QString::fromUtf8(info.env_var_alt))
-						: QStringLiteral("– ohne Datei gilt die Umgebungsvariable %1. ")
-							  .arg(QString::fromUtf8(info.env_var));
-			}
+			if (info.env_var && info.env_var_alt)
+				hint = tbt("AI.FileWithTheLineWithoutA")
+					       .arg(name, QString::fromUtf8(info.env_var),
+						    QString::fromUtf8(info.env_var_alt));
+			else if (info.env_var)
+				hint = tbt("AI.FileWithTheLineWithoutA2").arg(name, QString::fromUtf8(info.env_var));
+			else
+				hint = tbt("AI.FileWithTheLine").arg(name);
 		} else {
-			hint = QStringLiteral(
-				       "Optional: nur nötig, wenn am Server ein API-Key eingerichtet ist (Datei mit "
-				       "der Zeile %1=… oder nur dem Key). ")
+			hint = tbt("AI.OptionalOnlyIfTheServerNeeds")
 				       .arg(QString::fromUtf8(info.key_file_name ? info.key_file_name : "API_KEY"));
 		}
-		hint += QStringLiteral("Der Key wird weder gespeichert noch angezeigt oder protokolliert.");
+		hint += QStringLiteral(" ") + tbt("AI.TheKeyIsNeverStoredOr");
 		key_hint->setText(hint);
-		edit_key_path->setPlaceholderText(info.key_required
-							  ? QStringLiteral("Pfad zur Key-Datei (z. B. api.env)")
-							  : QStringLiteral("optional"));
+		edit_key_path->setPlaceholderText(info.key_required ? tbt("AI.KeyPathPlaceholder")
+								    : tbt("AI.Optional"));
 		key_box->setVisible(info.key_supported);
 
 		fill_model_combo(ps.model);
@@ -380,10 +374,9 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	connect(model_combo, &QComboBox::editTextChanged, &dlg,
 		[update_model_hint](const QString &) { update_model_hint(); });
 	connect(browse_key_btn, &QPushButton::clicked, &dlg, [&dlg, edit_key_path]() {
-		const QString chosen = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("API-Key-Datei wählen"), edit_key_path->text(),
-			QStringLiteral("Env-/Textdateien (*.env *.txt);;Alle Dateien (*.*)"), nullptr,
-			dialog_options());
+		const QString chosen =
+			QFileDialog::getOpenFileName(&dlg, tbt("AI.ChooseAPIKeyFile"), edit_key_path->text(),
+						     tbt("AI.EnvTextFilesEnvTxtAll"), nullptr, dialog_options());
 		if (!chosen.isEmpty())
 			edit_key_path->setText(chosen);
 	});
@@ -404,9 +397,8 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		QPointer<QDialog> dlg_ptr(&dlg);
 		const auto &info = textbox_ai::provider_or_default(pid);
 		ai_status->setVisible(true);
-		ai_status->setText(
-			test ? QStringLiteral("Teste Verbindung zu %1 …").arg(QString::fromUtf8(info.display_name))
-			     : QStringLiteral("Lade Modell-Liste von %1 …").arg(QString::fromUtf8(info.display_name)));
+		ai_status->setText(test ? tbt("AI.TestingConnectionTo").arg(QString::fromUtf8(info.display_name))
+					: tbt("AI.LoadingModelListFrom").arg(QString::fromUtf8(info.display_name)));
 
 		std::thread([cancel, job_cancel, gui, self_ptr, dlg_ptr, st, pid, ps, test, ai_status, fill_model_combo,
 			     model_value]() {
@@ -427,10 +419,10 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 				if (test) {
 					msg = textbox_ai::test_connection(conn, job_cancel);
 					if (!key.source.empty())
-						msg += " Key aus " + key.source + ".";
+						msg += " " + tb_format("AI.KeyFrom", {key.source});
 				} else {
 					models = textbox_ai::list_models(conn, job_cancel);
-					msg = std::to_string(models.size()) + " Modelle geladen.";
+					msg = tb_format("AI.ModelsLoaded", {std::to_string(models.size())});
 				}
 				ok = true;
 			} catch (const std::exception &ex) {
@@ -438,9 +430,8 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 			}
 			if (*cancel || *job_cancel)
 				return;
-			blog(LOG_INFO, "[textbox] AI-Einstellungen: %s %s (%s)",
-			     test ? "Verbindungstest" : "Modell-Liste", ok ? "ok" : "fehlgeschlagen",
-			     pinfo.display_name);
+			blog(LOG_INFO, "[textbox] AI settings: %s %s (%s)", test ? "connection test" : "model list",
+			     ok ? "ok" : "failed", pinfo.display_name);
 			gui->post([cancel, job_cancel, self_ptr, dlg_ptr, st, pid, test, ok, models = std::move(models),
 				   msg, ai_status, fill_model_combo, model_value]() mutable {
 				if (*cancel || *job_cancel || !self_ptr || !dlg_ptr)
@@ -485,7 +476,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	};
 
 	// ---- Gruppe „AI-Import“ (Dokument und Anweisung) ----
-	auto *m5_group = new QGroupBox(QStringLiteral("AI-Import"), &dlg);
+	auto *m5_group = new QGroupBox(tbt("AI.AIImport"), &dlg);
 	auto *m5_layout = new QVBoxLayout(m5_group);
 	m5_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	m5_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
@@ -509,43 +500,31 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	};
 
 	QPushButton *browse_prompt_btn = nullptr;
-	auto *edit_prompt_path = make_path_row(m5_layout, QStringLiteral("MASTER-PROMPT-DATEI"),
-					       state_.settings.ai_prompt_file, def_settings.ai_prompt_file,
-					       browse_prompt_btn, QStringLiteral("Master-Prompt-Datei"));
-	edit_prompt_path->setPlaceholderText(QStringLiteral("leer = neutrale Standardanweisung (nur Ausgabeformat)"));
-	auto *prompt_hint =
-		new QLabel(QStringLiteral("Anweisung an die AI für jeden AI-Import (Text- oder Markdown-Datei). "
-					  "Das JSON-Ausgabeformat hängt das Plugin immer selbst an. "
-					  "Beispiel: examples/ablaufplan-master-prompt.md im Plugin-Datenordner."),
-			   m5_group);
+	auto *edit_prompt_path = make_path_row(m5_layout, tbt("AI.MasterPromptLabel"), state_.settings.ai_prompt_file,
+					       def_settings.ai_prompt_file, browse_prompt_btn,
+					       tbt("AI.MasterPromptFile"));
+	edit_prompt_path->setPlaceholderText(tbt("AI.PromptPlaceholder"));
+	auto *prompt_hint = new QLabel(tbt("AI.PromptHint"), m5_group);
 	tb_mark_hint(prompt_hint);
 	prompt_hint->setWordWrap(true);
 	m5_layout->addWidget(prompt_hint);
 
 	QPushButton *browse_py_btn = nullptr;
-	auto *edit_py_path = make_path_row(m5_layout, QStringLiteral("MARKITDOWN-PYTHON-PFAD"),
-					   state_.settings.markitdown_python, def_settings.markitdown_python,
-					   browse_py_btn, QStringLiteral("Markitdown-Python-Pfad"));
+	auto *edit_py_path = make_path_row(m5_layout, tbt("AI.MarkItDownPathLabel"), state_.settings.markitdown_python,
+					   def_settings.markitdown_python, browse_py_btn,
+					   tbt("AI.MarkItDownPythonPath"));
 
 	QPushButton *browse_referenz_btn = nullptr;
 	// Neutral benannt (nicht nur Liednummern); der State-Schlüssel referenz_path bleibt.
-	auto *edit_referenz_path = make_path_row(m5_layout, QStringLiteral("NACHSCHLAGETABELLE (REFERENZ-INDEX)"),
-						 state_.settings.referenz_path, def_settings.referenz_path,
-						 browse_referenz_btn,
-						 QStringLiteral("Nachschlagetabelle (Referenz-Index)"));
-	auto *referenz_hint = new QLabel(
-		QStringLiteral(
-			"Optional: ordnet Nummern einen Titel zu, z. B. Liednummer → Liedtitel. Beim AI-Import "
-			"(auch bei der Offline-Analyse) und beim Formular-Import gilt: Ist Zeile 3 leer und steht "
-			"in Zeile 2 eine Nummer, wird der Titel aus der Tabelle eingesetzt. Format: Markdown-Tabelle "
-			"mit Kopfzeile „| Nr | Titel |“, danach je Eintrag eine Zeile wie „| 123 | Großer Gott |“."),
-		m5_group);
+	auto *edit_referenz_path = make_path_row(m5_layout, tbt("AI.LookupTableLabel"), state_.settings.referenz_path,
+						 def_settings.referenz_path, browse_referenz_btn,
+						 tbt("AI.LookupTable"));
+	auto *referenz_hint = new QLabel(tbt("AI.LookupHint"), m5_group);
 	tb_mark_hint(referenz_hint);
 	referenz_hint->setWordWrap(true);
 	m5_layout->addWidget(referenz_hint);
 
 	page_ai->addWidget(m5_group);
-	page_ai->addStretch(1);
 
 	ui.edit_py_path = edit_py_path;
 	ui.browse_py_btn = browse_py_btn;

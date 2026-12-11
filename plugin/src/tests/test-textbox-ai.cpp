@@ -633,6 +633,14 @@ Abschluss Protokoll
 				items[2].keys == std::vector<std::string>{"zeile1"};
 		check(ok, "23. AI: Feldnamen der Karten im Prompt, Antwort-Felder mit Namen in Reihenfolge", sp);
 	}
+	{
+		// 24. Lookup table: English heading "No" is a header row, not an entry.
+		const auto en_tab = parse_reference_table("| No | Title |\n|----|-------|\n| 5 | Opening |\n");
+		const auto de_tab = parse_reference_table("| Nr | Titel |\n|---|---|\n| 7 | Start |\n");
+		const bool ok = en_tab.size() == 1 && en_tab.count("5") && en_tab.at("5").first == "Opening" &&
+				de_tab.size() == 1 && de_tab.count("7");
+		check(ok, "24. Nachschlagetabelle: Kopfzeile No/Nr wird erkannt", std::to_string(en_tab.size()));
+	}
 
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);

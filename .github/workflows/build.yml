@@ -6,15 +6,15 @@ on:
       - 'v*'
   workflow_dispatch:
 
-# softprops/action-gh-release braucht Schreibrechte fuer die Release-Assets.
+# softprops/action-gh-release needs write access for the release assets.
 permissions:
   contents: write
 
 jobs:
   windows:
     name: Windows x64 build (OBS ${{ matrix.obs_version }})
-    # windows-latest resolves zur windows-2025-vs2026-Image (nur VS 2026) —
-    # unser Generator "Visual Studio 17 2022" braucht die windows-2022-Image.
+    # windows-latest resolves to the windows-2025-vs2026 image (VS 2026 only);
+    # our generator "Visual Studio 17 2022" needs the windows-2022 image.
     runs-on: windows-2022
     strategy:
       matrix:
@@ -75,7 +75,7 @@ jobs:
           $ver = "$env:GITHUB_REF_NAME".TrimStart('v')
           $dll = Get-ChildItem plugin/build_x64 -Recurse -Filter 'textbox-studio.dll' | Select-Object -First 1
           if (-not $dll) {
-            Write-Error "DLL nicht gefunden"
+            Write-Error "DLL not found"
             exit 1
           }
           $bytes = [System.IO.File]::ReadAllBytes($dll.FullName)
@@ -83,7 +83,7 @@ jobs:
           $matches = [regex]::Matches($text, [regex]::Escape($ver))
           $count = $matches.Count
           if ($count -lt 1) {
-            Write-Error "DLL enthaelt Version '$ver' nicht (UTF-16LE)"
+            Write-Error "DLL does not contain version '$ver' (UTF-16LE)"
             exit 1
           }
           Write-Host "version guard OK: '$ver' in DLL ($count Treffer)"
@@ -145,11 +145,11 @@ jobs:
             cmake --build plugin/build_macos --config RelWithDebInfo
             if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
               bin=$(find plugin/build_macos -path '*.plugin/Contents/MacOS/*' -type f | head -n1)
-              if [ -z "$bin" ]; then echo "Plugin-Binary nicht gefunden"; exit 1; fi
+              if [ -z "$bin" ]; then echo "plugin binary not found"; exit 1; fi
               if python3 -c "import sys; d=open(sys.argv[1],'rb').read(); v=sys.argv[2]; sys.exit(0 if (v.encode('utf-16-le') in d or v.encode('utf-8') in d) else 1)" "$bin" "$rel"; then
-                echo "version guard OK: '$rel' in Plugin-Binary ($obsver)"
+                echo "version guard OK: '$rel' in plugin binary ($obsver)"
               else
-                echo "version guard FAIL: '$rel' nicht in Plugin-Binary ($obsver)"
+                echo "version guard FAIL: '$rel' not in plugin binary ($obsver)"
                 exit 1
               fi
             else
@@ -227,13 +227,13 @@ jobs:
           ver="${GITHUB_REF_NAME#v}"
           bin=$(find plugin/build_x86_64 -name '*.so' -type f | head -n1)
           if [ -z "$bin" ]; then
-            echo "Plugin-Binary nicht gefunden"
+            echo "plugin binary not found"
             exit 1
           fi
           if python3 -c "import sys; d=open(sys.argv[1],'rb').read(); v=sys.argv[2]; sys.exit(0 if (v.encode('utf-16-le') in d or v.encode('utf-8') in d) else 1)" "$bin" "$ver"; then
-            echo "version guard OK: '$ver' in Plugin-Binary"
+            echo "version guard OK: '$ver' in plugin binary"
           else
-            echo "version guard FAIL: '$ver' nicht in Plugin-Binary"
+            echo "version guard FAIL: '$ver' not in plugin binary"
             exit 1
           fi
 
@@ -280,17 +280,10 @@ jobs:
         with:
           files: dist/*.zip
           body: |
-            Gebaut und getestet gegen:
+            Built and tested against:
             - **OBS Studio 32.2.2** (Windows x64, macOS Universal)
             - **OBS Studio 33.0.1** (Windows x64, macOS Universal)
-            - **Linux**: System-libobs-dev (Ubuntu LTS)
-            
-            Die `obs-frontend-api` ist seit OBS 28 ABI-stabil — die Plugins sind aufwärtskompatibel zu neueren OBS-Versionen, sofern keine Breaking Changes in libobs auftreten.
-            
-            Release-Assets:
-            - `textbox-studio-<ver>-obs-32.2.2-windows-x64.zip`
-            - `textbox-studio-<ver>-obs-33.0.1-windows-x64.zip`
-            - `textbox-studio-<ver>-obs-32.2.2-macos-universal.zip`
-            - `textbox-studio-<ver>-obs-33.0.1-macos-universal.zip`
-            - `textbox-studio-<ver>-obs-<systemver>-linux-x86_64.zip`
+            - **Linux**: system libobs-dev (Ubuntu LTS)
+
+            Download the ZIP for your system and OBS version, close OBS and unzip it into the OBS folder (`obs-plugins/` and `data/` next to `bin/`).
           generate_release_notes: true

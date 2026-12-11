@@ -2,8 +2,8 @@
 /*
 
 # Except for default project files
-!/.github
 !/build-aux
+!/scripts
 !/cmake
 !/data
 !/src

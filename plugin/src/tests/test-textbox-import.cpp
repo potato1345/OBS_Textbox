@@ -12,6 +12,7 @@
 #endif
 
 #include "../textbox-import.hpp"
+#include "../textbox-i18n.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -792,7 +793,7 @@ int main()
 			parse_generic_file(std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx"), gx);
 		check(form_err == ImportError::Format && e == ImportError::None && gi.lines.size() == 2 &&
 			      as3(gi.lines[1]) == ImportEntry{"Predigt", "Thema", ""} && ex == ImportError::None &&
-			      !gx.lines.empty() && gx.format == "Tabelle",
+			      !gx.lines.empty() && gx.format == "Table",
 		      "30. Generische Datei: CSV ohne Formularspalten -> Karten; XLSX als Tabelle", err);
 	}
 
@@ -1042,7 +1043,7 @@ int main()
 		const ShareLink deep = r("https://example.org/a/s/b/c");
 		const bool ok = sheet.url ==
 					"https://docs.google.com/spreadsheets/d/AbC_12-x/export?format=csv&gid=42" &&
-				sheet.service == "Google Tabellen" &&
+				sheet.service == "Google Sheets" &&
 				sheet0.url == "https://docs.google.com/spreadsheets/d/AbC/export?format=csv" &&
 				pub.url == "https://docs.google.com/spreadsheets/d/e/2PACX-1v/pub?output=csv&gid=7" &&
 				exp.url == "https://docs.google.com/spreadsheets/d/AbC/export?format=xlsx" &&
@@ -1130,6 +1131,28 @@ int main()
 		check(form_ok && plain_ok && e3 == ImportError::None && !is_form3 && gi3.lines.size() == 2 &&
 			      e4 != ImportError::None && !is_form4,
 		      "40. parse_fetched: Formular-CSV -> Einreichungen, Tabelle/JSON generisch", err);
+	}
+
+	{
+		// 41. Locale files: same keys in en-US and de-DE, no empty text, no inner straight quotes.
+		const std::string dir = std::string(TEXTBOX_REPO_ROOT) + "/plugin/data/locale/";
+		const auto en = tb_i18n::parse_ini(dir + "en-US.ini");
+		const auto de = tb_i18n::parse_ini(dir + "de-DE.ini");
+		std::string diff;
+		for (const auto &kv : en) {
+			if (!de.count(kv.first))
+				diff += " de missing " + kv.first;
+			if (kv.second.empty() || kv.second.find('"') != std::string::npos)
+				diff += " bad en " + kv.first;
+		}
+		for (const auto &kv : de) {
+			if (!en.count(kv.first))
+				diff += " en missing " + kv.first;
+			if (kv.second.empty() || kv.second.find('"') != std::string::npos)
+				diff += " bad de " + kv.first;
+		}
+		check(en.size() > 100 && diff.empty() && std::string(tb_text("Import.FromLink")) == "Daten von URL",
+		      "41. Locale: en-US/de-DE mit gleichen Schlüsseln, Test-Lookup liest de-DE", diff);
 	}
 
 	{

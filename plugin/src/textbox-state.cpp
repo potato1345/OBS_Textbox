@@ -20,6 +20,7 @@
 
 #include "textbox-state.hpp"
 #include "textbox-profiles.hpp"
+#include "textbox-i18n.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -673,9 +674,9 @@ std::string default_google_token_path()
 			val.pop_back();
 		if (!val.empty()) {
 #ifdef _WIN32
-			return val + "\\hermes\\google_token.json";
+			return val + "\\textbox-studio\\google_token.json";
 #else
-			return val + "/hermes/google_token.json";
+			return val + "/textbox-studio/google_token.json";
 #endif
 		}
 	}
@@ -946,24 +947,24 @@ std::string TextboxState::save(const std::string &path) const
 std::string TextboxState::restore_backup(const std::string &path)
 {
 	if (path.empty())
-		return "Kein Dateipfad angegeben.";
+		return tb_text("State.NoFilePathGiven");
 
 	std::error_code ec;
 	const std::filesystem::path fs_path = to_fs_path(path);
 	if (!std::filesystem::exists(fs_path, ec) || ec)
-		return "Datei nicht gefunden: " + path;
+		return tb_text("Import.FileNotFound") + path;
 
 	std::ifstream file(fs_path, std::ios::binary);
 	if (!file.is_open())
-		return "Datei konnte nicht geöffnet werden: " + path;
+		return tb_text("State.CouldNotOpenFile") + path;
 
 	std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 	if (file.bad() || content.find_first_not_of(" \t\r\n") == std::string::npos)
-		return "Datei ist leer oder nicht lesbar: " + path;
+		return tb_text("State.FileIsEmptyOrUnreadable") + path;
 
 	nlohmann::json root = nlohmann::json::parse(content, nullptr, false);
 	if (root.is_discarded() || !root.is_object())
-		return "Ungültiges JSON in Backup-Datei: " + path;
+		return tb_text("State.InvalidJSONInBackupFile") + path;
 
 	TextboxState temp;
 	const std::string err = state_from_json(temp, root);
@@ -1018,7 +1019,8 @@ bool TextboxState::remove_card(const std::string &id)
 // snapshotpt den aktuellen State als Schnell-Profil unter name.
 void TextboxState::save_quick_profile(const std::string &name)
 {
-	const std::string clean_name = name.empty() ? ("Profil " + std::to_string(quick_profiles.size() + 1)) : name;
+	const std::string clean_name =
+		name.empty() ? (tb_text("State.Profile") + std::to_string(quick_profiles.size() + 1)) : name;
 	for (auto &qp : quick_profiles) {
 		if (qp.name == clean_name) {
 			qp.cards = cards;

@@ -128,7 +128,7 @@ void ensure_events_listen(obs_source_t *src, const std::string &name)
 	if (sd && !obs_data_get_bool(sd, "events_listen")) {
 		obs_data_set_bool(sd, "events_listen", true);
 		obs_source_update(src, sd);
-		blog(LOG_INFO, "[textbox] events_listen für '%s' aktiviert", name.c_str());
+		blog(LOG_INFO, "[textbox] events_listen enabled for '%s'", name.c_str());
 	}
 }
 
@@ -168,7 +168,7 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 #ifdef ENABLE_FRONTEND_API
 	OBSSourceAutoRelease scene_src = obs_frontend_get_current_scene();
 	if (!scene_src) {
-		blog(LOG_WARNING, "[textbox] Keine aktuelle Szene verfügbar");
+		blog(LOG_WARNING, "[textbox] No current scene available");
 		return false;
 	}
 
@@ -184,7 +184,7 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 	if (obs_sceneitem_t *item = obs_scene_find_source_recursive(scene, name.c_str())) {
 		obs_source_t *src = obs_sceneitem_get_source(item);
 		if (!is_plugin_card_source(src, dir)) {
-			blog(LOG_WARNING, "[textbox] '%s' in Szene '%s' ist keine Textbox-Quelle, bleibt unverändert",
+			blog(LOG_WARNING, "[textbox] '%s' in scene '%s' is not a Textbox source; left unchanged",
 			     name.c_str(), scene_name ? scene_name : "");
 			return false;
 		}
@@ -195,15 +195,15 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 		ensure_events_listen(src, name);
 		std::string html_path;
 		if (textbox_html::write_card(card, html_path, settings))
-			tb_log("HTML geschrieben: " + html_path);
+			tb_log("HTML written: " + html_path);
 		textbox_html::push_update(src, card, false, settings, dir);
-		blog(LOG_INFO, "[textbox] Sende Karte '%s' an Szene '%s'", name.c_str(), scene_name ? scene_name : "");
+		blog(LOG_INFO, "[textbox] Sending card '%s' to scene '%s'", name.c_str(), scene_name ? scene_name : "");
 		return true;
 	}
 
 	std::string html_path;
 	if (textbox_html::write_card(card, html_path, settings))
-		tb_log("HTML geschrieben: " + html_path);
+		tb_log("HTML written: " + html_path);
 
 	// Liegt die Quelle schon in einer anderen Szene, dieselbe Quelle hinzufügen:
 	// ein zweites obs_source_create bekäme den Namen "Textbox X 2", den das
@@ -211,7 +211,7 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 	OBSSourceAutoRelease src = obs_get_source_by_name(name.c_str());
 	const bool reused = src != nullptr;
 	if (src && !is_plugin_card_source(src, dir)) {
-		blog(LOG_WARNING, "[textbox] Quellname '%s' gehört einer fremden Quelle, nichts angelegt",
+		blog(LOG_WARNING, "[textbox] Source name '%s' belongs to another source; nothing created",
 		     name.c_str());
 		return false;
 	}
@@ -220,7 +220,7 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 		src = obs_source_create(kBrowserSourceId, name.c_str(), bs_settings, nullptr);
 		if (!src)
 			return false;
-		blog(LOG_INFO, "[textbox] Browser-Quelle angelegt: %s (%s)", name.c_str(), html_path.c_str());
+		blog(LOG_INFO, "[textbox] Browser source created: %s (%s)", name.c_str(), html_path.c_str());
 	}
 
 	obs_sceneitem_t *item = obs_scene_add(scene, src);
@@ -249,7 +249,7 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 		textbox_html::push_update(src, card, false, settings, dir);
 	}
 
-	blog(LOG_INFO, "[textbox] Sende Karte '%s' an Szene '%s'", name.c_str(), scene_name ? scene_name : "");
+	blog(LOG_INFO, "[textbox] Sending card '%s' to scene '%s'", name.c_str(), scene_name ? scene_name : "");
 	return true;
 #else
 	(void)card;
@@ -274,7 +274,7 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 
 	std::string html_path;
 	if (textbox_html::write_card(disk_card, html_path, settings)) {
-		tb_log("HTML geschrieben: " + html_path);
+		tb_log("HTML written: " + html_path);
 	}
 
 	const std::string dir = textbox_html::cards_dir();
@@ -291,7 +291,7 @@ void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings)
 	with_placed_card_source(name, [&](obs_source_t *src) {
 		ensure_events_listen(src, name);
 		textbox_html::push_update(src, card, false, settings, dir);
-		tb_log("Live-Push für '" + name + "'");
+		tb_log("Live push for '" + name + "'");
 	});
 }
 
@@ -309,7 +309,7 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 {
 	std::string html_path;
 	if (textbox_html::write_card(card, html_path, settings)) {
-		tb_log("HTML geschrieben (Template-Reload): " + html_path);
+		tb_log("HTML written (template reload): " + html_path);
 	}
 
 	const std::string name = source_name(card.id);
@@ -322,7 +322,7 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 	// Karten ohne Szenen-Quelle (nie "Zu Szene") bekommen nur die HTML-Datei —
 	// kein "0 Browser-Quelle(n)"-Eintrag im OBS-Log (sieht wie ein
 	// Startup-Fehler aus: Reload vor dem Laden der Szenensammlung).
-	blog(reloaded > 0 ? LOG_INFO : LOG_DEBUG, "[textbox] Template-Reload für '%s': %d Browser-Quelle(n)",
+	blog(reloaded > 0 ? LOG_INFO : LOG_DEBUG, "[textbox] Template reload for '%s': %d browser source(s)",
 	     name.c_str(), reloaded);
 }
 
@@ -365,7 +365,7 @@ SourcePlacement capture_placement(obs_scene_t *scene, obs_sceneitem_t *item)
 std::vector<SourcePlacement> remove_everywhere(const std::string &card_id)
 {
 	const std::string name = source_name(card_id);
-	blog(LOG_INFO, "[textbox] Entferne Quelle '%s' aus allen Szenen", name.c_str());
+	blog(LOG_INFO, "[textbox] Removing source '%s' from all scenes", name.c_str());
 
 	// Erst alle Platzierungen sichern, dann entfernen: jedes Entfernen verschiebt
 	// die Ebenen-Indizes weiterer Kopien in derselben Szene. Die eigenen Item-Refs
@@ -390,7 +390,7 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 	const std::string dir = textbox_html::cards_dir();
 	std::string html_path;
 	if (textbox_html::write_card(card, html_path, settings))
-		tb_log("HTML geschrieben: " + html_path);
+		tb_log("HTML written: " + html_path);
 
 	// Vorhandene (verwaiste) eigene Quelle gleichen Namens wiederverwenden statt
 	// Duplikat; eine fremde Quelle dieses Namens bleibt unangetastet.
@@ -425,7 +425,7 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 		const std::string scene_name = sn ? sn : "";
 		if (replace_existing && target_scenes.count(scene_name)) {
 			obs_sceneitem_remove(ci.item);
-			blog(LOG_INFO, "[textbox] Überbleibsel '%s' in Szene '%s' ersetzt", name.c_str(),
+			blog(LOG_INFO, "[textbox] Replaced leftover '%s' in scene '%s'", name.c_str(),
 			     scene_name.c_str());
 			continue;
 		}
@@ -454,7 +454,7 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 			if (p.order >= 0)
 				obs_sceneitem_set_order_position(item, p.order);
 			++restored;
-			blog(LOG_INFO, "[textbox] Quelle '%s' in Szene '%s' wiederhergestellt", name.c_str(),
+			blog(LOG_INFO, "[textbox] Restored source '%s' in scene '%s'", name.c_str(),
 			     p.scene_name.c_str());
 		}
 	}
@@ -472,7 +472,7 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 	if (!src || !is_plugin_card_source(src, textbox_html::cards_dir()))
 		return false;
 	if (OBSSourceAutoRelease clash = obs_get_source_by_name(new_name.c_str())) {
-		blog(LOG_WARNING, "[textbox] Umbenennen '%s' -> '%s' nicht möglich: Name belegt", old_name.c_str(),
+		blog(LOG_WARNING, "[textbox] Cannot rename '%s' -> '%s': name taken", old_name.c_str(),
 		     new_name.c_str());
 		return false;
 	}
@@ -480,14 +480,13 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 
 	std::string html_path;
 	if (textbox_html::write_card(card, html_path, settings))
-		tb_log("HTML geschrieben: " + html_path);
+		tb_log("HTML written: " + html_path);
 	if (!html_path.empty()) {
 		OBSDataAutoRelease upd = obs_data_create();
 		obs_data_set_string(upd, "local_file", html_path.c_str());
 		obs_source_update(src, upd); // lädt die neue Datei (Browser-Reload)
 	}
-	blog(LOG_INFO, "[textbox] Quelle '%s' umbenannt in '%s' (Szenen-Items bleiben)", old_name.c_str(),
-	     new_name.c_str());
+	blog(LOG_INFO, "[textbox] Renamed source '%s' to '%s' (scene items kept)", old_name.c_str(), new_name.c_str());
 	return true;
 }
 

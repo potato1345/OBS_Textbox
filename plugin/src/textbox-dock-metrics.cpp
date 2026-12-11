@@ -29,7 +29,7 @@ bool is_source_ctrl_button(const QAbstractButton *b)
 	const QString an = b->accessibleName().isEmpty() ? b->text() : b->accessibleName();
 	return b->objectName() == QLatin1String("propertiesButton") ||
 	       b->objectName() == QLatin1String("filterButton") || an.startsWith(QLatin1String("Eigenschaften")) ||
-	       an == QLatin1String("Filter");
+	       an.startsWith(QLatin1String("Properties")) || an == QLatin1String("Filter");
 }
 
 bool is_ptz_button(const QObject *o)

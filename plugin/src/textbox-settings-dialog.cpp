@@ -20,6 +20,7 @@
 #include "textbox-state.hpp"
 #include "widgets/tb-buttons.hpp"
 #include "widgets/tb-panels.hpp"
+#include "textbox-i18n.hpp"
 
 #include <obs.h>
 #include <obs-frontend-api.h>
@@ -55,13 +56,13 @@ using namespace tb::ui;
 
 void TextboxDock::on_open_settings_dialog()
 {
-	set_dock_status(QStringLiteral("Einstellungen geöffnet"), false);
+	set_dock_status(tbt("Settings.SettingsOpened"), false);
 
 	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 	QDialog dlg(mw ? mw : this);
 	dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
 	dlg.setObjectName(QStringLiteral("tbSettingsDialog"));
-	dlg.setWindowTitle(QStringLiteral("Einstellungen"));
+	dlg.setWindowTitle(tbt("Settings.Title"));
 	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 72, fontMetrics().height() * 24);
 	/* Ein Haupt-Fenster mit Tabs oben (Muster: Advanced Scene Switcher,
 	 * QTabWidget "tabWidget"); Größe wie der freigegebene Figma-Frame, aber nie
@@ -82,7 +83,7 @@ void TextboxDock::on_open_settings_dialog()
 
 	auto *tabs = new QTabWidget(&dlg);
 	tabs->setObjectName(QStringLiteral("tbSettingsTabs"));
-	tabs->setAccessibleName(QStringLiteral("Einstellungs-Kategorien"));
+	tabs->setAccessibleName(tbt("Settings.SettingsCategories"));
 	tabs->tabBar()->setObjectName(QStringLiteral("tbSettingsTabBar"));
 	tabs->tabBar()->setExpanding(false);
 	tabs->tabBar()->setUsesScrollButtons(true);
@@ -96,18 +97,17 @@ void TextboxDock::on_open_settings_dialog()
 		tabs->addTab(page, title);
 		return page_layout;
 	};
-	auto *page_general = add_tab_page(QStringLiteral("Allgemein"), QStringLiteral("tbSettingsPageGeneral"));
-	auto *page_templates = add_tab_page(QStringLiteral("Vorlagen"), QStringLiteral("tbSettingsPageTemplates"));
-	auto *page_ai = add_tab_page(QStringLiteral("AI-Import"), QStringLiteral("tbSettingsPageAi"));
-	auto *page_profiles = add_tab_page(QStringLiteral("Profile"), QStringLiteral("tbSettingsPageProfiles"));
-	auto *page_backup = add_tab_page(QStringLiteral("Backup"), QStringLiteral("tbSettingsPageBackup"));
+	auto *page_ai = add_tab_page(tbt("Settings.Import"), QStringLiteral("tbSettingsPageAi"));
+	auto *page_templates = add_tab_page(tbt("Settings.Templates"), QStringLiteral("tbSettingsPageTemplates"));
+	auto *page_profiles = add_tab_page(tbt("Settings.Profiles"), QStringLiteral("tbSettingsPageProfiles"));
+	auto *page_backup = add_tab_page(tbt("Settings.Backup"), QStringLiteral("tbSettingsPageBackup"));
 
 	const TextboxSettings def_settings;
 
 	SettingsDialogUi ui;
-	build_settings_general_tab(dlg, page_general, ui);
-	build_settings_templates_tab(dlg, page_templates);
 	build_settings_ai_tab(dlg, page_ai, def_settings, ui);
+	build_settings_general_tab(dlg, page_ai, ui);
+	build_settings_templates_tab(dlg, page_templates);
 
 	/* Dialogweite Statuszeile über dem Footer: Meldungen aller Tabs. */
 	auto *status_lbl = new QLabel(&dlg);
@@ -123,8 +123,8 @@ void TextboxDock::on_open_settings_dialog()
 
 	QPushButton *save_btn = build_settings_footer(dlg, root, ui, def_settings);
 
-	/* "Speichern" explizit als Default (Enter bestaetigt) statt des ersten
-	 * autoDefault-Buttons nach dem Fokusfeld (z.B. "Durchsuchen"). */
+	/* tb_text("Settings.Save") explizit als Default (Enter bestaetigt) statt des ersten
+	 * autoDefault-Buttons nach dem Fokusfeld (z.B. tb_text("Settings.Browse")). */
 	for (auto *b : dlg.findChildren<QPushButton *>())
 		b->setAutoDefault(b == save_btn);
 	save_btn->setDefault(true);
@@ -147,25 +147,25 @@ void TextboxDock::on_open_settings_dialog()
 	dlg.exec();
 	if (QWidget *cur = tabs->currentWidget())
 		tb_save_ui_string(state_path_, "settingsLastTabName", cur->objectName().toStdString());
-	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Einstellungen geschlossen");
+	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "settings closed");
 	refresh_top_row();
 }
 
 void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_general, SettingsDialogUi &ui)
 {
-	auto *oauth_group = new QGroupBox(QStringLiteral("Google-Forms-API && OAuth"), &dlg);
+	auto *oauth_group = new QGroupBox(tbt("Settings.GoogleFormsAPIOAuth"), &dlg);
 	auto *oauth_layout = new QVBoxLayout(oauth_group);
 	oauth_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	oauth_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 
-	auto *lbl_form = new QLabel(QStringLiteral("Google-Form-ID"), oauth_group);
+	auto *lbl_form = new QLabel(tbt("Settings.GoogleFormID"), oauth_group);
 	lbl_form->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string cur_form_id = state_.settings.google_form_id;
 	auto *edit_form = new QLineEdit(QString::fromUtf8(cur_form_id.c_str()), oauth_group);
-	edit_form->setPlaceholderText(QStringLiteral("Google-Form-ID"));
-	edit_form->setAccessibleName(QStringLiteral("Google-Form-ID"));
+	edit_form->setPlaceholderText(tbt("Settings.GoogleFormID"));
+	edit_form->setAccessibleName(tbt("Settings.GoogleFormID"));
 
-	auto *lbl_token = new QLabel(QStringLiteral("OAuth-Token-Pfad"), oauth_group);
+	auto *lbl_token = new QLabel(tbt("Settings.OAuthTokenPath"), oauth_group);
 	lbl_token->setObjectName(QStringLiteral("tbFieldLabel"));
 	const std::string cur_token = state_.settings.token_path.empty() ? textbox_import::default_token_path_str()
 									 : state_.settings.token_path;
@@ -173,14 +173,14 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 	token_row->setSpacing(tb_dialog_metrics::kRowSpacing);
 	auto *edit_token = new QLineEdit(QString::fromUtf8(cur_token.c_str()), oauth_group);
 	edit_token->setPlaceholderText(QString::fromUtf8(textbox_import::default_token_path_str()));
-	edit_token->setAccessibleName(QStringLiteral("OAuth-Token-Pfad"));
+	edit_token->setAccessibleName(tbt("Settings.OAuthTokenPath"));
 	/* Ui4: quadratischer Browse-Button (OBS-Properties-Idiom), Ordner-Icon. */
 	auto *browse_btn = new IconSquareButton(tb_icon_sz(this), oauth_group);
 	browse_btn->setObjectName(QStringLiteral("tbBtn"));
 	browse_btn->setIcon(palette_icon("folder.svg"));
 	browse_btn->setIconSize(QSize(16, 16));
-	browse_btn->setToolTip(QStringLiteral("Datei wählen"));
-	browse_btn->setAccessibleName(QStringLiteral("OAuth-Token-Datei wählen"));
+	browse_btn->setToolTip(tbt("Settings.ChooseFile"));
+	browse_btn->setAccessibleName(tbt("Settings.ChooseOAuthTokenFile"));
 	token_row->addWidget(edit_token, 1);
 	token_row->addWidget(browse_btn);
 
@@ -190,24 +190,8 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 	oauth_layout->addLayout(token_row);
 	page_general->addWidget(oauth_group);
 
-	/* Ausgeblendet statt eingeklappt: dieselben Felder stehen ohnehin auf der Google-Seite
-	 * des Datenarchivs. Ein Hinweis sagt, wann die Gruppe hier erscheint; die Werte bleiben
-	 * gespeichert und werden beim Speichern unverändert zurückgeschrieben. */
-	const bool google_used = google_forms_in_use(state_.settings);
-	oauth_group->setVisible(google_used);
-	if (!google_used) {
-		auto *google_hint = new QLabel(
-			QStringLiteral(
-				"Die Google-Forms-API wird nicht genutzt. Google-Formulare lassen sich einfacher "
-				"über den Link ihrer Antworten-Tabelle laden (Datenarchiv › „Daten von URL“). "
-				"Form-ID und OAuth-Token-Pfad erscheinen hier, sobald dort die Quelle "
-				"„Erweitert: Google-Forms-API (OAuth)“ gewählt ist."),
-			&dlg);
-		google_hint->setObjectName(QStringLiteral("tbGoogleHiddenHint"));
-		tb_mark_hint(google_hint);
-		google_hint->setWordWrap(true);
-		page_general->addWidget(google_hint);
-	}
+	/* Only shown while the Google Forms API source is in use; the values stay saved. */
+	oauth_group->setVisible(google_forms_in_use(state_.settings));
 	page_general->addStretch(1);
 
 	ui.edit_form = edit_form;
@@ -218,23 +202,20 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 void TextboxDock::build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_templates)
 {
 	// Gruppe: Karten-Vorlagen (Templates)
-	auto *tpl_group = new QGroupBox(QStringLiteral("Karten-Vorlagen"), &dlg);
+	auto *tpl_group = new QGroupBox(tbt("Settings.CardTemplates"), &dlg);
 	auto *tpl_group_layout = new QVBoxLayout(tpl_group);
 	tpl_group_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	tpl_group_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 
-	auto *tpl_info = new QLabel(
-		QStringLiteral("Vorlagen sind .html-Dateien im Vorlagen-Ordner des Plugins; "
-			       "jede Karte wählt seine Vorlage im Feld „VORLAGE“ (leer = index.html = Standard)."),
-		tpl_group);
+	auto *tpl_info = new QLabel(tbt("Settings.TemplatesInfo"), tpl_group);
 	tpl_info->setWordWrap(true);
 	tpl_info->setObjectName(QStringLiteral("tbFieldLabel"));
 
 	auto *tpl_btn_row = new QHBoxLayout();
 	tpl_btn_row->setSpacing(tb_dialog_metrics::kRowSpacing);
-	auto *tpl_folder_btn = new QPushButton(QStringLiteral("Vorlagen-Ordner öffnen"), tpl_group);
+	auto *tpl_folder_btn = new QPushButton(tbt("Settings.OpenTemplatesFolder"), tpl_group);
 	tpl_folder_btn->setObjectName(QStringLiteral("tbBtn"));
-	auto *tpl_copy_btn = new QPushButton(QStringLiteral("Neue Vorlage aus index.html kopieren"), tpl_group);
+	auto *tpl_copy_btn = new QPushButton(tbt("Settings.NewTemplateFromIndexHtml"), tpl_group);
 	tpl_copy_btn->setObjectName(QStringLiteral("tbBtn"));
 	tpl_btn_row->addWidget(tpl_folder_btn);
 	tpl_btn_row->addWidget(tpl_copy_btn);
@@ -252,24 +233,22 @@ void TextboxDock::build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_t
 void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl)
 {
 	// Tab „Backup“: Backup erstellen / wiederherstellen
-	auto *backup_group = new QGroupBox(QStringLiteral("Backup"), &dlg);
+	auto *backup_group = new QGroupBox(tbt("Settings.Backup"), &dlg);
 	backup_group->setObjectName(QStringLiteral("tbBackupGroup"));
 	auto *backup_layout = new QVBoxLayout(backup_group);
 	backup_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	backup_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 	auto *backup_btn_row = new QHBoxLayout();
 	backup_btn_row->setSpacing(tb_dialog_metrics::kRowSpacing);
-	auto *backup_btn = new QPushButton(QStringLiteral("Backup erstellen"), backup_group);
+	auto *backup_btn = new QPushButton(tbt("Settings.CreateBackup"), backup_group);
 	backup_btn->setObjectName(QStringLiteral("tbBtnBackup"));
-	auto *restore_btn = new QPushButton(QStringLiteral("Backup wiederherstellen …"), backup_group);
+	auto *restore_btn = new QPushButton(tbt("Settings.RestoreBackup"), backup_group);
 	restore_btn->setObjectName(QStringLiteral("tbBtnRestore"));
-	restore_btn->setToolTip(QStringLiteral(
-		"Ersetzt Karten, Profile und Einstellungen durch das Backup; das Fenster schließt dabei."));
+	restore_btn->setToolTip(tbt("Settings.ReplacesCardsProfilesAndSettingsWith"));
 	backup_btn_row->addWidget(backup_btn);
 	backup_btn_row->addWidget(restore_btn);
 	backup_btn_row->addStretch(1);
-	auto *backup_hint =
-		new QLabel(QStringLiteral("JSON-Backup aller Karten, Profile und Einstellungen."), backup_group);
+	auto *backup_hint = new QLabel(tbt("Settings.JSONBackupOfAllCardsProfiles"), backup_group);
 	tb_mark_hint(backup_hint);
 	backup_hint->setWordWrap(true);
 	backup_layout->addLayout(backup_btn_row);
@@ -279,15 +258,15 @@ void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_back
 
 	connect(backup_btn, &QPushButton::clicked, &dlg, [this, status_lbl]() {
 		on_backup_state();
-		status_lbl->setText(QStringLiteral("Backup wird geschrieben — Ergebnis in der Dock-Statuszeile."));
+		status_lbl->setText(tbt("Settings.WritingBackupTheResultAppearsIn"));
 	});
 	/* Restore ersetzt den gesamten Zustand inkl. Einstellungen: Fenster ohne
 	 * Speichern schließen, sonst würde „Speichern“ die wiederhergestellten
 	 * Einstellungen mit den hier noch angezeigten alten Werten überschreiben. */
 	connect(restore_btn, &QPushButton::clicked, &dlg, [this, &dlg]() {
-		const QString file_name =
-			QFileDialog::getOpenFileName(&dlg, QStringLiteral("JSON-Backup wiederherstellen"), QString(),
-						     QStringLiteral("JSON-Backup (*.json)"), nullptr, dialog_options());
+		const QString file_name = QFileDialog::getOpenFileName(&dlg, tbt("Settings.RestoreJSONBackup"),
+								       QString(), tbt("Settings.JSONBackupJson"),
+								       nullptr, dialog_options());
 		if (file_name.isEmpty())
 			return;
 		dlg.reject();
@@ -312,9 +291,9 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 
 	auto *btn_row = new QHBoxLayout();
 	btn_row->setSpacing(tb_dialog_metrics::kRowSpacing);
-	auto *reset_btn = new QPushButton(QStringLiteral("Standardwerte"), &dlg);
+	auto *reset_btn = new QPushButton(tbt("Settings.Defaults"), &dlg);
 	reset_btn->setObjectName(QStringLiteral("tbBtn"));
-	auto *save_btn = new QPushButton(QStringLiteral("Speichern"), &dlg);
+	auto *save_btn = new QPushButton(tbt("Settings.Save"), &dlg);
 	save_btn->setObjectName(QStringLiteral("tbBtnAccent"));
 	btn_row->addWidget(reset_btn);
 	btn_row->addStretch(1);
@@ -322,17 +301,18 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	root->addLayout(btn_row);
 
 	connect(browse_btn, &QPushButton::clicked, &dlg, [&dlg, edit_token]() {
-		const QString chosen = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("Google-OAuth-Token-Datei wählen"), edit_token->text(),
-			QStringLiteral("JSON-Dateien (*.json);;Alle Dateien (*.*)"), nullptr, dialog_options());
+		const QString chosen = QFileDialog::getOpenFileName(&dlg, tbt("Settings.ChooseGoogleOAuthTokenFile"),
+								    edit_token->text(),
+								    tbt("Settings.JSONFilesJsonAllFiles"), nullptr,
+								    dialog_options());
 		if (!chosen.isEmpty())
 			edit_token->setText(chosen);
 	});
 
 	connect(browse_py_btn, &QPushButton::clicked, &dlg, [&dlg, edit_py_path]() {
 		const QString chosen = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("MarkItDown-Python-Executable wählen"), edit_py_path->text(),
-			QStringLiteral("Ausführbare Dateien (*.exe);;Alle Dateien (*.*)"), nullptr, dialog_options());
+			&dlg, tbt("Settings.ChooseMarkItDownPythonExecutable"), edit_py_path->text(),
+			tbt("Settings.ExecutablesExeAllFiles"), nullptr, dialog_options());
 		if (!chosen.isEmpty())
 			edit_py_path->setText(chosen);
 	});
@@ -346,17 +326,18 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 				start = QString::fromUtf8(
 					(std::filesystem::u8path(anim).parent_path() / "examples").u8string().c_str());
 		}
-		const QString chosen = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("Master-Prompt-Datei wählen"), start,
-			QStringLiteral("Text/Markdown (*.txt *.md);;Alle Dateien (*.*)"), nullptr, dialog_options());
+		const QString chosen = QFileDialog::getOpenFileName(&dlg, tbt("Settings.ChooseMasterPromptFile"), start,
+								    tbt("Settings.TextMarkdownTxtMdAllFiles"), nullptr,
+								    dialog_options());
 		if (!chosen.isEmpty())
 			edit_prompt_path->setText(chosen);
 	});
 
 	connect(browse_referenz_btn, &QPushButton::clicked, &dlg, [&dlg, edit_referenz_path]() {
-		const QString chosen = QFileDialog::getOpenFileName(
-			&dlg, QStringLiteral("Nachschlagetabelle (Referenz-Index) wählen"), edit_referenz_path->text(),
-			QStringLiteral("Markdown-Dateien (*.md);;Alle Dateien (*.*)"), nullptr, dialog_options());
+		const QString chosen = QFileDialog::getOpenFileName(&dlg, tbt("Settings.ChooseLookupTable"),
+								    edit_referenz_path->text(),
+								    tbt("Settings.MarkdownFilesMdAllFiles"), nullptr,
+								    dialog_options());
 		if (!chosen.isEmpty())
 			edit_referenz_path->setText(chosen);
 	});
@@ -387,7 +368,7 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 			commit_ai(state_.settings);
 
 			save_state();
-			set_dock_status(QStringLiteral("Einstellungen gespeichert."), false);
+			set_dock_status(tbt("Settings.SettingsSaved"), false);
 			dlg.accept();
 		});
 	return save_btn;
@@ -406,24 +387,24 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 	auto make_default_name = [this]() -> QString {
 		const int next_num = static_cast<int>(state_.quick_profiles.size()) + 1;
 		const QString date_str = QDate::currentDate().toString(QStringLiteral("dd.MM."));
-		return QStringLiteral("Profil %1 (%2)").arg(next_num).arg(date_str);
+		return tbt("Settings.Profile").arg(next_num).arg(date_str);
 	};
 
 	// Gruppe 1: Aktuellen Stand als Schnell-Profil speichern
-	auto *save_group = new QGroupBox(QStringLiteral("Aktuellen Stand speichern"), panel);
+	auto *save_group = new QGroupBox(tbt("Settings.SaveCurrentCards"), panel);
 	auto *save_layout = new QVBoxLayout(save_group);
 	save_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	save_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 
-	auto *lbl_name = new QLabel(QStringLiteral("Name"), save_group);
+	auto *lbl_name = new QLabel(tbt("Settings.Name"), save_group);
 	lbl_name->setObjectName(QStringLiteral("tbFieldLabel"));
 
 	auto *save_row = new QHBoxLayout();
 	save_row->setSpacing(tb_dialog_metrics::kRowSpacing);
 	auto *name_edit = new QLineEdit(make_default_name(), save_group);
-	name_edit->setPlaceholderText(QStringLiteral("Name des Schnell-Profils"));
-	name_edit->setAccessibleName(QStringLiteral("Schnellprofil-Name"));
-	auto *save_btn = new QPushButton(QStringLiteral("Speichern"), save_group);
+	name_edit->setPlaceholderText(tbt("Settings.ProfileNamePlaceholder"));
+	name_edit->setAccessibleName(tbt("Settings.QuickProfileName"));
+	auto *save_btn = new QPushButton(tbt("Settings.Save"), save_group);
 	save_btn->setObjectName(QStringLiteral("tbBtnQuickSave"));
 	save_row->addWidget(name_edit, 1);
 	save_row->addWidget(save_btn);
@@ -433,20 +414,20 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 	root->addWidget(save_group);
 
 	// Gruppe 2: Gespeicherte Schnell-Profile verwalten
-	auto *list_group = new QGroupBox(QStringLiteral("Gespeicherte Schnell-Profile"), panel);
+	auto *list_group = new QGroupBox(tbt("Settings.SavedQuickProfiles"), panel);
 	auto *list_layout = new QVBoxLayout(list_group);
 	list_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	list_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 
 	auto *combo = new QComboBox(list_group);
 	// Keine feste Hoehe: Theme-Hoehe wie Felder/Buttons des Dialogs (siehe Import).
-	combo->setAccessibleName(QStringLiteral("Schnellprofil-Auswahl"));
+	combo->setAccessibleName(tbt("Settings.QuickProfileSelection"));
 
 	auto *action_row = new QHBoxLayout();
 	action_row->setSpacing(tb_dialog_metrics::kRowSpacing);
-	auto *apply_btn = new QPushButton(QStringLiteral("Übernehmen"), list_group);
+	auto *apply_btn = new QPushButton(tbt("Settings.Apply"), list_group);
 	apply_btn->setObjectName(QStringLiteral("tbBtnQuickApply"));
-	auto *del_btn = new QPushButton(QStringLiteral("Löschen"), list_group);
+	auto *del_btn = new QPushButton(tbt("Settings.Delete"), list_group);
 	del_btn->setObjectName(QStringLiteral("tbBtnQuickDelete"));
 	del_btn->setIcon(palette_icon("trash.svg"));
 	del_btn->setIconSize(QSize(18, 18));
@@ -461,9 +442,8 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 	auto refresh_combo = [this, combo, apply_btn, del_btn]() {
 		combo->clear();
 		for (const auto &qp : state_.quick_profiles) {
-			const QString label = QStringLiteral("%1 (%2 Karten)")
-						      .arg(QString::fromUtf8(qp.name.c_str()))
-						      .arg(qp.cards.size());
+			const QString label =
+				tbt("Settings.Cards").arg(QString::fromUtf8(qp.name.c_str())).arg(qp.cards.size());
 			combo->addItem(label);
 		}
 		const bool has_items = !state_.quick_profiles.empty();
@@ -484,8 +464,7 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 			refresh_combo();
 			name_edit->setText(make_default_name());
 			refresh_top_row(); // Top-Combo kennt das neue Profil sofort, nicht erst beim Dialog-Schließen
-			const QString msg = QStringLiteral("Schnell-Profil gespeichert: %1")
-						    .arg(QString::fromUtf8(name_utf8.c_str()));
+			const QString msg = tbt("Settings.QuickProfileSaved").arg(QString::fromUtf8(name_utf8.c_str()));
 			status_lbl->setText(msg);
 			set_dock_status(msg, false);
 		});
@@ -497,8 +476,7 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 
 		const std::string prof_name = state_.quick_profiles[static_cast<std::size_t>(idx)].name;
 		apply_quick_profile(prof_name);
-		const QString msg =
-			QStringLiteral("Schnell-Profil übernommen: %1").arg(QString::fromUtf8(prof_name.c_str()));
+		const QString msg = tbt("Settings.QuickProfileApplied").arg(QString::fromUtf8(prof_name.c_str()));
 		status_lbl->setText(msg);
 	});
 
@@ -512,8 +490,7 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 			save_state();
 			refresh_combo();
 			refresh_top_row();
-			const QString msg =
-				QStringLiteral("Schnell-Profil gelöscht: %1").arg(QString::fromUtf8(prof_name.c_str()));
+			const QString msg = tbt("Dock.QuickProfileDeleted").arg(QString::fromUtf8(prof_name.c_str()));
 			status_lbl->setText(msg);
 			set_dock_status(msg, false);
 		}
@@ -524,9 +501,9 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 
 void TextboxDock::on_backup_state()
 {
-	const QString file_name = QFileDialog::getSaveFileName(this, QStringLiteral("JSON-Backup speichern"),
+	const QString file_name = QFileDialog::getSaveFileName(this, tbt("Settings.SaveJSONBackup"),
 							       QStringLiteral("textbox-backup.json"),
-							       QStringLiteral("JSON-Backup (*.json)"), nullptr,
+							       tbt("Settings.JSONBackupJson"), nullptr,
 							       dialog_options());
 	if (file_name.isEmpty())
 		return;
@@ -549,11 +526,10 @@ void TextboxDock::on_backup_state()
 			if (*cancel || !self_ptr)
 				return;
 			if (err.empty()) {
-				self_ptr->set_dock_status(QStringLiteral("Backup nach %1").arg(file_name), false);
+				self_ptr->set_dock_status(tbt("Settings.BackupSavedTo").arg(file_name), false);
 			} else {
 				self_ptr->set_dock_status(
-					QStringLiteral("Backup fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
-					true);
+					tbt("Settings.BackupFailed").arg(QString::fromUtf8(err.c_str())), true);
 			}
 		});
 	}).detach();
@@ -583,8 +559,7 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 				return;
 			if (!err.empty()) {
 				self_ptr->set_dock_status(
-					QStringLiteral("Restore fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
-					true);
+					tbt("Settings.RestoreFailed").arg(QString::fromUtf8(err.c_str())), true);
 				return;
 			}
 
@@ -604,7 +579,7 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 			if (*cancel)
 				return;
 			self_ptr->rebuild_rows();
-			self_ptr->set_dock_status(QStringLiteral("Restore erfolgreich: %1").arg(file_name), false);
+			self_ptr->set_dock_status(tbt("Settings.Restored").arg(file_name), false);
 		});
 	}).detach();
 }
@@ -613,7 +588,7 @@ void TextboxDock::on_open_templates_folder()
 {
 	const std::string dir = textbox_html::templates_dir();
 	if (dir.empty()) {
-		set_dock_status(QStringLiteral("Vorlagen-Ordner konnte nicht bestimmt werden."), true);
+		set_dock_status(tbt("Settings.CouldNotFindTheTemplatesFolder"), true);
 		return;
 	}
 
@@ -636,59 +611,54 @@ void TextboxDock::on_open_templates_folder()
 
 	const QUrl url = QUrl::fromLocalFile(QString::fromUtf8(dir.c_str()));
 	if (!QDesktopServices::openUrl(url)) {
-		set_dock_status(
-			QStringLiteral("Ordner konnte nicht geöffnet werden: %1").arg(QString::fromUtf8(dir.c_str())),
-			true);
+		set_dock_status(tbt("Settings.CouldNotOpenFolder").arg(QString::fromUtf8(dir.c_str())), true);
 		return;
 	}
-	set_dock_status(QStringLiteral("Vorlagen-Ordner geöffnet: %1").arg(QString::fromUtf8(dir.c_str())), false);
+	set_dock_status(tbt("Settings.TemplatesFolderOpened").arg(QString::fromUtf8(dir.c_str())), false);
 }
 
 void TextboxDock::on_copy_template_from_classic()
 {
 	bool ok = false;
-	const QString raw_name =
-		QInputDialog::getText(this, QStringLiteral("Vorlage aus index.html (classic) kopieren"),
-				      QStringLiteral("Vorlagename (Datei <name>.html im Vorlagen-Ordner):"),
-				      QLineEdit::Normal, QStringLiteral("meine-vorlage"), &ok);
+	const QString raw_name = QInputDialog::getText(this, tbt("Settings.CopyTemplateFromIndexHtml"),
+						       tbt("Settings.TemplateNameSavedAsNameHtml"), QLineEdit::Normal,
+						       tbt("Settings.TemplateNameDefault"), &ok);
 	if (!ok)
 		return;
 	QString name = raw_name.trimmed();
 	name.replace(QRegularExpression(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"));
 	if (name.isEmpty()) {
-		set_dock_status(QStringLiteral("Bitte einen Vorlagennamen eingeben."), true);
+		set_dock_status(tbt("Settings.PleaseEnterATemplateName"), true);
 		return;
 	}
 
 	const std::string src_path = textbox_html::resolve_textbox_path(state_.settings);
 	QFile src(QString::fromUtf8(src_path.c_str()));
 	if (!src.open(QIODevice::ReadOnly)) {
-		set_dock_status(
-			QStringLiteral("index.html (classic) nicht lesbar: %1").arg(QString::fromUtf8(src_path.c_str())),
-			true);
+		set_dock_status(tbt("Settings.CannotReadIndexHtml").arg(QString::fromUtf8(src_path.c_str())), true);
 		return;
 	}
 	const QByteArray contents = src.readAll();
 	src.close();
 	if (contents.isEmpty()) {
-		set_dock_status(QStringLiteral("index.html (classic) ist leer."), true);
+		set_dock_status(tbt("Settings.IndexHtmlIsEmpty"), true);
 		return;
 	}
 
 	const std::string dir = textbox_html::templates_dir();
 	if (dir.empty()) {
-		set_dock_status(QStringLiteral("Vorlagen-Ordner konnte nicht bestimmt werden."), true);
+		set_dock_status(tbt("Settings.CouldNotFindTheTemplatesFolder"), true);
 		return;
 	}
 	const QString dst = QString::fromUtf8(dir.c_str()) + "/" + name + ".html";
 	QFile out(dst);
 	if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-		set_dock_status(QStringLiteral("Vorlage konnte nicht geschrieben werden: %1").arg(dst), true);
+		set_dock_status(tbt("Settings.CouldNotWriteTemplate").arg(dst), true);
 		return;
 	}
 	out.write(contents);
 	out.close();
 
 	refresh_templates_ui();
-	set_dock_status(QStringLiteral("Vorlage \"%1\" aus index.html kopiert").arg(name), false);
+	set_dock_status(tbt("Settings.TemplateCopiedFromIndexHtml").arg(name), false);
 }

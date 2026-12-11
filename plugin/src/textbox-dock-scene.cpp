@@ -131,7 +131,7 @@ void TextboxDock::recreate_missing_source(const TextboxCard &card, const std::st
 		return;
 	// Gleichnamige fremde Quelle: nie anfassen, auch nicht daneben anlegen.
 	if (textbox_scene::name_taken_by_foreign(card.id)) {
-		blog(LOG_WARNING, "[textbox] Quelle '%s' fehlt, Name gehört einer fremden Quelle: nicht angelegt",
+		blog(LOG_WARNING, "[textbox] Source '%s' missing; name belongs to another source, not created",
 		     textbox_scene::source_name(card.id).c_str());
 		return;
 	}
@@ -139,7 +139,7 @@ void TextboxDock::recreate_missing_source(const TextboxCard &card, const std::st
 	for (const auto &r : todo)
 		placements.push_back(textbox_scene::from_record(r));
 	const int restored = textbox_scene::restore_source(card, state_.settings, placements);
-	blog(LOG_INFO, "[textbox] Quelle '%s' fehlte beim Laden von '%s': %d Szenen-Item(s) wieder angelegt",
+	blog(LOG_INFO, "[textbox] Source '%s' was missing when loading '%s': %d scene item(s) recreated",
 	     textbox_scene::source_name(card.id).c_str(), collection.c_str(), restored);
 }
 

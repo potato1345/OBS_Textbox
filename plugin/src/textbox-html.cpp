@@ -1025,7 +1025,7 @@ std::string builtin_templates_dir()
 			std::string out = dir.generic_u8string();
 			while (!out.empty() && (out.back() == '/' || out.back() == '\\'))
 				out.pop_back();
-			obs_log(LOG_INFO, "Textbox: builtin-Vorlagenordner (Data): %s", out.c_str());
+			obs_log(LOG_INFO, "Textbox: built-in templates folder (data): %s", out.c_str());
 			return out;
 		}
 	}
@@ -1035,10 +1035,10 @@ std::string builtin_templates_dir()
 		std::string out = repo_dir.generic_u8string();
 		while (!out.empty() && (out.back() == '/' || out.back() == '\\'))
 			out.pop_back();
-		obs_log(LOG_INFO, "Textbox: builtin-Vorlagenordner (Repo): %s", out.c_str());
+		obs_log(LOG_INFO, "Textbox: built-in templates folder (repo): %s", out.c_str());
 		return out;
 	}
-	obs_log(LOG_INFO, "Textbox: kein builtin-Vorlagenordner gefunden");
+	obs_log(LOG_INFO, "Textbox: no built-in templates folder found");
 	return "";
 #endif
 }
@@ -1570,8 +1570,7 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 		html = render_template_html(disk_card, disk_card.template_id, false, settings, dir);
 		if (html.empty()) {
 #ifndef TEXTBOX_TEST_NO_OBS
-			obs_log(LOG_WARNING,
-				"Textbox: Template '%s' nicht gefunden/leer — Karte nutzt classic-Fallback",
+			obs_log(LOG_WARNING, "Textbox: template '%s' not found or empty; card uses index.html",
 				card.template_id.c_str());
 #endif
 		}
@@ -1582,7 +1581,7 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 		const std::string repo_html = read_utf8_file(textbox_path.c_str());
 		if (repo_html.empty()) {
 #ifndef TEXTBOX_TEST_NO_OBS
-			obs_log(LOG_INFO, "Textbox: index.html (classic) nicht gefunden, nutze Fallback-Template");
+			obs_log(LOG_INFO, "Textbox: index.html not found, using fallback template");
 #endif
 		}
 		html = render_card_html(disk_card, repo_html, settings, dir);

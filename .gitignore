@@ -1,41 +1,30 @@
-api.env
+# Local working files (notes, prompts, logs, design files, scratch builds)
+/_local/
+
+# Tooling
+/.claude/
+/.venv/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+
+# Build output
+/install/
+build_x64/
+plugin/build_*/
+.deps/
+*.log
+
+# Secrets
 .env
 .env.*
 *.env
-credentials*
-credentials.json
+credentials*.json
 *token*.json
 *.pem
 *.key
+
+# OS
 .DS_Store
-changes.md
-OBS Textbox_ Dynamische Textsteuerung - Google Gemini.md
-node_modules/
-.venv/
-venv/
-__pycache__/
-*.pyc
-@AutomationLog.txt
-
-# Build-/Installations-Ausgabe (cmake --install)
-/install/
-
-build_x64/
-plugin/build_x64/
-plugin/build_x86/
-.deps/
-
-# Design-Specs und UI-Checks bleiben lokal, gehören nicht ins Repo
-docs/
-tools/
-
-# Entwicklungs-Artefakte (Agent-Prompts, Logs, Design-Referenzen) bleiben lokal
-PROMPT_*.md
-*.log
-ss_general.txt
-BUGS.md
 nul
-figma/
-figma-copy/
-figma-design/
-.claude/

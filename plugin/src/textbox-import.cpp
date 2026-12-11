@@ -17,6 +17,7 @@
 #include "textbox-import.hpp"
 #include "textbox-state.hpp"
 #include "textbox-text-util.hpp"
+#include "textbox-i18n.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -54,11 +55,11 @@ using textbox_text::utf8_to_wide;
 using textbox_text::WinHttpHandle;
 #endif
 
-constexpr const char *kFormatErrorMsg =
-	"Unbekanntes Dateiformat: keine Datenspalten gefunden (erwartet Tabellen-Columns mit Antworten).";
-constexpr const char *kNoResponsesCsvMsg = "Die Datei enthält keine Antworten (nur die Kopfzeile).";
-constexpr const char *kEmptyCsvMsg = "Die CSV-Datei ist leer.";
-constexpr const char *kNoResponsesApiMsg = "Die JSON-Quelle liefert noch keine Antworten.";
+// Locale keys (text via tb_text).
+constexpr const char *kFormatErrorMsg = "Import.ErrUnknownFormat";
+constexpr const char *kNoResponsesCsvMsg = "Import.ErrNoResponsesFile";
+constexpr const char *kEmptyCsvMsg = "Import.ErrEmptyCsv";
+constexpr const char *kNoResponsesApiMsg = "Import.ErrNoResponsesYet";
 
 bool row_has_content(const std::vector<std::string> &row)
 {
@@ -148,17 +149,18 @@ std::string url_encode(std::string_view sv)
 std::string format_http_error(DWORD status)
 {
 	if (status == 401)
-		return "Google-API-Fehler 401 — Token abgelaufen oder ungültig";
+		return tb_text("Import.GoogleAPIError401TokenExpired");
 	if (status == 403)
-		return "Google-API-Fehler 403 — Zugriff verweigert";
+		return tb_text("Import.GoogleAPIError403AccessDenied");
 	if (status == 404)
-		return "Google-API-Fehler 404 — Formular nicht gefunden";
+		return tb_text("Import.GoogleAPIError404FormNot");
 	// Rate-Limit und Serverfehler unterscheidbar machen.
 	if (status == 429)
-		return "Google-API-Fehler 429 — Rate Limit erreicht, erneut nach wenigen Sekunden";
+		return tb_text("Import.GoogleAPIError429RateLimit");
 	if (status >= 500)
-		return "Google-API-Fehler " + std::to_string(status) + " — Serverfehler bei Google, erneut versuchen";
-	return "Google-API-Fehler " + std::to_string(status) + " — Anfrage fehlgeschlagen";
+		return tb_text("Import.GoogleAPIError") + std::to_string(status) +
+		       tb_text("Import.GoogleServerErrorTryAgain");
+	return tb_text("Import.GoogleAPIError") + std::to_string(status) + tb_text("Import.RequestFailed");
 }
 
 struct HttpResponse {
@@ -186,7 +188,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 
 	if (!WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc)) {
 		if (out_error)
-			*out_error = (generic ? "Ungültige URL: " : "Ungültige Google-API-URL: ") + url;
+			*out_error = (generic ? tb_text("AI.InvalidURL") : tb_text("Import.InvalidGoogleAPIURL")) + url;
 		return std::nullopt;
 	}
 
@@ -194,7 +196,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 					  WINHTTP_NO_PROXY_BYPASS, 0));
 	if (!session) {
 		if (out_error)
-			*out_error = "Netzwerkfehler: WinHttpOpen fehlgeschlagen (Fehler " +
+			*out_error = tb_text("Import.NetworkErrorWinHttpOpenFailedError") +
 				     std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
@@ -206,7 +208,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 	WinHttpHandle connect(WinHttpConnect(session, host.c_str(), uc.nPort, 0));
 	if (!connect) {
 		if (out_error)
-			*out_error = "Netzwerkfehler: Verbindung zu " + url + " fehlgeschlagen (Fehler " +
+			*out_error = tb_text("Import.NetworkErrorConnectionTo") + url + tb_text("Import.FailedError") +
 				     std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
@@ -215,7 +217,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 	// wäre Credential-Klartext im Netz.
 	if (require_https && uc.nScheme != INTERNET_SCHEME_HTTPS) {
 		if (out_error)
-			*out_error = "HTTPS für diese Anfrage erforderlich — Anfrage abgebrochen.";
+			*out_error = tb_text("Import.ThisRequestNeedsHTTPSCancelled");
 		return std::nullopt;
 	}
 	const DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
@@ -224,14 +226,14 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 						 WINHTTP_DEFAULT_ACCEPT_TYPES, flags));
 	if (!request) {
 		if (out_error)
-			*out_error = "Netzwerkfehler: WinHttpOpenRequest fehlgeschlagen (Fehler " +
+			*out_error = tb_text("Import.NetworkErrorWinHttpOpenRequestFailedError") +
 				     std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
 	// Abbruch (Dialog zu / Dock-Shutdown) schliesst den Request sofort.
 	if (textbox_text::http_cancel_requested()) {
 		if (out_error)
-			*out_error = "Import abgebrochen.";
+			*out_error = tb_text("Import.ImportCancelled");
 		return std::nullopt;
 	}
 	textbox_text::WinHttpCancelWatch cancel_watch(request);
@@ -246,10 +248,9 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 		if (out_error)
 			*out_error =
 				cancel_watch.cancelled()
-					? std::string("Import abgebrochen.")
-					: std::string(
-						  generic ? "Netzwerkfehler oder Zeitüberschreitung beim Abruf der URL (Fehler "
-							  : "Netzwerkfehler oder Zeitüberschreitung bei der Google-API-Anfrage (Fehler ") +
+					? std::string(tb_text("Import.ImportCancelled"))
+					: std::string(generic ? tb_text("Import.NetworkErrorOrTimeoutWhileFetching")
+							      : tb_text("Import.NetworkErrorOrTimeoutOnThe")) +
 						  std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
@@ -280,7 +281,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 		DWORD avail = 0;
 		if (cancel_watch.cancelled()) {
 			if (out_error)
-				*out_error = "Import abgebrochen.";
+				*out_error = tb_text("Import.ImportCancelled");
 			return std::nullopt;
 		}
 		if (!WinHttpQueryDataAvailable(request, &avail))
@@ -295,8 +296,8 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 		resp_body.append(chunk);
 		if (max_bytes > 0 && resp_body.size() > max_bytes) {
 			if (out_error)
-				*out_error = "Antwort zu groß (mehr als " + std::to_string(max_bytes / (1024 * 1024)) +
-					     " MB).";
+				*out_error = tb_text("Import.ResponseTooLargeOver") +
+					     std::to_string(max_bytes / (1024 * 1024)) + tb_text("Import.MB");
 			return std::nullopt;
 		}
 	}
@@ -570,7 +571,7 @@ ImportError parse_records(const std::vector<std::string> &header, const std::vec
 
 	if (!has_point_1) {
 		if (out_error)
-			*out_error = kFormatErrorMsg;
+			*out_error = tb_text(kFormatErrorMsg);
 		return ImportError::Format;
 	}
 
@@ -605,7 +606,7 @@ ImportError parse_records(const std::vector<std::string> &header, const std::vec
 
 	if (out_records.empty()) {
 		if (out_error)
-			*out_error = kNoResponsesCsvMsg;
+			*out_error = tb_text(kNoResponsesCsvMsg);
 		return ImportError::NoResponses;
 	}
 
@@ -700,7 +701,7 @@ ImportError parse_csv_string(const std::string &text, TextboxImportResult &out_r
 	const auto table = parse_csv(text);
 	if (table.empty()) {
 		if (out_error)
-			*out_error = kEmptyCsvMsg;
+			*out_error = tb_text(kEmptyCsvMsg);
 		return ImportError::Format;
 	}
 
@@ -727,7 +728,7 @@ ImportError parse_csv_file(const std::filesystem::path &path, TextboxImportResul
 	std::ifstream in(path, std::ios::binary);
 	if (!in) {
 		if (out_error)
-			*out_error = "CSV-Datei konnte nicht gelesen werden: " + path.u8string();
+			*out_error = tb_text("Import.CouldNotReadCSVFile") + path.u8string();
 		return ImportError::File;
 	}
 	// Harte Size-Cap — sonst OOM bei pathologisch großen Dateien.
@@ -736,7 +737,7 @@ ImportError parse_csv_file(const std::filesystem::path &path, TextboxImportResul
 		const auto sz = std::filesystem::file_size(path, sz_ec);
 		if (!sz_ec && sz > 50u * 1024u * 1024u) {
 			if (out_error)
-				*out_error = "CSV-Datei zu groß (>50 MB): " + path.u8string();
+				*out_error = tb_text("Import.CSVFileTooLarge50MB") + path.u8string();
 			return ImportError::File;
 		}
 	}
@@ -953,19 +954,19 @@ bool extract_zip_entries(std::string_view data, const std::vector<ZipMember> &me
 		if (m.uncompressed_size > kMaxInflateBytes ||
 		    total_uncompressed + m.uncompressed_size > kMaxInflateBytes) {
 			if (out_error)
-				*out_error = "ZIP-Archiv zu groß (Zip-Bomb-Schutz)";
+				*out_error = tb_text("Import.ZIPArchiveTooLargeZipBomb");
 			return false;
 		}
 		bool limit_exceeded = false;
 		auto extracted = extract_zip_member(data, m, &limit_exceeded);
 		if (!extracted) {
 			if (limit_exceeded && out_error)
-				*out_error = "ZIP-Archiv zu groß (Zip-Bomb-Schutz)";
+				*out_error = tb_text("Import.ZIPArchiveTooLargeZipBomb");
 			return false;
 		}
 		if (total_uncompressed + extracted->size() > kMaxInflateBytes) {
 			if (out_error)
-				*out_error = "ZIP-Archiv zu groß (Zip-Bomb-Schutz)";
+				*out_error = tb_text("Import.ZIPArchiveTooLargeZipBomb");
 			return false;
 		}
 		total_uncompressed += extracted->size();
@@ -1323,7 +1324,7 @@ ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::s
 	std::vector<ZipMember> members;
 	if (!parse_zip_directory(data, members)) {
 		if (out_error)
-			*out_error = "Die XLSX-Datei ist beschädigt oder kein gültiges Archiv.";
+			*out_error = tb_text("Import.TheXLSXFileIsDamagedOr");
 		return ImportError::Format;
 	}
 
@@ -1339,7 +1340,7 @@ ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::s
 
 	if (!sheet_member) {
 		if (out_error)
-			*out_error = "Die XLSX-Datei enthält kein Arbeitsblatt (xl/worksheets/sheet1.xml).";
+			*out_error = tb_text("Import.TheXLSXFileHasNoWorksheet");
 		return ImportError::Format;
 	}
 
@@ -1347,7 +1348,7 @@ ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::s
 	std::string zip_err;
 	if (!extract_zip_entries(data, members, extracted_entries, &zip_err)) {
 		if (out_error) {
-			*out_error = !zip_err.empty() ? zip_err : "Die XLSX-Datei konnte nicht entpackt werden.";
+			*out_error = !zip_err.empty() ? zip_err : tb_text("Import.CouldNotUnpackTheXLSXFile");
 		}
 		return ImportError::Format;
 	}
@@ -1357,7 +1358,7 @@ ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::s
 		auto sst_it = extracted_entries.find(sst_member->name);
 		if (sst_it == extracted_entries.end()) {
 			if (out_error)
-				*out_error = "sharedStrings.xml in der XLSX-Datei konnte nicht entpackt werden.";
+				*out_error = tb_text("Import.CouldNotUnpackSharedStringsXmlIn");
 			return ImportError::Format;
 		}
 		shared_strings = parse_shared_strings_xml(sst_it->second);
@@ -1366,14 +1367,14 @@ ImportError read_xlsx_rows(std::string_view data, std::vector<std::vector<std::s
 	auto sheet_it = extracted_entries.find(sheet_member->name);
 	if (sheet_it == extracted_entries.end()) {
 		if (out_error)
-			*out_error = "sheet1.xml in der XLSX-Datei konnte nicht entpackt werden.";
+			*out_error = tb_text("Import.CouldNotUnpackSheet1XmlIn");
 		return ImportError::Format;
 	}
 
 	out_rows = parse_sheet_xml(sheet_it->second, shared_strings);
 	if (out_rows.empty()) {
 		if (out_error)
-			*out_error = "Die XLSX-Datei ist leer.";
+			*out_error = tb_text("Import.TheXLSXFileIsEmpty");
 		return ImportError::Format;
 	}
 	return ImportError::None;
@@ -1412,7 +1413,7 @@ ImportError parse_xlsx_file(const std::filesystem::path &path, TextboxImportResu
 	std::ifstream in(path, std::ios::binary);
 	if (!in) {
 		if (out_error)
-			*out_error = "XLSX-Datei konnte nicht gelesen werden: " + path.u8string();
+			*out_error = tb_text("Import.CouldNotReadXLSXFile") + path.u8string();
 		return ImportError::File;
 	}
 	// Size-Cap gegen pathologisch große Dateien (OOM).
@@ -1421,7 +1422,7 @@ ImportError parse_xlsx_file(const std::filesystem::path &path, TextboxImportResu
 		const auto sz = std::filesystem::file_size(path, sz_ec);
 		if (!sz_ec && sz > 50u * 1024u * 1024u) {
 			if (out_error)
-				*out_error = "XLSX-Datei zu groß (>50 MB): " + path.u8string();
+				*out_error = tb_text("Import.XLSXFileTooLarge50MB") + path.u8string();
 			return ImportError::File;
 		}
 	}
@@ -1436,7 +1437,7 @@ ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std:
 	std::vector<ZipMember> members;
 	if (!parse_zip_directory(data, members)) {
 		if (out_error)
-			*out_error = "Die ZIP-Datei ist beschädigt oder kein gültiges Archiv.";
+			*out_error = tb_text("Import.TheZIPFileIsDamagedOr");
 		return ImportError::Format;
 	}
 
@@ -1458,7 +1459,7 @@ ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std:
 	std::sort(candidate_names.begin(), candidate_names.end());
 	if (candidate_names.empty()) {
 		if (out_error)
-			*out_error = "Die ZIP-Datei enthält keine CSV-Datei.";
+			*out_error = tb_text("Import.TheZIPFileContainsNoCSV");
 		return ImportError::Format;
 	}
 
@@ -1473,7 +1474,7 @@ ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std:
 
 	if (!chosen_member) {
 		if (out_error)
-			*out_error = "Die ZIP-Datei enthält keine CSV-Datei.";
+			*out_error = tb_text("Import.TheZIPFileContainsNoCSV");
 		return ImportError::Format;
 	}
 
@@ -1481,8 +1482,7 @@ ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std:
 	std::string zip_err;
 	if (!extract_zip_entries(data, members, extracted_entries, &zip_err)) {
 		if (out_error) {
-			*out_error = !zip_err.empty() ? zip_err
-						      : "Die CSV-Datei im ZIP-Archiv konnte nicht entpackt werden.";
+			*out_error = !zip_err.empty() ? zip_err : tb_text("Import.CouldNotUnpackTheCSVFile");
 		}
 		return ImportError::Format;
 	}
@@ -1490,7 +1490,7 @@ ImportError read_zip_first_csv(std::string_view data, std::string &out_csv, std:
 	auto csv_it = extracted_entries.find(chosen_member->name);
 	if (csv_it == extracted_entries.end()) {
 		if (out_error)
-			*out_error = "Die CSV-Datei im ZIP-Archiv konnte nicht entpackt werden.";
+			*out_error = tb_text("Import.CouldNotUnpackTheCSVFile");
 		return ImportError::Format;
 	}
 
@@ -1519,7 +1519,7 @@ ImportError parse_zip_file(const std::filesystem::path &path, TextboxImportResul
 	std::ifstream in(path, std::ios::binary);
 	if (!in) {
 		if (out_error)
-			*out_error = "ZIP-Datei konnte nicht gelesen werden: " + path.u8string();
+			*out_error = tb_text("Import.CouldNotReadZIPFile") + path.u8string();
 		return ImportError::File;
 	}
 	// Size-Cap gegen pathologisch große Dateien (OOM).
@@ -1528,7 +1528,7 @@ ImportError parse_zip_file(const std::filesystem::path &path, TextboxImportResul
 		const auto sz = std::filesystem::file_size(path, sz_ec);
 		if (!sz_ec && sz > 100u * 1024u * 1024u) {
 			if (out_error)
-				*out_error = "ZIP-Datei zu groß (>100 MB): " + path.u8string();
+				*out_error = tb_text("Import.ZIPFileTooLarge100MB") + path.u8string();
 			return ImportError::File;
 		}
 	}
@@ -1555,8 +1555,8 @@ ImportError parse_answers(std::string_view data, std::string_view filename, Text
 		return parse_zip_bytes(data, out_result, out_count, out_error);
 
 	if (out_error) {
-		*out_error = "Nicht unterstütztes Format „" + (ext.empty() ? std::string("?") : ext) +
-			     "“. Bitte CSV, XLSX oder ZIP hochladen.";
+		*out_error = tb_text("Import.UnsupportedFormat") + (ext.empty() ? std::string("?") : ext) +
+			     tb_text("Import.PleaseUseCSVXLSXOrZIP");
 	}
 	return ImportError::Format;
 }
@@ -1576,8 +1576,8 @@ ImportError parse_answers_file(const std::filesystem::path &path, TextboxImportR
 		return parse_zip_file(path, out_result, out_count, out_error);
 
 	if (out_error) {
-		*out_error = "Nicht unterstütztes Format „" + (ext.empty() ? std::string("?") : ext) +
-			     "“. Bitte CSV, XLSX oder ZIP hochladen.";
+		*out_error = tb_text("Import.UnsupportedFormat") + (ext.empty() ? std::string("?") : ext) +
+			     tb_text("Import.PleaseUseCSVXLSXOrZIP");
 	}
 	return ImportError::Format;
 }
@@ -1852,7 +1852,7 @@ ImportError parse_form_export(std::string_view data, std::string_view filename, 
 		table = parse_csv(csv);
 	} else {
 		if (out_error)
-			*out_error = kFormatErrorMsg;
+			*out_error = tb_text(kFormatErrorMsg);
 		return ImportError::Format;
 	}
 
@@ -1863,7 +1863,7 @@ ImportError parse_form_export(std::string_view data, std::string_view filename, 
 	}();
 	if (!form_export) {
 		if (out_error)
-			*out_error = kFormatErrorMsg;
+			*out_error = tb_text(kFormatErrorMsg);
 		return ImportError::Format;
 	}
 
@@ -1881,7 +1881,7 @@ ImportError parse_form_export(std::string_view data, std::string_view filename, 
 	}
 	if (services.empty()) {
 		if (out_error)
-			*out_error = kNoResponsesCsvMsg;
+			*out_error = tb_text(kNoResponsesCsvMsg);
 		return ImportError::NoResponses;
 	}
 	std::stable_sort(services.begin(), services.end(), [](const TextboxService &a, const TextboxService &b) {
@@ -1915,7 +1915,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 	(void)token_path;
 	(void)cache_path;
 	if (out_error)
-		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
+		*out_error = tb_text("Import.TheGoogleAPIIsOnlySupported");
 	return std::nullopt;
 #else
 	const auto now_epoch =
@@ -1944,21 +1944,21 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 	std::error_code ec;
 	if (!std::filesystem::exists(token_path, ec)) {
 		if (out_error)
-			*out_error = "Google-Token-Datei nicht gefunden: " + token_path.u8string();
+			*out_error = tb_text("Import.GoogleTokenFileNotFound") + token_path.u8string();
 		return std::nullopt;
 	}
 
 	std::ifstream in(token_path, std::ios::binary);
 	if (!in) {
 		if (out_error)
-			*out_error = "Google-Token-Datei konnte nicht gelesen werden: " + token_path.u8string();
+			*out_error = tb_text("Import.CouldNotReadGoogleTokenFile") + token_path.u8string();
 		return std::nullopt;
 	}
 
 	const nlohmann::json tj = nlohmann::json::parse(in, nullptr, false);
 	if (!tj.is_object()) {
 		if (out_error)
-			*out_error = "Google-Token-Datei enthält ungültiges JSON: " + token_path.u8string();
+			*out_error = tb_text("Import.GoogleTokenFileContainsInvalidJSON") + token_path.u8string();
 		return std::nullopt;
 	}
 
@@ -1987,7 +1987,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 
 	if (refresh_token.empty() || client_id.empty() || client_secret.empty()) {
 		if (out_error)
-			*out_error = "Google-Token unvollständig (refresh_token, client_id oder client_secret fehlt).";
+			*out_error = tb_text("Import.GoogleTokenIncompleteRefreshTokenClient");
 		return std::nullopt;
 	}
 
@@ -2013,7 +2013,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 			}
 			*out_error = format_http_error(resp->status) + detail;
 			if (resp->status == 400 && detail.find("invalid_grant") != std::string::npos)
-				*out_error += " — Google-Token abgelaufen/revoked, OAuth-Re-Authorisierung nötig.";
+				*out_error += tb_text("Import.GoogleTokenExpiredOrRevokedSign");
 		}
 		return std::nullopt;
 	}
@@ -2021,7 +2021,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 	const nlohmann::json rj = nlohmann::json::parse(resp->body, nullptr, false);
 	if (!rj.is_object() || !rj.contains("access_token") || !rj["access_token"].is_string()) {
 		if (out_error)
-			*out_error = "Ungültige OAuth-Antwort vom Google-Token-Server.";
+			*out_error = tb_text("Import.InvalidOAuthResponseFromTheGoogle");
 		return std::nullopt;
 	}
 
@@ -2056,7 +2056,7 @@ std::optional<nlohmann::json> fetch_titles(const std::string &form_id, const std
 	(void)out_sheet_id;
 	(void)out_questions;
 	if (out_error)
-		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
+		*out_error = tb_text("Import.TheGoogleAPIIsOnlySupported");
 	return std::nullopt;
 #else
 	const std::string url = "https://forms.googleapis.com/v1/forms/" + url_encode(form_id);
@@ -2075,7 +2075,7 @@ std::optional<nlohmann::json> fetch_titles(const std::string &form_id, const std
 	const nlohmann::json form = nlohmann::json::parse(resp->body, nullptr, false);
 	if (!form.is_object()) {
 		if (out_error)
-			*out_error = "Ungültige JSON-Antwort bei forms.get.";
+			*out_error = tb_text("Import.InvalidJSONResponseFromFormsGet");
 		return std::nullopt;
 	}
 
@@ -2100,7 +2100,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &fo
 	(void)form_id;
 	(void)access_token;
 	if (out_error)
-		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
+		*out_error = tb_text("Import.TheGoogleAPIIsOnlySupported");
 	return std::nullopt;
 #else
 	std::vector<nlohmann::json> all_responses;
@@ -2126,7 +2126,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &fo
 		const nlohmann::json body = nlohmann::json::parse(resp->body, nullptr, false);
 		if (!body.is_object()) {
 			if (out_error)
-				*out_error = "Ungültige JSON-Antwort bei responses.list.";
+				*out_error = tb_text("Import.InvalidJSONResponseFromResponsesList");
 			return std::nullopt;
 		}
 
@@ -2158,7 +2158,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 	(void)access_token;
 	(void)title_map;
 	if (out_error)
-		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
+		*out_error = tb_text("Import.TheGoogleAPIIsOnlySupported");
 	return std::nullopt;
 #else
 	const std::string url =
@@ -2178,14 +2178,14 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 	const nlohmann::json body = nlohmann::json::parse(resp->body, nullptr, false);
 	if (!body.is_object() || !body.contains("values") || !body["values"].is_array()) {
 		if (out_error)
-			*out_error = "Ungueltige Sheets-API-Antwort: kein 'values'-Array.";
+			*out_error = tb_text("Import.InvalidSheetsAPIResponseNoValues");
 		return std::nullopt;
 	}
 
 	const auto &values = body["values"];
 	if (values.empty()) {
 		if (out_error)
-			*out_error = kNoResponsesApiMsg;
+			*out_error = tb_text(kNoResponsesApiMsg);
 		return std::nullopt;
 	}
 
@@ -2193,7 +2193,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 	const auto &header_row = values[0];
 	if (!header_row.is_array()) {
 		if (out_error)
-			*out_error = "Ungueltige Sheets-API-Antwort: Header-Zeile kein Array.";
+			*out_error = tb_text("Import.InvalidSheetsAPIResponseHeaderRow");
 		return std::nullopt;
 	}
 
@@ -2297,7 +2297,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 
 	if (all_responses.empty()) {
 		if (out_error)
-			*out_error = kNoResponsesApiMsg;
+			*out_error = tb_text(kNoResponsesApiMsg);
 		return std::nullopt;
 	}
 
@@ -2310,7 +2310,7 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error, const
 {
 	if (trim_str(form_id).empty()) {
 		if (out_error)
-			*out_error = "Bitte zuerst eine FORM-ID eintragen";
+			*out_error = tb_text("Import.PleaseEnterAFormIDFirst");
 		return std::nullopt;
 	}
 
@@ -2335,14 +2335,13 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error, const
 	}
 	if (!responses) {
 		if (out_error)
-			*out_error =
-				"Keine Antwortquelle: Forms-API blockiert und kein Google-Sheets verknuepft — in Google Forms unter Antworten ein Sheets verknuepfen.";
+			*out_error = tb_text("Import.NoResponseSourceTheFormsAPI");
 		return std::nullopt;
 	}
 
 	if (responses->empty()) {
 		if (out_error)
-			*out_error = kNoResponsesApiMsg;
+			*out_error = tb_text(kNoResponsesApiMsg);
 		return std::nullopt;
 	}
 
@@ -2498,7 +2497,7 @@ ImportError parse_generic_json(std::string_view body, GenericImport &out, std::s
 	const nlohmann::ordered_json root = nlohmann::ordered_json::parse(body, nullptr, false);
 	if (root.is_discarded()) {
 		if (out_error)
-			*out_error = "Ungültiges JSON.";
+			*out_error = tb_text("Import.InvalidJSON");
 		return ImportError::Format;
 	}
 	const nlohmann::ordered_json *list = nullptr;
@@ -2811,18 +2810,18 @@ bool read_local_file(const std::filesystem::path &path, std::string &out, std::s
 	const auto sz = std::filesystem::file_size(path, ec);
 	if (ec) {
 		if (out_error)
-			*out_error = "Datei nicht gefunden: " + path.u8string();
+			*out_error = tb_text("Import.FileNotFound") + path.u8string();
 		return false;
 	}
 	if (sz > kGenericMaxBytes) {
 		if (out_error)
-			*out_error = "Datei zu groß (mehr als 20 MB): " + path.u8string();
+			*out_error = tb_text("Import.FileTooLargeOver20MB") + path.u8string();
 		return false;
 	}
 	std::ifstream in(path, std::ios::binary);
 	if (!in) {
 		if (out_error)
-			*out_error = "Datei konnte nicht gelesen werden: " + path.u8string();
+			*out_error = tb_text("Import.CouldNotReadFile") + path.u8string();
 		return false;
 	}
 	std::ostringstream ss;
@@ -3003,7 +3002,7 @@ ImportError parse_generic(std::string_view body, GenericFormat format, GenericIm
 		return err;
 	if (out.lines.empty()) {
 		if (out_error)
-			*out_error = "Keine Einträge gefunden (" + out.format + ").";
+			*out_error = tb_text("Import.NoEntriesFoundPrefix") + out.format + ").";
 		return ImportError::NoResponses;
 	}
 	return ImportError::None;
@@ -3013,11 +3012,11 @@ ImportError parse_generic_table(const std::vector<std::vector<std::string>> &row
 				std::string *out_error)
 {
 	out = GenericImport{};
-	out.format = "Tabelle";
+	out.format = "Table";
 	table_to_import(rows, true, out);
 	if (out.lines.empty()) {
 		if (out_error)
-			*out_error = "Keine Einträge gefunden (Tabelle ohne Datenzeilen).";
+			*out_error = tb_text("Import.NoEntriesFoundTableWithoutData");
 		return ImportError::NoResponses;
 	}
 	return ImportError::None;
@@ -3139,20 +3138,15 @@ bool is_header_name(std::string_view name)
 // Hinweis, wenn ein Freigabelink statt Daten eine (Login-)Webseite liefert.
 [[maybe_unused]] std::string share_hint(const ShareLink &link)
 {
-	if (link.service == "Google Tabellen")
-		return "Die Google-Tabelle ist nicht öffentlich lesbar. In Google Tabellen „Teilen“ → "
-		       "„Allgemeiner Zugriff: Jeder mit dem Link“ wählen oder „Datei → Freigeben → Im Web "
-		       "veröffentlichen“ nutzen. Private Daten: Apps-Script-Vorlage (siehe README).";
+	if (link.service == "Google Sheets")
+		return tb_text("Import.TheSheetIsNotPublicIn");
 	if (link.service == "Google Docs")
-		return "Das Google-Dokument ist nicht öffentlich lesbar. „Teilen“ → „Allgemeiner Zugriff: Jeder "
-		       "mit dem Link“ wählen oder „Datei → Freigeben → Im Web veröffentlichen“ nutzen.";
+		return tb_text("Import.TheDocumentIsNotPublicChoose");
 	if (link.service == "Google Drive")
-		return "Die Drive-Datei ist nicht für „Jeder mit dem Link“ freigegeben.";
+		return tb_text("Import.TheDriveFileIsNotShared");
 	if (!link.service.empty())
-		return link.service + ": Die Adresse liefert eine Webseite statt Daten. Bitte einen öffentlichen "
-				      "Freigabelink auf die Datei selbst verwenden.";
-	return "Die Adresse liefert eine Webseite (HTML) statt Daten. Erwartet werden JSON, CSV, Excel oder "
-	       "Text; bei Freigabelinks den Download-Link verwenden.";
+		return link.service + tb_text("Import.TheAddressReturnsAWebPage");
+	return tb_text("Import.TheAddressReturnsAWebPage2");
 }
 
 } // namespace
@@ -3197,7 +3191,7 @@ ShareLink resolve_share_link(std::string_view url_in)
 		const std::string base =
 			"https://docs.google.com/" + segs[0] + "/d/" + (published ? "e/" + segs[3] : segs[2]);
 		if (segs[0] == "spreadsheets") {
-			out.service = "Google Tabellen";
+			out.service = "Google Sheets";
 			std::string gid = query_param(query, "gid");
 			if (gid.empty())
 				gid = query_param(fragment, "gid");
@@ -3315,7 +3309,7 @@ std::string read_secret_file(const std::filesystem::path &path, std::string *out
 		return line;
 	}
 	if (out_error)
-		*out_error = "Die Schlüsseldatei ist leer: " + path.u8string();
+		*out_error = tb_text("Import.TheKeyFileIsEmpty") + path.u8string();
 	return "";
 }
 
@@ -3377,7 +3371,7 @@ std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out
 	const std::string url = trim_str(url_in);
 	if (url.empty()) {
 		if (out_error)
-			*out_error = "Bitte zuerst eine URL eintragen.";
+			*out_error = tb_text("Import.PleaseEnterAURLFirst");
 		return std::nullopt;
 	}
 	const std::string lower = utf8_casefold(url);
@@ -3391,23 +3385,20 @@ std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out
 	}
 	if (lower.rfind("http://", 0) != 0 && lower.rfind("https://", 0) != 0) {
 		if (out_error)
-			*out_error = "Nur http://-, https://- und file://-Adressen werden unterstützt.";
+			*out_error = tb_text("Import.OnlyHttpHttpsAndFileAddresses");
 		return std::nullopt;
 	}
 	const ShareLink link = resolve_share_link(url);
 	out.service = link.service;
 	if (link.form_page) {
 		if (out_error)
-			*out_error =
-				"Das ist der Link zum Formular selbst; er liefert keine Antworten. In Google Forms "
-				"unter „Antworten“ → „In Tabellen verknüpfen“ wählen, die Tabelle über „Teilen“ für "
-				"„Jeder mit dem Link“ freigeben und den Tabellen-Link hier eintragen.";
+			*out_error = tb_text("Import.ThisIsTheLinkToThe");
 		return std::nullopt;
 	}
 	const std::string auth = auth_header_line(secret);
 	if (!auth.empty() && utf8_casefold(link.url).rfind("https://", 0) != 0) {
 		if (out_error)
-			*out_error = "Zugangsschlüssel werden nur über https:// gesendet.";
+			*out_error = tb_text("Import.AccessKeysAreOnlySentOver");
 		return std::nullopt;
 	}
 #ifdef _WIN32
@@ -3420,15 +3411,15 @@ std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out
 	if (resp->status == 401 || resp->status == 403) {
 		if (out_error)
 			*out_error = link.service.empty() || link.service == "GitHub"
-					     ? "Zugriff verweigert (HTTP " + std::to_string(resp->status) +
-						       "). Ist die Datei freigegeben, oder braucht der Dienst einen "
-						       "Zugangsschlüssel?"
+					     ? tb_text("Import.AccessDeniedHTTP") + std::to_string(resp->status) +
+						       tb_text("Import.IsTheFileSharedOrDoes")
 					     : share_hint(link);
 		return std::nullopt;
 	}
 	if (resp->status < 200 || resp->status >= 300) {
 		if (out_error)
-			*out_error = "HTTP-Fehler " + std::to_string(resp->status) + " beim Abruf der URL.";
+			*out_error = tb_text("Import.HTTPError") + std::to_string(resp->status) +
+				     tb_text("Import.WhileFetchingTheURL");
 		return std::nullopt;
 	}
 	if (looks_like_html(resp->body)) {
@@ -3442,7 +3433,7 @@ std::optional<FetchedData> fetch_url(const std::string &url_in, std::string *out
 	return out;
 #else
 	if (out_error)
-		*out_error = "URL-Abruf ist nur unter Windows verfügbar.";
+		*out_error = tb_text("Import.FetchingURLsIsOnlyAvailableOn");
 	return std::nullopt;
 #endif
 }

@@ -20,6 +20,7 @@
 #include "widgets/tb-combos.hpp"
 #include "widgets/tb-row-sort.hpp"
 #include "widgets/tb-split.hpp"
+#include "textbox-i18n.hpp"
 
 #include <obs.h>
 
@@ -284,8 +285,8 @@ void CardRowBuilder::build_id_bar()
 
 	auto *id_edit = new QLineEdit(QString::fromUtf8(card.id.c_str()), id_bar);
 	id_edit->setObjectName(QStringLiteral("tbIdValue"));
-	id_edit->setToolTip(QStringLiteral("ID umbenennen (Enter); nur Buchstaben/Zahlen/-/_"));
-	id_edit->setAccessibleName(QStringLiteral("Karten-ID"));
+	id_edit->setToolTip(tbt("Card.RenameIDEnterLettersDigitsAnd"));
+	id_edit->setAccessibleName(tbt("Misc.CardID"));
 	id_edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 	/* ID-Eingabe auf Button-Höhe begrenzen — sonst ragt das Feld über die
 	 * ID-Zeile hinaus und wirkt zu hoch. */
@@ -297,8 +298,8 @@ void CardRowBuilder::build_id_bar()
 	style_toggle_btn->setFixedSize(btn_sz, btn_sz);
 	style_toggle_btn->setIcon(dock->palette_icon("chevron_down.svg"));
 	style_toggle_btn->setIconSize(QSize(18, 18));
-	style_toggle_btn->setToolTip(QStringLiteral("Stil-Optionen einklappen"));
-	style_toggle_btn->setAccessibleName(QStringLiteral("Stil-Optionen einklappen"));
+	style_toggle_btn->setToolTip(tbt("Card.CollapseStyleOptions"));
+	style_toggle_btn->setAccessibleName(tbt("Card.CollapseStyleOptions"));
 	style_toggle_btn->setProperty("class", "iconbtn");
 	style_toggle_btn->setProperty("tbChip", true);
 
@@ -307,8 +308,8 @@ void CardRowBuilder::build_id_bar()
 	dup_btn->setFixedSize(btn_sz, btn_sz);
 	dup_btn->setIcon(dock->palette_icon("copy.svg"));
 	dup_btn->setIconSize(QSize(18, 18));
-	dup_btn->setToolTip(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
-	dup_btn->setAccessibleName(QStringLiteral("Karte duplizieren (neue ID, gleicher Inhalt + Stil)"));
+	dup_btn->setToolTip(tbt("Card.DuplicateCardNewIDSameContent"));
+	dup_btn->setAccessibleName(tbt("Card.DuplicateCardNewIDSameContent"));
 	dup_btn->setProperty("class", "iconbtn");
 	dup_btn->setProperty("tbChip", true);
 
@@ -317,8 +318,8 @@ void CardRowBuilder::build_id_bar()
 	del_btn->setFixedSize(btn_sz, btn_sz);
 	del_btn->setIcon(dock->palette_icon("trash.svg"));
 	del_btn->setIconSize(QSize(18, 18));
-	del_btn->setToolTip(QStringLiteral("Karte löschen"));
-	del_btn->setAccessibleName(QStringLiteral("Karte löschen"));
+	del_btn->setToolTip(tbt("Card.DeleteCard"));
+	del_btn->setAccessibleName(tbt("Card.DeleteCard"));
 	del_btn->setProperty("tbDanger", true);
 	del_btn->setProperty("tbChip", true);
 
@@ -357,7 +358,7 @@ void CardRowBuilder::make_card_callbacks()
 	const std::string card_id = card.id;
 	auto schedule_save = [dock, card_id]() {
 		if (TextboxCard *c = dock->find_card_mut(card_id)) {
-			// Bearbeiten hebt ein vorheriges "Leeren" auf (Quelle zeigt wieder Text).
+			// Bearbeiten hebt ein vorheriges tb_text("Card.Clear") auf (Quelle zeigt wieder Text).
 			c->cleared = false;
 			push_card_live(*c, dock->state_.settings);
 		}
@@ -430,25 +431,24 @@ void CardRowBuilder::build_rows_section()
 	// darf Aus-/Einklappen nicht zurücksetzen (sonst halb leere Box).
 	auto rows_collapsed =
 		std::make_shared<bool>(dock->m_rows_collapsed.value(QString::fromStdString(card_id), false));
-	auto *lbl_rows = make_section_toolbtn(*rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
-							      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN"),
-					      rows_frame);
-	lbl_rows->setToolTip(QStringLiteral("Spezifische CSS-Regeln ein-/ausklappen"));
+	auto *lbl_rows = make_section_toolbtn(
+		*rows_collapsed ? tbt("Card.SpecificRulesCollapsed") : tbt("Card.SpecificRulesExpanded"), rows_frame);
+	lbl_rows->setToolTip(tbt("Card.ShowHideSpecificRules"));
 	lbl_rows->setProperty("tbPill", true); // Figma (SVG): Pill pill_bg, randlos
 	auto *row_add_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_add_btn->setObjectName(QStringLiteral("tbRowAdd"));
 	row_add_btn->setIcon(dock->palette_icon("plus.svg"));
 	row_add_btn->setIconSize(QSize(18, 18));
-	row_add_btn->setToolTip(QStringLiteral("Zeile hinzufügen (max 8)"));
-	row_add_btn->setAccessibleName(QStringLiteral("Zeile hinzufügen (max 8)"));
+	row_add_btn->setToolTip(tbt("Card.AddRowMax8"));
+	row_add_btn->setAccessibleName(tbt("Card.AddRowMax8"));
 	row_add_btn->setProperty("class", "iconbtn");
 	row_add_btn->setProperty("tbChip", true);
 	auto *row_del_btn = new IconSquareButton(btn_sz, rows_frame);
 	row_del_btn->setObjectName(QStringLiteral("tbRowDel"));
 	row_del_btn->setIcon(dock->palette_icon("trash.svg"));
 	row_del_btn->setIconSize(QSize(18, 18));
-	row_del_btn->setToolTip(QStringLiteral("Letzte Zeile entfernen (min 1)"));
-	row_del_btn->setAccessibleName(QStringLiteral("Letzte Zeile entfernen (min 1)"));
+	row_del_btn->setToolTip(tbt("Card.RemoveLastRowMin1"));
+	row_del_btn->setAccessibleName(tbt("Card.RemoveLastRowMin1"));
 	row_del_btn->setProperty("class", "iconbtn");
 	row_del_btn->setProperty("tbDanger", true);
 	row_del_btn->setProperty("tbChip", true);
@@ -467,8 +467,8 @@ void CardRowBuilder::build_rows_section()
 		*rows_collapsed = !*rows_collapsed;
 		dock->m_rows_collapsed[QString::fromStdString(card_id)] = *rows_collapsed;
 		dock->save_collapse_state();
-		const QString title = *rows_collapsed ? QStringLiteral("▶ SPEZIFISCHE CSS-REGELN")
-						      : QStringLiteral("▼ SPEZIFISCHE CSS-REGELN");
+		const QString title = *rows_collapsed ? tbt("Card.SpecificRulesCollapsed")
+						      : tbt("Card.SpecificRulesExpanded");
 		lbl_rows->setText(title);
 		// Karte neu bauen — Item-Höhe folgt dem neuen
 		// sizeHint (versteckte Zeilen allein schrumpfen die Hint nicht).
@@ -527,17 +527,16 @@ void CardRowBuilder::make_row_editor()
 		// kRuleColGap; neben dem SplitHandle per Spacer (Linie mittig im 5er-Widget).
 		row->setSpacing(0);
 		auto *ledit = new QLineEdit(label, card_widget);
-		ledit->setPlaceholderText(QStringLiteral("--zeile-N"));
+		ledit->setPlaceholderText(tbt("Card.RowNamePlaceholder"));
 		ledit->setProperty(kRuleLabelProp, QStringLiteral("rows"));
-		ledit->setToolTip(QStringLiteral(
-			"CSS-Variablenname dieser Zeile (mit -- Präfix). Im gerenderten HTML als var(--…) referenzierbar; leer/ohne -- => --zeile-N."));
+		ledit->setToolTip(tbt("Card.CSSVariableNameOfThisRow"));
 		ledit->setFixedWidth(dock->m_split_rows_px > 0 ? dock->m_split_rows_px : tb_metrics::kRuleLabelW);
 		ledit->setFixedHeight(fh);
 		// Figma: Regel-Name als gerahmter inset-Chip (dock_qss tbChip).
 		ledit->setProperty("tbChip", true);
 		ledit->setProperty("tbRuleChip", true); // Figma: border-Rolle als Fuellung, randlos
 		auto *vedit = new QLineEdit(value, card_widget);
-		vedit->setPlaceholderText(QStringLiteral("Text dieser Zeile"));
+		vedit->setPlaceholderText(tbt("Card.RowTextPlaceholder"));
 		// Figma Group 1 (SVG): Wertfeld 29 hoch wie der Label-Chip (inset_field + accent).
 		vedit->setFixedHeight(fh);
 		vedit->setProperty("tbFieldBar", true);
@@ -732,25 +731,24 @@ void CardRowBuilder::build_css_section()
 	css_bar->setContentsMargins(0, 0, 0, 0);
 	css_bar->setSpacing(tb_metrics::kChipGap); // Ebene 2
 	auto css_collapsed = std::make_shared<bool>(dock->m_css_collapsed.value(QString::fromStdString(card_id), true));
-	auto *lbl_css = make_section_toolbtn(*css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
-							    : QStringLiteral("▼ GENERELLE CSS-REGELN"),
-					     css_frame);
-	lbl_css->setToolTip(QStringLiteral("CSS-Regeln ein-/ausklappen"));
+	auto *lbl_css = make_section_toolbtn(
+		*css_collapsed ? tbt("Card.GeneralRulesCollapsed") : tbt("Card.GeneralRulesExpanded"), css_frame);
+	lbl_css->setToolTip(tbt("Card.ShowHideGeneralRules"));
 	lbl_css->setProperty("tbPill", true); // Figma (SVG): Pill pill_bg, randlos
 	auto *css_add_btn = new IconSquareButton(btn_sz, css_frame);
 	css_add_btn->setObjectName(QStringLiteral("tbCssAdd"));
 	css_add_btn->setIcon(dock->palette_icon("plus.svg"));
 	css_add_btn->setIconSize(QSize(22, 22));
-	css_add_btn->setToolTip(QStringLiteral("CSS-Regel hinzufügen (--variable = wert)"));
-	css_add_btn->setAccessibleName(QStringLiteral("CSS-Regel hinzufügen (--variable = wert)"));
+	css_add_btn->setToolTip(tbt("Card.AddCSSRuleNameValue"));
+	css_add_btn->setAccessibleName(tbt("Card.AddCSSRuleNameValue"));
 	css_add_btn->setProperty("class", "iconbtn");
 	css_add_btn->setProperty("tbChip", true);
 	auto *css_del_btn = new IconSquareButton(btn_sz, css_frame);
 	css_del_btn->setObjectName(QStringLiteral("tbCssDel"));
 	css_del_btn->setIcon(dock->palette_icon("trash.svg"));
 	css_del_btn->setIconSize(QSize(22, 22));
-	css_del_btn->setToolTip(QStringLiteral("Letzte CSS-Regel entfernen"));
-	css_del_btn->setAccessibleName(QStringLiteral("Letzte CSS-Regel entfernen"));
+	css_del_btn->setToolTip(tbt("Card.RemoveLastCSSRule"));
+	css_del_btn->setAccessibleName(tbt("Card.RemoveLastCSSRule"));
 	css_del_btn->setProperty("class", "iconbtn");
 	css_del_btn->setProperty("tbDanger", true);
 	css_del_btn->setProperty("tbChip", true);
@@ -847,8 +845,8 @@ void CardRowBuilder::make_css_state()
 		*css_collapsed = !*css_collapsed;
 		dock->m_css_collapsed[QString::fromStdString(card_id)] = *css_collapsed;
 		dock->save_collapse_state();
-		const QString title = *css_collapsed ? QStringLiteral("▶ GENERELLE CSS-REGELN")
-						     : QStringLiteral("▼ GENERELLE CSS-REGELN");
+		const QString title = *css_collapsed ? tbt("Card.GeneralRulesCollapsed")
+						     : tbt("Card.GeneralRulesExpanded");
 		lbl_css->setText(title);
 		// Collapse/Expand baut die Karte neu auf (sonst halb leere Box).
 		dock->rebuild_deferred(card_id);
@@ -966,7 +964,7 @@ void CardRowBuilder::make_css_value_widget_factory()
 				}};
 		}
 		if (type == QLatin1String("bool")) {
-			auto *cb = new QCheckBox(QStringLiteral("1 = an"), css_frame);
+			auto *cb = new QCheckBox(tbt("Card.BoolOn"), css_frame);
 			cb->setFixedHeight(fh);
 			cb->setChecked(value == QLatin1String("1"));
 			QObject::connect(cb, &QCheckBox::toggled, cb, [on_change](bool) { on_change(); });
@@ -1002,13 +1000,13 @@ void CardRowBuilder::make_css_value_widget_factory()
 			hl->setContentsMargins(0, 0, 0, 0);
 			hl->setSpacing(tb_metrics::kRuleColGap); // Ebene 2 (Feld | Picker)
 			auto *edit = new QLineEdit(value, row);
-			edit->setPlaceholderText(QStringLiteral("Dateiname, Pfad oder URL"));
+			edit->setPlaceholderText(tbt("Card.FilePlaceholder"));
 			edit->setFixedHeight(fh);
 			auto *pick = new IconSquareButton(fh, row);
 			pick->setIcon(dock->palette_icon("download.svg"));
 			pick->setIconSize(QSize(22, 22));
-			pick->setToolTip(QStringLiteral("Animationsdatei auswählen"));
-			pick->setAccessibleName(QStringLiteral("Animationsdatei auswählen"));
+			pick->setToolTip(tbt("Card.ChooseAnimationFile"));
+			pick->setAccessibleName(tbt("Card.ChooseAnimationFile"));
 			pick->setProperty("tbChip", true);
 			hl->addWidget(edit, 1);
 			hl->addWidget(pick);
@@ -1019,10 +1017,8 @@ void CardRowBuilder::make_css_value_widget_factory()
 				const QFileInfo cur_fi(edit->text().trimmed());
 				const QString start_dir = cur_fi.isAbsolute() ? cur_fi.absolutePath() : QString();
 				const QString chosen = QFileDialog::getOpenFileName(
-					dock, QStringLiteral("Animationsdatei wählen"), start_dir,
-					QStringLiteral(
-						"Animationen (*.gif *.webm *.mp4 *.mov *.m4v);;Bilder (*.png *.jpg *.jpeg);;Alle Dateien (*.*)"),
-					nullptr, dialog_options());
+					dock, tbt("Card.ChooseAnimationFile"), start_dir,
+					tbt("Card.AnimationsGifWebmMp4MovM4v"), nullptr, dialog_options());
 				if (!chosen.isEmpty()) {
 					edit->setText(chosen);
 					on_change();
@@ -1033,7 +1029,7 @@ void CardRowBuilder::make_css_value_widget_factory()
 				}};
 		}
 		auto *edit = new QLineEdit(value, css_frame);
-		edit->setPlaceholderText(QStringLiteral("wert"));
+		edit->setPlaceholderText(tbt("Card.RuleValuePlaceholder"));
 		edit->setFixedHeight(fh);
 		QObject::connect(edit, &QLineEdit::textChanged, edit, [on_change](const QString &) { on_change(); });
 		return {edit, [edit]() {
@@ -1061,7 +1057,7 @@ void CardRowBuilder::make_css_row_parts()
 		auto *css_drag = new DragBar(btn_sz, css_frame);
 		css_drag->set_fixed_w(tb_metrics::kDragHandleW); // wie SPEZIFISCHE (Striche fuellen das Widget)
 		css_drag->sorter = css_sorter;
-		css_drag->setToolTip(QStringLiteral("Ziehen: CSS-Regel nach oben oder unten verschieben"));
+		css_drag->setToolTip(tbt("Card.DragToMoveTheCSSRule"));
 		css_drag->row_index_cb = [css_rows, nedit]() {
 			for (size_t i = 0; i < css_rows->size(); ++i)
 				if ((*css_rows)[i].name_edit == nedit)
@@ -1106,44 +1102,44 @@ void CardRowBuilder::make_css_row_parts()
 		// currentIndexChanged statt textActivated — Tastatur
 		// (Down/Up im Dropdown) feuert textActivated nicht, sonst bleibt
 		// das alte Wert-Widget stehen und der Typ wird nicht gespeichert.
-		QObject::connect(
-			tcombo, &QComboBox::currentIndexChanged, css_frame,
-			[css_rows, build_value_widget, collect_css, schedule_save, nedit](int) {
-				// Zeiger-Suche statt captured idx — nach Drag-Tausch ist der
-				// alte Index stale und würde die falsche Zeile neu aufbauen.
-				size_t k = 0;
-				bool found = false;
-				for (; k < css_rows->size(); ++k)
-					if ((*css_rows)[k].name_edit == nedit) {
-						found = true;
-						break;
-					}
-				if (!found)
-					return;
-				CssRuleRow &rr = css_rows->at(k);
-				const QString old = rr.getter();
-				QWidget *oldw = rr.value_widget;
-				QHBoxLayout *lay = rr.row_layout;
-				const int pos = lay ? lay->indexOf(oldw) : -1;
-				auto oc = [collect_css, schedule_save]() {
-					if (collect_css())
-						schedule_save();
-				};
-				auto built2 = build_value_widget(rr.type_combo->currentData().toString(), old, oc);
-				rr.value_widget = built2.first;
-				rr.getter = built2.second;
-				// isHidden statt isVisible: bei ausgeblendetem Dock ist isVisible()
-				// immer false -> neues Wert-Widget blieb nach Reopen versteckt.
-				rr.value_widget->setVisible(!rr.name_edit->isHidden());
-				if (rr.value_widget->inherits("QComboBox"))
-					rr.value_widget->setAccessibleName(
-						QStringLiteral("Wert der CSS-Regel %1").arg(rr.name_edit->text()));
-				if (lay && pos >= 0)
-					lay->insertWidget(pos, built2.first, 1, Qt::AlignVCenter);
-				oldw->deleteLater();
-				// Typwechsel speichern (sonst kam nach Neustart der alte Typ zurueck).
-				oc();
-			});
+		QObject::connect(tcombo, &QComboBox::currentIndexChanged, css_frame,
+				 [css_rows, build_value_widget, collect_css, schedule_save, nedit](int) {
+					 // Zeiger-Suche statt captured idx — nach Drag-Tausch ist der
+					 // alte Index stale und würde die falsche Zeile neu aufbauen.
+					 size_t k = 0;
+					 bool found = false;
+					 for (; k < css_rows->size(); ++k)
+						 if ((*css_rows)[k].name_edit == nedit) {
+							 found = true;
+							 break;
+						 }
+					 if (!found)
+						 return;
+					 CssRuleRow &rr = css_rows->at(k);
+					 const QString old = rr.getter();
+					 QWidget *oldw = rr.value_widget;
+					 QHBoxLayout *lay = rr.row_layout;
+					 const int pos = lay ? lay->indexOf(oldw) : -1;
+					 auto oc = [collect_css, schedule_save]() {
+						 if (collect_css())
+							 schedule_save();
+					 };
+					 auto built2 =
+						 build_value_widget(rr.type_combo->currentData().toString(), old, oc);
+					 rr.value_widget = built2.first;
+					 rr.getter = built2.second;
+					 // isHidden statt isVisible: bei ausgeblendetem Dock ist isVisible()
+					 // immer false -> neues Wert-Widget blieb nach Reopen versteckt.
+					 rr.value_widget->setVisible(!rr.name_edit->isHidden());
+					 if (rr.value_widget->inherits("QComboBox"))
+						 rr.value_widget->setAccessibleName(
+							 tbt("Card.ValueOfCSSRule").arg(rr.name_edit->text()));
+					 if (lay && pos >= 0)
+						 lay->insertWidget(pos, built2.first, 1, Qt::AlignVCenter);
+					 oldw->deleteLater();
+					 // Typwechsel speichern (sonst kam nach Neustart der alte Typ zurueck).
+					 oc();
+				 });
 	};
 
 	ctx_->make_css_drag_bar = make_css_drag_bar;
@@ -1173,7 +1169,7 @@ void CardRowBuilder::make_css_rule_row_factory()
 		// Typ | Striche je kRuleColGap sichtbar, neben dem SplitHandle per Spacer.
 		row->setSpacing(0);
 		auto *nedit = new QLineEdit(name, css_frame);
-		nedit->setPlaceholderText(QStringLiteral("--variable"));
+		nedit->setPlaceholderText(tbt("Card.RuleNamePlaceholder"));
 		nedit->setProperty(kRuleLabelProp, QStringLiteral("css"));
 		// Festes Name-Feld — bei Typwechsel (0-255 -> px -> 0-255)
 		// darf sich das Feld nie mitumstellen; alle Zeilen bekommen exakt
@@ -1188,7 +1184,7 @@ void CardRowBuilder::make_css_rule_row_factory()
 		comp->setCaseSensitivity(Qt::CaseInsensitive);
 		tb_style_completer_popup(comp, dock->profil_select_);
 		nedit->setCompleter(comp);
-		nedit->setAccessibleName(QStringLiteral("Name der CSS-Regel %1").arg(name));
+		nedit->setAccessibleName(tbt("Card.NameOfCSSRule").arg(name));
 		auto *tcombo = new QComboBox(css_frame);
 		tcombo->setSizeAdjustPolicy(
 			QComboBox::AdjustToMinimumContentsLengthWithIcon); // AdjustToContents machte Min-Breite = sizeHint -> Overflow
@@ -1202,16 +1198,15 @@ void CardRowBuilder::make_css_rule_row_factory()
 		tcombo->setFixedWidth(dock->fontMetrics().horizontalAdvance(QStringLiteral("0-255")) +
 				      dock->fontMetrics().averageCharWidth() + 18);
 		tcombo->setFixedHeight(fh);
-		tcombo->setToolTip(QStringLiteral(
-			"Wert-Eingarte: Text, Zahl 0-255 (Regler), HEX (Farbpicker), px (Dropdown), Bool, Enum (Dropdown), Datei (Picker)"));
-		tcombo->setAccessibleName(QStringLiteral("Typ der CSS-Regel %1").arg(name));
-		tcombo->addItem(QStringLiteral("Text"), QStringLiteral("text"));
+		tcombo->setToolTip(tbt("Card.RuleTypeTooltip"));
+		tcombo->setAccessibleName(tbt("Card.TypeOfCSSRule").arg(name));
+		tcombo->addItem(tbt("Card.TypeText"), QStringLiteral("text"));
 		tcombo->addItem(QStringLiteral("0-255"), QStringLiteral("num"));
 		tcombo->addItem(QStringLiteral("HEX"), QStringLiteral("hex"));
 		tcombo->addItem(QStringLiteral("px"), QStringLiteral("px"));
 		tcombo->addItem(QStringLiteral("Bool"), QStringLiteral("bool"));
 		tcombo->addItem(QStringLiteral("Enum"), QStringLiteral("enum"));
-		tcombo->addItem(QStringLiteral("Datei"), QStringLiteral("file"));
+		tcombo->addItem(tbt("Card.File"), QStringLiteral("file"));
 		const int ti = tcombo->findData(type);
 		tcombo->setCurrentIndex(ti >= 0 ? ti : 0);
 		new TbComboPopupFit(tcombo); // Popup so breit wie die Eintraege (nicht elidiert)
@@ -1227,7 +1222,7 @@ void CardRowBuilder::make_css_rule_row_factory()
 		auto built = build_value_widget(tcombo->currentData().toString(), value, onchange);
 		r.value_widget = built.first;
 		if (r.value_widget && r.value_widget->inherits("QComboBox"))
-			r.value_widget->setAccessibleName(QStringLiteral("Wert der CSS-Regel %1").arg(name));
+			r.value_widget->setAccessibleName(tbt("Card.ValueOfCSSRule").arg(name));
 		r.getter = built.second;
 		if (*css_collapsed) {
 			r.name_edit->hide();
@@ -1446,13 +1441,11 @@ void CardRowBuilder::build_template_group()
 	// klassischer Weg (template_id leer); einfacher Name = Vorlagen-Ordner;
 	// voller Pfad = direkte .html-Datei anywhere. Wechsel -> write_card neu +
 	// Browser-Source-Reload (Document-Neuerstellung), gequetscht per Timer.
-	auto *tpl_grp = new HandleLineGroupBox(QStringLiteral("VORLAGE"), style_section);
+	auto *tpl_grp = new HandleLineGroupBox(tbt("Card.TemplateLabel"), style_section);
 	// Figma: die Box SELBST ist die inset-Bar (367×51): Label oben innen,
 	// darunter Feld + Download-Chip — keine zusaetzliche Kopfzeilen-Bar.
 	tpl_grp->setProperty("tbNoHeaderBar", true);
-	tpl_grp->setToolTip(
-		QStringLiteral("Pfad zur Vorlagen-HTML. Leer = index.html (classic). Einfacher Name (z.B. minimal) = "
-			       "Vorlagen-Ordner; voller Pfad = direkte Datei. Ordner-Icon wählt eine .html."));
+	tpl_grp->setToolTip(tbt("Card.TemplateTooltip"));
 	tpl_grp->setAttribute(Qt::WA_StyledBackground, true);
 	// VORLAGE-Frame = card_bg + chip_border, Radius 4. Ebene 2 — der
 	// Titel ist das erste Element: Frame-Rand -> Titel-Schrift (sichtbare Ink-
@@ -1461,7 +1454,7 @@ void CardRowBuilder::build_template_group()
 	// Font-Metriken (Titel-Rect beginnt an der Innenkante, Text oben ausgerichtet).
 	tpl_grp->ensurePolished();
 	const QFontMetrics tpl_fm(tpl_grp->font());
-	const QRect tpl_ink = tpl_fm.tightBoundingRect(QStringLiteral("VORLAGE"));
+	const QRect tpl_ink = tpl_fm.tightBoundingRect(tbt("Card.TemplateLabel"));
 	const int tpl_ink_top = std::max(0, tpl_fm.ascent() + tpl_ink.top()); // Ink-Oberkante im Titel-Rect
 	const int tpl_title_top = std::max(0, tb_metrics::kSpaceSection - tpl_ink_top);
 	// Versalien enden auf der Zeile ueber der Baseline (Baseline = Titel-Oberkante + ascent).
@@ -1484,7 +1477,7 @@ void CardRowBuilder::build_template_group()
 	tpl_row->setSpacing(tb_metrics::kGroupRowGap); // Ebene 2 — Feld | Download-Chip
 	auto *tpl_edit = new QLineEdit(style_section);
 	tpl_edit->setObjectName(QStringLiteral("tbTemplatePath"));
-	tpl_edit->setPlaceholderText(QStringLiteral("index.html (leer = classic) oder Pfad zur Vorlage"));
+	tpl_edit->setPlaceholderText(tbt("Card.TemplatePlaceholder"));
 	tpl_edit->setToolTip(tpl_grp->toolTip());
 	tpl_edit->setFixedHeight(fh);
 	tpl_edit->setProperty("tbInBar", true); // Figma: randlos in der VORLAGE-inset-Bar
@@ -1495,14 +1488,13 @@ void CardRowBuilder::build_template_group()
 	tpl_edit->setText(normalize_template_id(QString::fromUtf8(card.template_id.c_str())));
 	// ToolTip zeigt immer den vollen Pfad (unabhängig von der Anzeige)
 	tpl_edit->setToolTip(QString::fromUtf8(card.template_id.c_str()));
-	tpl_edit->setAccessibleName(
-		QStringLiteral("Vorlagenpfad der Karte %1").arg(QString::fromUtf8(card.id.c_str())));
+	tpl_edit->setAccessibleName(tbt("Card.TemplatePathOfCard").arg(QString::fromUtf8(card.id.c_str())));
 	auto *tpl_pick = new IconSquareButton(btn_sz, style_section);
 	tpl_pick->setObjectName(QStringLiteral("tbTemplatePick"));
 	tpl_pick->setIcon(dock->palette_icon("download.svg"));
 	tpl_pick->setIconSize(QSize(22, 22));
-	tpl_pick->setToolTip(QStringLiteral("Vorlagen-Datei (.html) auswählen"));
-	tpl_pick->setAccessibleName(QStringLiteral("Vorlagen-Datei (.html) auswählen"));
+	tpl_pick->setToolTip(tbt("Card.ChooseTemplateFileHtml"));
+	tpl_pick->setAccessibleName(tbt("Card.ChooseTemplateFileHtml"));
 	tpl_pick->setProperty("class", "iconbtn");
 	tpl_pick->setProperty("tbChip", true);
 	tpl_row->addWidget(tpl_edit, 1);
@@ -1546,7 +1538,7 @@ void CardRowBuilder::build_template_group()
 	inner_layout->addWidget(style_section);
 	if (style_collapsed) {
 		style_toggle_btn->setIcon(dock->palette_icon("chevron_right.svg"));
-		style_toggle_btn->setToolTip(QStringLiteral("Stil-Optionen ausklappen"));
+		style_toggle_btn->setToolTip(tbt("Card.ExpandStyleOptions"));
 	}
 
 	QObject::connect(style_toggle_btn, &QPushButton::clicked, dock,
@@ -1560,8 +1552,8 @@ void CardRowBuilder::build_template_group()
 				 dock->save_collapse_state();
 				 style_toggle_btn->setIcon(
 					 dock->palette_icon(expand ? "chevron_down.svg" : "chevron_right.svg"));
-				 style_toggle_btn->setToolTip(expand ? QStringLiteral("Stil-Optionen einklappen")
-								     : QStringLiteral("Stil-Optionen ausklappen"));
+				 style_toggle_btn->setToolTip(expand ? tbt("Card.CollapseStyleOptions")
+								     : tbt("Card.ExpandStyleOptions"));
 				 refresh_item();
 			 });
 
@@ -1583,16 +1575,15 @@ void CardRowBuilder::build_actions()
 	actions_layout->setContentsMargins(0, 0, 0, 0);
 	actions_layout->setSpacing(tb_metrics::kActionGap); // Ebene 1 — beide Buttons 50/50
 
-	auto *to_scene_btn = new QPushButton(QStringLiteral("Zu Szene"), card_widget);
+	auto *to_scene_btn = new QPushButton(tbt("Card.ToScene"), card_widget);
 	to_scene_btn->setObjectName(QStringLiteral("tbBtnGreen"));
 	to_scene_btn->setFixedHeight(fh); // so hoch wie Felder und Chips
-	to_scene_btn->setToolTip(
-		QStringLiteral("Karte als Text-Quelle in die aktuelle Szene legen oder aktualisieren"));
+	to_scene_btn->setToolTip(tbt("Card.AddTheCardToTheCurrent"));
 
-	auto *clear_src_btn = new QPushButton(QStringLiteral("Leeren"), card_widget);
+	auto *clear_src_btn = new QPushButton(tbt("Card.Clear"), card_widget);
 	clear_src_btn->setObjectName(QStringLiteral("tbBtnRed"));
 	clear_src_btn->setFixedHeight(fh);
-	clear_src_btn->setToolTip(QStringLiteral("Text der Quelle auf leer setzen — die Quelle bleibt in der Szene"));
+	clear_src_btn->setToolTip(tbt("Card.ClearTheTextTheSourceStays"));
 	clear_src_btn->setProperty("tbDanger", true);
 	{
 		/* dock_qss begrenzt QPushButton auf die Bar-Hoehe (max-height) —
@@ -1641,9 +1632,9 @@ void CardRowBuilder::build_actions()
 			 });
 	QObject::connect(tpl_pick, &QPushButton::clicked, dock, [dock, card_id, tpl_edit]() {
 		const QString start = QString::fromUtf8(textbox_html::templates_dir().c_str());
-		const QString chosen = QFileDialog::getOpenFileName(
-			dock, QStringLiteral("Vorlage wählen"), start,
-			QStringLiteral("Vorlagen (*.html);;Alle Dateien (*.*)"), nullptr, dialog_options());
+		const QString chosen = QFileDialog::getOpenFileName(dock, tbt("Card.ChooseTemplate"), start,
+								    tbt("Card.TemplatesHtmlAllFiles"), nullptr,
+								    dialog_options());
 		if (!chosen.isEmpty()) {
 			// Picker: absoluten Pfad im Vorlagen-Ordner auf einfachen Namen normalisieren
 			const QString normalized = normalize_template_id(chosen);
@@ -1656,26 +1647,25 @@ void CardRowBuilder::build_actions()
 	QObject::connect(to_scene_btn, &QPushButton::clicked, dock, [dock, card_id]() {
 		if (TextboxCard *c = dock->find_card_mut(card_id)) {
 			// Abgelehnt wird vor jeder Zustandsaenderung: sonst hoebe ein nicht
-			// ausgefuehrtes "Zu Szene" das "Leeren" auf. Das Erfolgs-Log schreibt
+			// ausgefuehrtes tb_text("Card.ToScene") das tb_text("Card.Clear") auf. Das Erfolgs-Log schreibt
 			// send_to_current_scene selbst (mit Szenenname).
 			if (textbox_scene::name_taken_by_foreign(card_id)) {
 				blog(LOG_INFO,
-				     "[textbox] Zu Szene für Karte '%s' abgelehnt: Name gehört einer fremden Quelle",
+				     "[textbox] To scene refused for card '%s': name belongs to another source",
 				     card_id.c_str());
 				dock->set_dock_status(
-					QStringLiteral("„%1“ ist eine andere OBS-Quelle – nicht verändert")
+					tbt("Card.IsAnotherOBSSourceNotChanged")
 						.arg(QString::fromStdString(textbox_scene::source_name(card_id))),
 					true);
 				return;
 			}
-			// Explizites Senden hebt ein vorheriges "Leeren" auf und blendet das Item ein.
+			// Explizites Senden hebt ein vorheriges tb_text("Card.Clear") auf und blendet das Item ein.
 			if (c->cleared) {
 				c->cleared = false;
 				dock->save_state();
 			}
 			if (!textbox_scene::send_to_current_scene(*c, dock->state_.settings, true))
-				blog(LOG_INFO, "[textbox] Karte '%s' nicht an die aktuelle Szene gesendet",
-				     card_id.c_str());
+				blog(LOG_INFO, "[textbox] Card '%s' not sent to the current scene", card_id.c_str());
 			else
 				dock->record_card_scenes(card_id);
 		}
@@ -1685,7 +1675,7 @@ void CardRowBuilder::build_actions()
 		if (TextboxCard *c = dock->find_card_mut(card_id)) {
 			dock->capture_undo_snapshot(); // Undo stellt den Text wieder her
 			// Persistent leeren: Szenenwechsel, Neustart, Reload und Heal schreiben
-			// die Quelle leer, bis "Zu Szene" oder eine Bearbeitung kommt.
+			// die Quelle leer, bis tb_text("Card.ToScene") oder eine Bearbeitung kommt.
 			c->cleared = true;
 			dock->save_state();
 			textbox_scene::update_everywhere(*c, true, dock->state_.settings);
@@ -1759,7 +1749,7 @@ void CardRowBuilder::wire_card_buttons()
 		// neu angelegte Quelle hieße "Textbox X 2" — ID daher nicht übernehmen.
 		if (textbox_scene::name_taken_by_foreign(new_id)) {
 			id_edit->setText(QString::fromUtf8(card_id.c_str()));
-			dock->set_dock_status(QStringLiteral("„%1“ ist eine andere OBS-Quelle – ID nicht geändert")
+			dock->set_dock_status(tbt("Card.IsAnotherOBSSourceIDNot")
 						      .arg(QString::fromStdString(textbox_scene::source_name(new_id))),
 					      true);
 			return;

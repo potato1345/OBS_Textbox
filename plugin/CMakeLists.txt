@@ -95,6 +95,7 @@ target_sources(
     src/textbox-jobs.cpp
     src/textbox-profiles.hpp
     src/textbox-state.hpp
+    src/textbox-i18n.hpp
     src/textbox-state.cpp
     src/textbox-textfmt.hpp
     src/textbox-html.hpp
@@ -348,3 +349,20 @@ if(MSVC)
     endif()
   endforeach()
 endif()
+
+# Unit tests run without OBS: UI texts come from the German locale file, so the
+# tests also check that de-DE.ini keeps every key.
+foreach(
+  _tb_test
+  textbox-tests
+  textbox-import-tests
+  textbox-ai-tests
+  textbox-html-integration-tests
+  test-textbox-html
+  test-textbox-templates
+  textbox-dock-logic-tests
+)
+  if(TARGET ${_tb_test})
+    target_compile_definitions(${_tb_test} PRIVATE TB_LOCALE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/data/locale/de-DE.ini")
+  endif()
+endforeach()

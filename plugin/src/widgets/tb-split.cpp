@@ -4,6 +4,7 @@
 
 #include "tb-split.hpp"
 #include "../textbox-palette.hpp"
+#include "../textbox-i18n.hpp"
 
 #include <QLayout>
 #include <QMouseEvent>
@@ -30,8 +31,8 @@ SplitHandle::SplitHandle(int h, QWidget *parent, std::function<int()> getter, st
 	 * Handle die durchgehende Idle-Linie des Section-Frames. */
 	setAutoFillBackground(false);
 	setCursor(Qt::SizeHorCursor);
-	setToolTip(QStringLiteral("Ziehen: Breite des linken Feldes anpassen"));
-	setAccessibleName(QStringLiteral("Breite-Anfasser links"));
+	setToolTip(tbt("Widget.DragToResizeTheLeftField"));
+	setAccessibleName(tbt("Widget.LeftWidthHandle"));
 	/* Marker — der Section-Frame findet seine Handles per
 	 * Property (findChildren<T> setzt Q_OBJECT voraus, das SplitHandle hat
 	 * keines). Reines Paint-Mittel, keine Layout-/Interaktions-Aenderung. */

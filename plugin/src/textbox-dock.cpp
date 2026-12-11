@@ -32,6 +32,7 @@
 #include "widgets/tb-panels.hpp"
 #include "widgets/tb-row-sort.hpp"
 #include "widgets/tb-split.hpp"
+#include "textbox-i18n.hpp"
 
 #include <obs.h>
 
@@ -154,7 +155,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 			const auto u8 = icons_dir.u8string();
 			icon_dir_ = QString::fromUtf8(u8.data(), static_cast<int>(u8.size()));
 		} else {
-			blog(LOG_WARNING, "[textbox] Icons konnten nicht geschrieben werden: %s", icon_err.c_str());
+			blog(LOG_WARNING, "[textbox] Could not write icons: %s", icon_err.c_str());
 		}
 	}
 
@@ -178,7 +179,7 @@ TextboxDock::TextboxDock(const std::string &state_path, QWidget *parent) : QFram
 
 	rebuild_rows();
 
-	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "Dock geöffnet/registriert");
+	tb_event_log(tb_event_log_dir_from_state_path(state_path_), "dock opened/registered");
 
 	// Der Start-Reload (Karten-HTML aus Zustand + Vorlagen neu erzeugen,
 	// Browser-Dokumente neu laden) läuft in ensure_card_sources() bei
@@ -207,7 +208,7 @@ QVBoxLayout *TextboxDock::build_scroll_viewport()
 	// Sichtbare Scrollbar — nur die Boxen scrollen, Leisten fest.
 	dock_scroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 	dock_scroll_->verticalScrollBar()->setMaximumWidth(12);
-	dock_scroll_->setAccessibleName(QStringLiteral("Dock-Scrollbereich"));
+	dock_scroll_->setAccessibleName(tbt("Misc.DockScrollArea"));
 
 	auto *root_layout = new QVBoxLayout(this);
 	root_layout->setContentsMargins(0, 0, 0, 0);
@@ -299,8 +300,8 @@ void TextboxDock::build_header_band(QVBoxLayout *root_layout)
 	profil_del_btn_->setObjectName(QStringLiteral("tbProfilDelBtn"));
 	profil_del_btn_->setIcon(palette_icon("trash.svg"));
 	profil_del_btn_->setIconSize(QSize(18, 18));
-	profil_del_btn_->setToolTip(QStringLiteral("Gewähltes Schnell-Profil löschen"));
-	profil_del_btn_->setAccessibleName(QStringLiteral("Gewähltes Schnell-Profil löschen"));
+	profil_del_btn_->setToolTip(tbt("Dock.DeleteSelectedQuickProfile"));
+	profil_del_btn_->setAccessibleName(tbt("Dock.DeleteSelectedQuickProfile"));
 	profil_del_btn_->setEnabled(false);
 	profil_del_btn_->setProperty("class", "iconbtn");
 	profil_del_btn_->setProperty("tbDanger", true);
@@ -335,9 +336,8 @@ void TextboxDock::build_profile_combo(QWidget *tbTopRow, int tb_btn_sz)
 		QComboBox::AdjustToMinimumContentsLengthWithIcon); // Combo darf die Top-Row nicht ueber den Viewport druecken
 	profil_select_->setSizePolicy(QSizePolicy::Expanding,
 				      QSizePolicy::Fixed); // füllt die Top-Row bis zum Karten-Rand
-	profil_select_->setAccessibleName(QStringLiteral("Schnellprofil-Wahl"));
-	profil_select_->setToolTip(
-		QStringLiteral("Schnellprofile-Liste (gespeicherte Karten-Sets, nicht Kartenfarben)"));
+	profil_select_->setAccessibleName(tbt("Misc.QuickProfileSelection"));
+	profil_select_->setToolTip(tbt("Dock.QuickProfilesSavedCardSets"));
 	// Combo-Text vollständig. Popup-Zeilen und -Abstaende bleiben beim OBS-Theme
 	// (wie native Drop-downs); das Karten-Suche-Popup misst sie hier ab.
 	profil_select_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"));
@@ -347,10 +347,9 @@ void TextboxDock::build_profile_combo(QWidget *tbTopRow, int tb_btn_sz)
 		tb_style_completer_popup(c, profil_select_);
 	}
 	if (profil_select_->lineEdit()) {
-		profil_select_->lineEdit()->setPlaceholderText(QStringLiteral("Schnellprofil suchen…"));
-		profil_select_->lineEdit()->setAccessibleName(QStringLiteral("Schnellprofil-Wahl"));
-		profil_select_->lineEdit()->setToolTip(
-			QStringLiteral("Schnellprofile-Liste (gespeicherte Karten-Sets, nicht Kartenfarben)"));
+		profil_select_->lineEdit()->setPlaceholderText(tbt("Dock.SearchProfilePlaceholder"));
+		profil_select_->lineEdit()->setAccessibleName(tbt("Misc.QuickProfileSelection"));
+		profil_select_->lineEdit()->setToolTip(tbt("Dock.QuickProfilesSavedCardSets"));
 	}
 }
 
@@ -366,7 +365,7 @@ void TextboxDock::build_card_search(QWidget *tbTopRow, int tb_btn_sz)
 	card_search_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); // wie profil_select_
 	card_search_->setSizePolicy(QSizePolicy::Expanding,
 				    QSizePolicy::Fixed); // füllt die Top-Row bis zum Karten-Rand
-	card_search_->setAccessibleName(QStringLiteral("Karten-Suche"));
+	card_search_->setAccessibleName(tbt("Misc.CardSearch"));
 	// Combo-Text vollständig: Padding anpassen gegen Text-Cut unten.
 	card_search_->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 8px; }"));
 	if (QCompleter *c = card_search_->completer()) {
@@ -378,15 +377,14 @@ void TextboxDock::build_card_search(QWidget *tbTopRow, int tb_btn_sz)
 		card_search_->lineEdit()->setCompleter(nullptr);
 	}
 	if (card_search_->lineEdit()) {
-		card_search_->lineEdit()->setPlaceholderText(QStringLiteral("Karte suchen…"));
-		card_search_->lineEdit()->setAccessibleName(QStringLiteral("Karten-Suche"));
+		card_search_->lineEdit()->setPlaceholderText(tbt("Dock.SearchCardPlaceholder"));
+		card_search_->lineEdit()->setAccessibleName(tbt("Misc.CardSearch"));
 	}
 	{
 		auto *order_view = new SearchReorderView();
 		order_view->setUniformItemSizes(true);
 		order_view->setSelectionBehavior(QAbstractItemView::SelectRows);
-		order_view->setAccessibleName(
-			QStringLiteral("Kartenreihenfolge — Listeneinträge ziehen zum Verschieben"));
+		order_view->setAccessibleName(tbt("Dock.CardOrderDragEntriesToReorder"));
 		// Zeilen wie im nativen Drop-down der Profil-Combo (vom OBS-Theme gestylt):
 		// gleiche Hoehe und Einzuege in jeder Dichte.
 		order_view->native_row_cb = [this]() {
@@ -436,8 +434,8 @@ void TextboxDock::build_dock_status(QWidget *tbTopRow, QVBoxLayout *tb_layout)
 	dock_status_close_->setObjectName(QStringLiteral("tbDockStatusClose"));
 	dock_status_close_->setIcon(palette_icon("close.svg"));
 	dock_status_close_->setIconSize(QSize(12, 12));
-	dock_status_close_->setToolTip(QStringLiteral("Meldung schließen"));
-	dock_status_close_->setAccessibleName(QStringLiteral("Meldung schließen"));
+	dock_status_close_->setToolTip(tbt("Dock.CloseMessage"));
+	dock_status_close_->setAccessibleName(tbt("Dock.CloseMessage"));
 	dock_status_close_->setProperty("tbFlat", true); // Figma: randlose Glyphe
 	dock_status_close_->setVisible(false);
 	connect(dock_status_close_, &QPushButton::clicked, this, [this]() {
@@ -609,26 +607,23 @@ TextboxDock::ToolbarButtons TextboxDock::build_toolbar_band(QVBoxLayout *root_la
 		return btn;
 	};
 
-	auto *tool_add = make_tool_btn(QStringLiteral("tbToolAdd"), "plus.svg", QStringLiteral("Neue Karte"));
+	auto *tool_add = make_tool_btn(QStringLiteral("tbToolAdd"), "plus.svg", tbt("Dock.NewCard"));
 	// Kompakter Button für einstufiges Rückgängig (Undo)
-	auto *tool_undo = new QPushButton(QStringLiteral("↶ Rückgängig"), content);
+	auto *tool_undo = new QPushButton(tbt("Dock.Undo"), content);
 	tool_undo->setObjectName(QStringLiteral("tbToolUndo"));
 	// Gleiche Höhe wie alle Inputs/Buttons. Guard: die QSS-min/max-height
 	// (Chip-Regel) setzte live max 22 < min 29 — QLayout zentrierte den Chip dann
 	// 3 px tiefer als „+"/Import/Zahnrad (beruehrte die Band-Unterkante).
 	new FixedHeightGuard(tool_undo, tb_bar_h(this));
 	tool_undo->setMinimumWidth(tb_metrics::kUndoW); // Figma Group 1 (SVG): 90 breit
-	tool_undo->setToolTip(QStringLiteral("Letzte destruktive Aktion rückgängig machen (Strg+Z)"));
+	tool_undo->setToolTip(tbt("Dock.UndoTheLastDestructiveActionCtrl"));
 	tool_undo->setEnabled(state_.undo_available());
 	undo_btn_ = tool_undo;
 
-	auto *tool_import = make_tool_btn(QStringLiteral("tbToolImport"), "download.svg",
-					  QStringLiteral("AI-Import / Datei-Import (CSV, XLSX, ZIP, Google)"));
+	auto *tool_import = make_tool_btn(QStringLiteral("tbToolImport"), "download.svg", tbt("Dock.ImportTooltip"));
 	/* Zahnrad öffnet direkt das Einstellungen-Fenster (kein QMenu);
 	 * Schnell-Profile, Vorlagen und Backup/Restore liegen dort als Tabs. */
-	auto *tool_settings =
-		make_tool_btn(QStringLiteral("tbToolSettings"), "cogs.svg",
-			      QStringLiteral("Einstellungen (Vorlagen, Farbprofile, Schnell-Profile, Backup)"));
+	auto *tool_settings = make_tool_btn(QStringLiteral("tbToolSettings"), "cogs.svg", tbt("Settings.Title"));
 
 	// Figma (Pixel-Messung): ALLE Footer-Elemente sind gerahmte inset-
 	// Chips (Radius 6) direkt auf dem Panel-Grund — keine gemeinsame Footer-Bar.
@@ -667,8 +662,7 @@ void TextboxDock::wire_undo(QPushButton *tool_undo)
 		// Undo verfällt, statt diese Bearbeitung mit zurückzudrehen.
 		if (state_.undo_invalidate_if_stale()) {
 			tool_undo->setEnabled(false);
-			set_dock_status(
-				QStringLiteral("Rückgängig nicht mehr möglich: seitdem wurde weiter bearbeitet"), true);
+			set_dock_status(tbt("Dock.UndoNoLongerPossibleCardsWere"), true);
 			return;
 		}
 		std::vector<std::string> prev_ids;
@@ -696,7 +690,7 @@ void TextboxDock::wire_undo(QPushButton *tool_undo)
 			live_ids.push_back(c.id);
 		textbox_html::prune_orphan_card_html(live_ids);
 		tool_undo->setEnabled(false);
-		set_dock_status(QStringLiteral("Vorheriger Zustand wiederhergestellt"), false);
+		set_dock_status(tbt("Dock.PreviousStateRestored"), false);
 	};
 
 	auto *undo_shortcut = new QShortcut(QKeySequence::Undo, this);
@@ -720,7 +714,7 @@ void TextboxDock::wire_header_signals()
 	if (profil_select_->lineEdit()) {
 		connect(profil_select_->lineEdit(), &QLineEdit::returnPressed, this, [this]() {
 			const QString query = profil_select_->currentText().trimmed();
-			if (query.isEmpty() || query == QStringLiteral("(keines)"))
+			if (query.isEmpty() || query == tbt("Dock.None"))
 				return;
 			for (const auto &qp : state_.quick_profiles) {
 				if (QString::fromUtf8(qp.name.c_str()).compare(query, Qt::CaseInsensitive) == 0) {
@@ -746,7 +740,7 @@ void TextboxDock::wire_header_signals()
 				state_.active_profile.clear();
 			save_state();
 			refresh_top_row();
-			const QString msg = QStringLiteral("Schnell-Profil gelöscht: %1").arg(prof_name);
+			const QString msg = tbt("Dock.QuickProfileDeleted").arg(prof_name);
 			set_dock_status(msg, false);
 		}
 	});
@@ -795,7 +789,7 @@ void TextboxDock::wire_header_signals()
 			} else {
 				// Ohne Treffer sichtbares Feedback — sonst bliebe die
 				// alte Statusmeldung stehen.
-				set_dock_status(QStringLiteral("Keine Karte gefunden für „%1“").arg(query), true);
+				set_dock_status(tbt("Dock.NoCardFoundFor").arg(query), true);
 			}
 		});
 	}
@@ -819,7 +813,7 @@ void TextboxDock::load_state_with_recovery()
 	// Nur fürs Log vereinheitlicht (wie der Prompt-Pfad): obs_module_config_path
 	// mischt "\" und "/". state_path_ selbst bleibt unverändert.
 	const std::string shown_path = std::filesystem::u8path(state_path_).make_preferred().u8string();
-	blog(LOG_INFO, "[textbox] Zustand geladen (%zu Karten, Datei: %s)", state_.cards.size(), shown_path.c_str());
+	blog(LOG_INFO, "[textbox] State loaded (%zu cards, file: %s)", state_.cards.size(), shown_path.c_str());
 
 	// Beschädigte Datei (Ladefehler) oder 0 Karten aus einer nicht-leeren Datei
 	// ohne gültige "cards"-Liste: Datei unverändert als .corrupt-<Zeit> sichern
@@ -842,12 +836,12 @@ void TextboxDock::load_state_with_recovery()
 		std::filesystem::copy_file(std::filesystem::u8path(state_path_), std::filesystem::u8path(dst),
 					   std::filesystem::copy_options::overwrite_existing, ec);
 		if (ec) {
-			blog(LOG_WARNING, "[textbox] Beschädigten Zustand sichern fehlgeschlagen (%s): %s", dst.c_str(),
+			blog(LOG_WARNING, "[textbox] Backing up damaged state failed (%s): %s", dst.c_str(),
 			     ec.message().c_str());
 		} else {
 			corrupt_copy = QString::fromUtf8(std::filesystem::u8path(dst).filename().u8string().c_str());
-			blog(LOG_WARNING, "[textbox] Zustand nicht lesbar (%s) — Datei gesichert als %s",
-			     err.empty() ? "keine Kartenliste" : err.c_str(), dst.c_str());
+			blog(LOG_WARNING, "[textbox] State unreadable (%s); file saved as %s",
+			     err.empty() ? "no card list" : err.c_str(), dst.c_str());
 		}
 	}
 
@@ -858,8 +852,8 @@ void TextboxDock::load_state_with_recovery()
 		if (bak_err.empty() && !bak.cards.empty()) {
 			state_ = std::move(bak);
 			recovered_from_bak = true;
-			blog(LOG_WARNING, "[textbox] Vorversion aus %s.bak geladen (%zu Karten)", state_path_.c_str(),
-			     state_.cards.size());
+			blog(LOG_WARNING, "[textbox] Loaded previous version from %s.bak (%zu cards)",
+			     state_path_.c_str(), state_.cards.size());
 		}
 	}
 
@@ -871,32 +865,29 @@ void TextboxDock::load_state_with_recovery()
 			live_ids.push_back(c.id);
 		const std::size_t pruned = textbox_html::prune_orphan_card_html(live_ids);
 		if (pruned > 0)
-			blog(LOG_INFO, "[textbox] %zu Orphan-Karten-HTML gelöscht", pruned);
+			blog(LOG_INFO, "[textbox] Deleted %zu orphaned card HTML files", pruned);
 	} else {
-		blog(LOG_WARNING, "[textbox] Orphan-Prune übersprungen (Zustand nicht zuverlässig geladen)");
+		blog(LOG_WARNING, "[textbox] Orphan cleanup skipped (state not loaded reliably)");
 	}
 
-	const QString corrupt_note = corrupt_copy.isEmpty() ? QStringLiteral("Sicherung fehlgeschlagen")
-							    : QStringLiteral("gesichert als %1").arg(corrupt_copy);
+	const QString corrupt_note = corrupt_copy.isEmpty() ? tbt("Dock.BackupFailed")
+							    : tbt("Dock.SavedAs").arg(corrupt_copy);
 	if (recovered_from_bak) {
 		// Hauptdatei sofort wieder gültig machen (die beschädigte liegt als
 		// .corrupt-<Zeit> daneben; .bak wird dabei nicht rotiert, da die
 		// Vorgängerdatei kein gültiges JSON ist).
 		save_state();
-		startup_warning_ = QStringLiteral("Warnung: textbox-state.json war beschädigt (%1) — Vorversion aus "
-						  "textbox-state.json.bak geladen")
-					   .arg(corrupt_note);
+		startup_warning_ = tbt("Dock.WarningStateDamagedBak").arg(corrupt_note);
 		set_dock_status(startup_warning_, true);
 	} else if (!err.empty()) {
 		for (int i = 0; i < kDefaultCardCount; ++i) {
 			state_.cards.push_back(make_default_card(static_cast<std::size_t>(i)));
 		}
 		state_.next_id = kDefaultCardCount + 1;
-		startup_warning_ = QStringLiteral("Warnung: textbox-state.json war beschädigt (%1)").arg(corrupt_note);
+		startup_warning_ = tbt("Dock.WarningStateDamaged").arg(corrupt_note);
 		set_dock_status(startup_warning_, true);
 	} else if (load_suspect) {
-		startup_warning_ =
-			QStringLiteral("Warnung: textbox-state.json enthielt keine Karten (%1)").arg(corrupt_note);
+		startup_warning_ = tbt("Dock.WarningStateNoCards").arg(corrupt_note);
 		set_dock_status(startup_warning_, true);
 	} else if (!file_exists) {
 		for (int i = 0; i < kDefaultCardCount; ++i) {
@@ -910,7 +901,7 @@ void TextboxDock::load_state_with_recovery()
 		std::string written;
 		const std::string cfg_dir = std::filesystem::u8path(state_path_).parent_path().u8string();
 		if (migrate_legacy_ai_prompt(state_.settings, cfg_dir, written)) {
-			blog(LOG_INFO, "[textbox] Bisherigen AI-Prompt nach %s übernommen", written.c_str());
+			blog(LOG_INFO, "[textbox] Moved previous AI prompt to %s", written.c_str());
 			save_state();
 		}
 	}
@@ -1531,18 +1522,16 @@ void TextboxDock::apply_template_id(const std::string &card_id, const std::strin
 	refresh_templates_ui();
 
 	if (template_id.empty()) {
-		set_dock_status(QStringLiteral("Karte %1: Vorlage „index.html“ (classic)")
-					.arg(QString::fromUtf8(card_id.c_str())),
-				false);
+		set_dock_status(tbt("Dock.CardTemplateIndexHtml").arg(QString::fromUtf8(card_id.c_str())), false);
 	} else if (textbox_html::render_template_html(*c, template_id, true).empty()) {
 		// Pfad existiert/lesbar? Sonst fällt write_card still auf
 		// classic zurück — ohne Hinweis wäre das für den Nutzer unsichtbar.
-		set_dock_status(QStringLiteral("Vorlage \"%1\" nicht gefunden — Karte %2 nutzt „index.html“ (classic)")
+		set_dock_status(tbt("Dock.TemplateNotFoundCardUsesIndex")
 					.arg(QString::fromUtf8(template_id.c_str()),
 					     QString::fromUtf8(card_id.c_str())),
 				true);
 	} else {
-		set_dock_status(QStringLiteral("Vorlage \"%1\" auf Karte %2 angewendet")
+		set_dock_status(tbt("Dock.TemplateAppliedToCard")
 					.arg(QString::fromUtf8(template_id.c_str()),
 					     QString::fromUtf8(card_id.c_str())),
 				false);
@@ -1582,7 +1571,7 @@ void TextboxDock::refresh_top_row()
 	if (profil_select_) {
 		const QSignalBlocker blocker(profil_select_);
 		profil_select_->clear();
-		profil_select_->addItem(QStringLiteral("(keines)"), QString());
+		profil_select_->addItem(tbt("Dock.None"), QString());
 		int active_idx = 0;
 		for (std::size_t i = 0; i < state_.quick_profiles.size(); ++i) {
 			const QString qname = QString::fromUtf8(state_.quick_profiles[i].name.c_str());
@@ -1632,7 +1621,7 @@ void TextboxDock::apply_quick_profile(const std::string &name)
 		save_state();
 		sync_all_cards_live(prev_ids);
 		rebuild_rows();
-		set_dock_status(QString("Profil \"%1\" geladen").arg(QString::fromStdString(name)), false);
+		set_dock_status(tbt("Dock.ProfileLoaded").arg(QString::fromStdString(name)), false);
 	}
 }
 
@@ -1775,7 +1764,7 @@ void TextboxDock::save_state()
 		if (const TextboxCard *c = find_card_mut(id)) {
 			std::string html_path;
 			if (textbox_html::write_card(*c, html_path, state_.settings)) {
-				tb_log("HTML geschrieben: " + html_path);
+				tb_log("HTML written: " + html_path);
 				// Live-Text/Farbe ohne Reload in alle Szenen pushen.
 				textbox_scene::push_all_scenes(*c, state_.settings);
 			}
@@ -1784,20 +1773,18 @@ void TextboxDock::save_state()
 	if (!state_path_.empty()) {
 		const std::string err = state_.save(state_path_);
 		if (err.empty()) {
-			tb_log("Zustand gespeichert (" + std::to_string(state_.cards.size()) + " Karten)");
+			tb_log("State saved (" + std::to_string(state_.cards.size()) + " cards)");
 			if (!last_save_error_.empty()) {
 				last_save_error_.clear();
-				blog(LOG_INFO, "[textbox] Speichern wieder erfolgreich");
-				set_dock_status(QStringLiteral("Speichern wieder erfolgreich"), false);
+				blog(LOG_INFO, "[textbox] Saving works again");
+				set_dock_status(tbt("Dock.SavingWorksAgain"), false);
 			}
 		} else {
 			// Fehler nie still schlucken: Log (einmal je Fehlertext) + Dock-Status.
 			if (err != last_save_error_)
-				blog(LOG_WARNING, "[textbox] Speichern fehlgeschlagen: %s", err.c_str());
+				blog(LOG_WARNING, "[textbox] Saving failed: %s", err.c_str());
 			last_save_error_ = err;
-			set_dock_status(
-				QStringLiteral("Speichern fehlgeschlagen: %1").arg(QString::fromUtf8(err.c_str())),
-				true);
+			set_dock_status(tbt("Dock.SavingFailed").arg(QString::fromUtf8(err.c_str())), true);
 			// Erneut versuchen (z. B. Datei kurz gesperrt) — sonst bliebe der Stand
 			// bis zur nächsten Bearbeitung ungespeichert.
 			if (save_timer_)
@@ -1823,7 +1810,7 @@ void TextboxDock::flush_pending_save()
 	const bool pending = (save_timer_ && save_timer_->isActive()) || !dirty_cards_.empty() ||
 			     !last_save_error_.empty();
 	if (pending) {
-		blog(LOG_INFO, "[textbox] Offene Änderungen vor dem Beenden gespeichert");
+		blog(LOG_INFO, "[textbox] Saved pending changes before exit");
 		save_state();
 	}
 }

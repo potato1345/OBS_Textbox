@@ -103,7 +103,7 @@ struct LoadVerdict {
 LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t file_size, bool cards_empty,
 			const std::function<std::string()> &read_raw);
 
-// Ermittelt den Standardpfad für google_token.json über %LOCALAPPDATA%/hermes/google_token.json
+// Ermittelt den Standardpfad für google_token.json über %LOCALAPPDATA%/textbox-studio/google_token.json
 // mit Fallback auf den bestehenden Entwickler-Pfad.
 std::string default_google_token_path();
 

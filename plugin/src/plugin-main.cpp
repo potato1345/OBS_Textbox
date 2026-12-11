@@ -14,6 +14,7 @@
 #include "textbox-state.hpp"
 #include "textbox-scene.hpp"
 #include "textbox-jobs.hpp"
+#include "textbox-i18n.hpp"
 
 #ifdef ENABLE_FRONTEND_API
 #include <obs-frontend-api.h>
@@ -26,6 +27,8 @@ Ohne diesen Makro findet OBS die DLL zwar, ueberspringt sie aber
 stille (fehlende Exporte).
 */
 OBS_DECLARE_MODULE()
+/* UI texts from data/locale/<OBS language>.ini, en-US as fallback. */
+OBS_MODULE_USE_DEFAULT_LOCALE("textbox-studio", "en-US")
 
 #ifdef ENABLE_FRONTEND_API
 #ifdef ENABLE_QT
@@ -55,7 +58,7 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
 {
 	switch (event) {
 	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
-		blog(LOG_INFO, "[textbox] Shutdown-Event empfangen — Timer/Callbacks werden beendet");
+		blog(LOG_INFO, "[textbox] Shutdown event received; stopping timers and callbacks");
 		break;
 	case OBS_FRONTEND_EVENT_EXIT:
 		/* OBS iteriert die Callbacks rückwärts — Selbst-Abmelden hier ist sicher. */
@@ -85,7 +88,8 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
  */
 bool obs_module_load(void)
 {
-	blog(LOG_INFO, "[textbox] Plugin erfolgreich geladen (Version %s)", PLUGIN_VERSION);
+	blog(LOG_INFO, "[textbox] Plugin loaded (version %s)", PLUGIN_VERSION);
+	tb_set_text_lookup(obs_module_text);
 
 	// Optionale Referenztabelle im Plugin-Data-Verzeichnis via obs_module_file auflösen
 	// (nur wenn der Nutzer dort eine referenz.md ablegt; sonst bleibt der Pfad leer).
@@ -117,7 +121,7 @@ bool obs_module_load(void)
 			dock_widget->schedule_palette_refresh();
 		}
 
-		blog(LOG_INFO, "[textbox] Textbox-Dock registriert");
+		blog(LOG_INFO, "[textbox] Dock registered");
 	}
 	// Design-Wechsel + Shutdown-Event-Callback
 	obs_frontend_add_event_callback(textbox_frontend_event, nullptr);
@@ -156,5 +160,5 @@ void obs_module_unload(void)
 	analog zu image-source.c und obs-text.cpp durch obs_shutdown() freigegeben.
 	*/
 #endif
-	blog(LOG_INFO, "[textbox] Plugin entladen");
+	blog(LOG_INFO, "[textbox] Plugin unloaded");
 }
