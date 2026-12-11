@@ -629,6 +629,7 @@ TextboxService to_service(const Record &record)
 		svc.punkte[i].nr = get_record_trimmed(record, prefix + "nr");
 		svc.punkte[i].zeilen = get_record_trimmed(record, prefix + "zeilen");
 		svc.punkte[i].titel = get_record_trimmed(record, prefix + "titel");
+		svc.lines.push_back({svc.punkte[i].nr, svc.punkte[i].zeilen, svc.punkte[i].titel});
 	}
 	svc.fields = record.fields;
 	if (svc.fields.empty()) {
@@ -1580,6 +1581,75 @@ ImportError parse_answers_file(const std::filesystem::path &path, TextboxImportR
 	return ImportError::Format;
 }
 
+namespace {
+
+// Mehrfachantworten (Kontrollkästchen) als "a, b" — wie bisher im Block-Layout.
+std::string api_answer_text(const nlohmann::json &answer)
+{
+	std::string joined;
+	if (answer.is_object() && answer.contains("textAnswers") && answer["textAnswers"].is_object()) {
+		const auto &ta = answer["textAnswers"];
+		if (ta.contains("answers") && ta["answers"].is_array()) {
+			for (const auto &a : ta["answers"]) {
+				if (a.is_object() && a.contains("value") && a["value"].is_string()) {
+					const std::string val = a["value"].get<std::string>();
+					if (!val.empty()) {
+						if (!joined.empty())
+							joined += ", ";
+						joined += val;
+					}
+				}
+			}
+		}
+	}
+	return joined;
+}
+
+std::string api_response_time(const nlohmann::json &r)
+{
+	if (!r.is_object())
+		return {};
+	if (r.contains("lastSubmittedTime") && r["lastSubmittedTime"].is_string()) {
+		const std::string s = r["lastSubmittedTime"].get<std::string>();
+		if (!s.empty())
+			return s;
+	}
+	if (r.contains("createTime") && r["createTime"].is_string())
+		return r["createTime"].get<std::string>();
+	return {};
+}
+
+// Formular-Metadaten, die keine Programmpunkte sind (Google-Exporte deutsch/englisch).
+bool is_form_meta_title(const std::string &folded)
+{
+	static constexpr std::string_view kMeta[] = {"zeitstempel",  "timestamp",      "e-mail-adresse",
+						     "emailadresse", "e-mail address", "email address",
+						     "e-mail",       "email",          "punktzahl",
+						     "score"};
+	for (std::string_view m : kMeta) {
+		if (folded == m)
+			return true;
+	}
+	return false;
+}
+
+TextboxImportResult services_to_result(std::vector<TextboxService> services)
+{
+	TextboxImportResult res;
+	if (services.empty())
+		return res;
+	res.services = std::move(services);
+	res.service = res.services.front();
+	res.woche = res.service.woche;
+	res.tag = res.service.tag;
+	res.verantwortlich = res.service.verantwortlich;
+	res.zeitstempel = res.service.zeitstempel;
+	res.punkte = res.service.punkte;
+	return res;
+}
+
+} // namespace
+
 Record api_response_to_record(const nlohmann::json &response, const nlohmann::json &title_map)
 {
 	Record record;
@@ -1611,22 +1681,7 @@ Record api_response_to_record(const nlohmann::json &response, const nlohmann::js
 		}
 		const auto key = header_key(raw_title);
 
-		std::string joined;
-		if (answer.is_object() && answer.contains("textAnswers") && answer["textAnswers"].is_object()) {
-			const auto &ta = answer["textAnswers"];
-			if (ta.contains("answers") && ta["answers"].is_array()) {
-				for (const auto &a : ta["answers"]) {
-					if (a.is_object() && a.contains("value") && a["value"].is_string()) {
-						const std::string val = a["value"].get<std::string>();
-						if (!val.empty()) {
-							if (!joined.empty())
-								joined += ", ";
-							joined += val;
-						}
-					}
-				}
-			}
-		}
+		std::string joined = api_answer_text(answer);
 		const bool is_point = key.has_value() && !key->empty() &&
 				      std::isdigit(static_cast<unsigned char>(key->front()));
 		if (!is_point) {
@@ -1640,6 +1695,212 @@ Record api_response_to_record(const nlohmann::json &response, const nlohmann::js
 	}
 
 	return record;
+}
+
+std::vector<FormQuestion> form_questions(const nlohmann::json &form)
+{
+	std::vector<FormQuestion> out;
+	if (!form.is_object() || !form.contains("items") || !form["items"].is_array())
+		return out;
+	for (const auto &item : form["items"]) {
+		if (!item.is_object() || !item.contains("questionItem"))
+			continue;
+		const auto &qi = item["questionItem"];
+		if (!qi.is_object() || !qi.contains("question"))
+			continue;
+		const auto &q = qi["question"];
+		if (!q.is_object() || !q.contains("questionId") || !q["questionId"].is_string())
+			continue;
+		const std::string title = item.contains("title") && item["title"].is_string()
+						  ? item["title"].get<std::string>()
+						  : std::string{};
+		out.push_back(FormQuestion{q["questionId"].get<std::string>(), title});
+	}
+	return out;
+}
+
+bool is_block_layout(const std::vector<std::string> &titles)
+{
+	for (const auto &t : titles) {
+		const auto key = header_key(t);
+		if (key && !key->empty() && std::isdigit(static_cast<unsigned char>(key->front())))
+			return true;
+	}
+	return false;
+}
+
+TextboxService form_answers_to_service(const std::string &timestamp,
+				       const std::vector<std::pair<std::string, std::string>> &answers)
+{
+	TextboxService svc;
+	svc.zeitstempel = trim_str(timestamp);
+	if (!svc.zeitstempel.empty())
+		svc.fields.emplace_back("Zeitstempel", svc.zeitstempel);
+
+	struct Group {
+		std::string key;
+		std::vector<std::string> values;
+	};
+	std::vector<Group> groups;
+	for (std::size_t i = 0; i < answers.size(); ++i) {
+		const std::string title = normalize_header(answers[i].first);
+		const std::string value = trim_str(answers[i].second);
+		const std::string folded = utf8_casefold(title);
+		if (title.empty())
+			continue;
+		if (is_form_meta_title(folded)) {
+			if ((folded == "zeitstempel" || folded == "timestamp") && svc.zeitstempel.empty())
+				svc.zeitstempel = value;
+			if (!value.empty())
+				svc.fields.emplace_back(trim_str(answers[i].first), value);
+			continue;
+		}
+		if (const auto key = header_key(title);
+		    key && !std::isdigit(static_cast<unsigned char>(key->front()))) {
+			std::string *slot = *key == "woche"            ? &svc.woche
+					    : *key == "tag"            ? &svc.tag
+					    : *key == "verantwortlich" ? &svc.verantwortlich
+								       : &svc.zeitstempel;
+			if (slot->empty())
+				*slot = value;
+			if (!value.empty())
+				svc.fields.emplace_back(trim_str(answers[i].first), value);
+			continue;
+		}
+		const std::size_t sep = title.find(" - ");
+		const std::string key = (sep != std::string::npos && sep > 0)
+						? "g:" + utf8_casefold(trim_str(std::string_view(title).substr(0, sep)))
+						: "q:" + std::to_string(i);
+		auto it = std::find_if(groups.begin(), groups.end(), [&](const Group &g) { return g.key == key; });
+		if (it == groups.end()) {
+			groups.push_back(Group{key, {}});
+			it = std::prev(groups.end());
+		}
+		it->values.push_back(value);
+	}
+	svc.lines.reserve(groups.size());
+	for (const auto &g : groups)
+		svc.lines.push_back(values_to_lines(g.values));
+	return svc;
+}
+
+TextboxImportResult form_responses_to_result(std::vector<nlohmann::json> responses,
+					     const std::vector<FormQuestion> &questions)
+{
+	std::vector<std::string> titles;
+	nlohmann::json title_map = nlohmann::json::object();
+	for (const auto &q : questions) {
+		titles.push_back(q.title);
+		title_map[q.id] = q.title;
+	}
+	const bool block_layout = is_block_layout(titles);
+
+	std::sort(responses.begin(), responses.end(), [](const nlohmann::json &a, const nlohmann::json &b) {
+		return api_response_time(a) > api_response_time(b);
+	});
+
+	std::vector<TextboxService> services;
+	services.reserve(responses.size());
+	for (const auto &resp : responses) {
+		if (block_layout) {
+			// Altes Formular: unverändert über die Block-Abbildung.
+			services.push_back(to_service(api_response_to_record(resp, title_map)));
+			continue;
+		}
+		const nlohmann::json *ans =
+			(resp.is_object() && resp.contains("answers") && resp["answers"].is_object()) ? &resp["answers"]
+												      : nullptr;
+		std::vector<std::pair<std::string, std::string>> pairs;
+		pairs.reserve(questions.size());
+		for (const auto &q : questions) {
+			std::string val;
+			if (ans && ans->contains(q.id))
+				val = api_answer_text((*ans)[q.id]);
+			pairs.emplace_back(q.title, std::move(val));
+		}
+		services.push_back(form_answers_to_service(api_response_time(resp), pairs));
+	}
+	return services_to_result(std::move(services));
+}
+
+ImportError parse_form_export(std::string_view data, std::string_view filename, TextboxImportResult &out_result,
+			      std::size_t *out_count, std::string *out_error)
+{
+	if (out_count)
+		*out_count = 0;
+	std::string ext;
+	if (const std::size_t dot = filename.rfind('.'); dot != std::string_view::npos)
+		ext = utf8_casefold(trim_str(filename.substr(dot)));
+
+	std::vector<std::vector<std::string>> table;
+	if (ext == ".csv") {
+		table = parse_csv(std::string(data));
+	} else if (ext == ".xlsx") {
+		const ImportError e = read_xlsx_rows(data, table, out_error);
+		if (e != ImportError::None)
+			return e;
+	} else if (ext == ".zip") {
+		std::string csv;
+		const ImportError e = read_zip_first_csv(data, csv, out_error);
+		if (e != ImportError::None)
+			return e;
+		table = parse_csv(csv);
+	} else {
+		if (out_error)
+			*out_error = kFormatErrorMsg;
+		return ImportError::Format;
+	}
+
+	// Nur echte Formular-Exporte (Zeitstempel vorn); andere Tabellen bleiben generisch.
+	const bool form_export = !table.empty() && !table.front().empty() && [&] {
+		const std::string first = utf8_casefold(normalize_header(table.front().front()));
+		return first == "zeitstempel" || first == "timestamp";
+	}();
+	if (!form_export) {
+		if (out_error)
+			*out_error = kFormatErrorMsg;
+		return ImportError::Format;
+	}
+
+	const auto &header = table.front();
+	std::vector<TextboxService> services;
+	for (std::size_t r = table.size(); r-- > 1;) {
+		const auto &row = table[r];
+		if (!row_has_content(row))
+			continue;
+		std::vector<std::pair<std::string, std::string>> pairs;
+		pairs.reserve(header.size());
+		for (std::size_t c = 0; c < header.size(); ++c)
+			pairs.emplace_back(header[c], c < row.size() ? row[c] : std::string());
+		services.push_back(form_answers_to_service(std::string(), pairs));
+	}
+	if (services.empty()) {
+		if (out_error)
+			*out_error = kNoResponsesCsvMsg;
+		return ImportError::NoResponses;
+	}
+	std::stable_sort(services.begin(), services.end(), [](const TextboxService &a, const TextboxService &b) {
+		return sortable_timestamp_key(a.zeitstempel) > sortable_timestamp_key(b.zeitstempel);
+	});
+	if (out_count)
+		*out_count = services.size();
+	out_result = services_to_result(std::move(services));
+	if (out_error)
+		out_error->clear();
+	return ImportError::None;
+}
+
+namespace {
+bool read_local_file(const std::filesystem::path &path, std::string &out, std::string *out_error);
+} // namespace
+
+ImportError parse_form_export_file(const std::filesystem::path &path, TextboxImportResult &out_result,
+				   std::size_t *out_count, std::string *out_error)
+{
+	std::string data;
+	if (!read_local_file(path, data, out_error))
+		return ImportError::File;
+	return parse_form_export(data, path.filename().u8string(), out_result, out_count, out_error);
 }
 
 std::optional<std::string> get_access_token(const std::filesystem::path &token_path,
@@ -1781,12 +2042,14 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 }
 
 std::optional<nlohmann::json> fetch_titles(const std::string &form_id, const std::string &access_token,
-					   std::string *out_error, std::string *out_sheet_id /* = nullptr */)
+					   std::string *out_error, std::string *out_sheet_id,
+					   std::vector<FormQuestion> *out_questions)
 {
 #ifndef _WIN32
 	(void)form_id;
 	(void)access_token;
 	(void)out_sheet_id;
+	(void)out_questions;
 	if (out_error)
 		*out_error = "Google-API wird nur unter Windows (WinHTTP) unterstützt.";
 	return std::nullopt;
@@ -1814,22 +2077,12 @@ std::optional<nlohmann::json> fetch_titles(const std::string &form_id, const std
 	if (out_sheet_id)
 		*out_sheet_id = form.value("linkedSheetId", std::string{});
 
+	const auto questions = form_questions(form);
 	nlohmann::json title_map = nlohmann::json::object();
-	if (form.contains("items") && form["items"].is_array()) {
-		for (const auto &item : form["items"]) {
-			if (!item.is_object() || !item.contains("questionItem"))
-				continue;
-			const auto &qi = item["questionItem"];
-			if (!qi.is_object() || !qi.contains("question"))
-				continue;
-			const auto &q = qi["question"];
-			if (!q.is_object() || !q.contains("questionId") || !q["questionId"].is_string())
-				continue;
-			const std::string qid = q["questionId"].get<std::string>();
-			const std::string title = item.value("title", std::string{});
-			title_map[qid] = title;
-		}
-	}
+	for (const auto &q : questions)
+		title_map[q.id] = q.title;
+	if (out_questions)
+		*out_questions = questions;
 
 	return title_map;
 #endif
@@ -2058,7 +2311,8 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error, const
 		return std::nullopt;
 
 	std::string linked_sheet;
-	auto title_map = fetch_titles(form_id, *token, out_error, &linked_sheet);
+	std::vector<FormQuestion> questions;
+	auto title_map = fetch_titles(form_id, *token, out_error, &linked_sheet, &questions);
 	if (!title_map)
 		return std::nullopt;
 
@@ -2084,35 +2338,8 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error, const
 		return std::nullopt;
 	}
 
-	auto response_time_key = [](const nlohmann::json &r) -> std::string {
-		if (!r.is_object())
-			return {};
-		if (r.contains("lastSubmittedTime") && r["lastSubmittedTime"].is_string()) {
-			const std::string s = r["lastSubmittedTime"].get<std::string>();
-			if (!s.empty())
-				return s;
-		}
-		if (r.contains("createTime") && r["createTime"].is_string())
-			return r["createTime"].get<std::string>();
-		return {};
-	};
-
-	std::sort(responses->begin(), responses->end(), [&](const nlohmann::json &a, const nlohmann::json &b) {
-		return response_time_key(a) > response_time_key(b);
-	});
-
-	// Alle Antworten aus dem Formular in services übernehmen (neueste zuerst).
-	TextboxImportResult res;
-	res.services.reserve(responses->size());
-	for (const auto &resp_json : *responses) {
-		res.services.push_back(to_service(api_response_to_record(resp_json, *title_map)));
-	}
-	res.service = res.services.front();
-	res.woche = res.service.woche;
-	res.tag = res.service.tag;
-	res.verantwortlich = res.service.verantwortlich;
-	res.zeitstempel = res.service.zeitstempel;
-	res.punkte = res.service.punkte;
+	// Fragetitel sind die Felder; das alte Block-Layout erkennt form_responses_to_result.
+	TextboxImportResult res = form_responses_to_result(std::move(*responses), questions);
 	if (out_error)
 		out_error->clear();
 	return res;

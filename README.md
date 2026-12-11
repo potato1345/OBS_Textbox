@@ -51,12 +51,25 @@ Zeile 1, zweiter → Zeile 2, alle weiteren → Zeile 3.
 1. **Datei-Import** — CSV, TSV, XLSX, ZIP (erste CSV im Archiv), JSON, TXT/Markdown sowie PDF/DOCX.
    Tabellen: erste Zeile = Kopfzeile, jede weitere Zeile eine Karte. Text: Blöcke durch
    Leerzeilen getrennt. PDF/DOCX werden ohne AI über MarkItDown in Text umgewandelt.
-   Formular-Exporte mit Spalten „1. …, 2. …“ behalten ihre Einreichungs-Auswahl.
+   Formular-Exporte (erste Spalte „Zeitstempel“/„Timestamp“ oder altes Block-Layout) gehen als
+   Einreichungen in die Auswahl unter „Daten von URL“ (siehe *Formulare*).
 2. **Daten von URL** — Quelle wählbar:
    - *Allgemeine URL (JSON, CSV, Text)*: beliebige `http://`-, `https://`- oder `file:///`-Adresse
      (max. 20 MB, 100 Karten). JSON: Liste an der Wurzel oder im ersten Listenfeld (`items`,
      `data`, …); Titel-Felder (`title`, `name`, …) zuerst. Ohne Anmeldung/Zugangsdaten.
    - *Google Forms (OAuth)*: Form-ID + OAuth-Token-Datei; lädt die Antworten über die Forms-API.
+
+   **Formulare** (Google Forms per API oder als CSV/XLSX/ZIP-Export): Jede Einreichung erscheint
+   in der Auswahl „Einreichung auswählen“ mit Vorschau. Die Fragetitel sind die Felder:
+   - Kopfdaten-Fragen (Zeitstempel, E-Mail-Adresse, Punktzahl, Datum, Uhrzeit, Woche, Tag,
+     Verantwortlich) beschriften nur die Einreichung und landen nicht auf Karten.
+   - Fragen der Form „Gruppe - Feld“ mit gleicher Gruppe ergeben zusammen eine Karte (z. B.
+     „Eingangslied - Nummer“ und „Eingangslied - Titel“), jede andere Frage eine eigene Karte, in
+     Formularreihenfolge. Werte wie oben: erster → Zeile 1, zweiter → Zeile 2, weitere → Zeile 3.
+     Eine unbeantwortete Frage ergibt eine leere Karte, damit die Positionen stabil bleiben.
+   - Das ältere Formular-Layout mit 12 Blöcken („Block N - Nr/Zeilen/Titel“ oder
+     „N. Name - GL-Nummer/Verse/Titel“) wird erkannt und wie bisher abgebildet: 12 Karten mit
+     Nummer, Zeilen und Titel.
 3. **AI-Import** — PDF/DOCX → Text (MarkItDown) → LLM des gewählten Anbieters → Karten. Die
    Anweisung an die AI kommt aus der **Master-Prompt-Datei** (Einstellungen › AI-Import). Ohne Datei
    gilt eine neutrale Standardanweisung; das JSON-Ausgabeformat hängt das Plugin immer selbst an,

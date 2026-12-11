@@ -182,24 +182,27 @@ QString generic_summary(const textbox_import::GenericImport &gi, const QString &
 	return msg;
 }
 
-// Zählt die belegten Blöcke einer Einreichung (mindestens eines der Felder nr/zeilen/titel nicht leer).
-std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
-{
-	std::size_t count = 0;
-	for (const auto &pt : svc.punkte) {
-		if (!pt.nr.empty() || !pt.zeilen.empty() || !pt.titel.empty())
-			++count;
-	}
-	return count;
-}
-// Kartenzeilen einer Einreichung (Nummer, Zeilen, Titel je Block).
+// Kartenzeilen einer Einreichung; ältere Ergebnisse ohne lines kommen aus den Blöcken.
 std::vector<std::array<std::string, 3>> service_lines(const textbox_import::TextboxService &svc)
 {
+	if (!svc.lines.empty())
+		return svc.lines;
 	std::vector<std::array<std::string, 3>> out;
 	out.reserve(svc.punkte.size());
 	for (const auto &pt : svc.punkte)
 		out.push_back({pt.nr, pt.zeilen, pt.titel});
 	return out;
+}
+
+// Belegte Karten einer Einreichung (mindestens eine Zeile nicht leer).
+std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
+{
+	std::size_t count = 0;
+	for (const auto &l : service_lines(svc)) {
+		if (!l[0].empty() || !l[1].empty() || !l[2].empty())
+			++count;
+	}
+	return count;
 }
 
 // Offline-Auswertung ohne AI: Tabellen-Dokumente (MarkItDown) wie beim Datei-Import
@@ -1158,10 +1161,10 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 			source_name.isEmpty()
 				? QStringLiteral("%1 — Vorschau: %2 Einträge — prüfen und „In Karten übernehmen“.")
 					  .arg(count_str)
-					  .arg(res.punkte.size())
+					  .arg(service_lines(loaded_services->front()).size())
 				: QStringLiteral("%1 — Vorschau: %2 Einträge (Quelle: %3)")
 					  .arg(count_str)
-					  .arg(res.punkte.size())
+					  .arg(service_lines(loaded_services->front()).size())
 					  .arg(source_name);
 		status_lbl->setText(msg);
 		if (!source_name.isEmpty())
@@ -1740,8 +1743,8 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 		std::transform(ext.begin(), ext.end(), ext.begin(),
 			       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
 
-		// Formular-Exporte (Spalten "1. …") behalten ihren Einreichungs-Weg; alles
-		// andere geht generisch mit Vorschau.
+		// Formular-Exporte (altes Block-Layout oder Zeitstempel-Spalte vorn) behalten ihren
+		// Einreichungs-Weg; alles andere geht generisch mit Vorschau.
 		textbox_import::TextboxImportResult res;
 		textbox_import::GenericImport gi;
 		std::string err_msg;
@@ -1749,6 +1752,11 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 		bool generic = true;
 		if (ext == ".csv" || ext == ".xlsx" || ext == ".zip") {
 			err = textbox_import::parse_answers_file(path, res, nullptr, &err_msg);
+			// Kein altes Block-Layout: Export eines beliebigen Formulars (Zeitstempel vorn)?
+			if (err == textbox_import::ImportError::Format) {
+				err_msg.clear();
+				err = textbox_import::parse_form_export_file(path, res, nullptr, &err_msg);
+			}
 			generic = err == textbox_import::ImportError::Format;
 		}
 		if (generic) {

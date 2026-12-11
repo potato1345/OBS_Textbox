@@ -26,7 +26,8 @@
 
 namespace textbox_import {
 
-/** Die 12 standardmäßigen Blöcke in fester Reihenfolge. */
+/** Die 12 Blöcke des alten Formular-Layouts ("Block N - Feld" / "N. Name - Feld"), nur noch
+ *  für dessen Kompatibilitäts-Abbildung; andere Formulare gehen über die Fragetitel. */
 inline constexpr std::array<std::string_view, 12> PROGRAM_POINTS = {
 	"Block 1", "Block 2", "Block 3", "Block 4",  "Block 5",  "Block 6",
 	"Block 7", "Block 8", "Block 9", "Block 10", "Block 11", "Block 12",
@@ -71,19 +72,21 @@ struct TextboxPoint {
 	}
 };
 
-// Einzelne eingereichte Antwort mit Kopfdaten, generischen Feldern und 12 Blöcken.
+// Einzelne eingereichte Antwort: Kopfdaten, generische Felder und die Kartenzeilen.
 struct TextboxService {
 	std::string woche;
 	std::string tag;
 	std::string verantwortlich;
 	std::string zeitstempel;
-	std::vector<TextboxPoint> punkte;                        // exakt 12 Einträge (fehlende leer)
-	std::vector<std::pair<std::string, std::string>> fields; // geordnete Nicht-Punkt-Spalten
+	std::vector<TextboxPoint> punkte;                        // altes Block-Layout: 12 Einträge, sonst leer
+	std::vector<std::pair<std::string, std::string>> fields; // geordnete Kopfdaten-/Nicht-Punkt-Spalten
+	std::vector<std::array<std::string, 3>> lines;           // eine Karte je Block bzw. Frage(-gruppe)
 
 	bool operator==(const TextboxService &other) const
 	{
 		return woche == other.woche && tag == other.tag && verantwortlich == other.verantwortlich &&
-		       zeitstempel == other.zeitstempel && punkte == other.punkte && fields == other.fields;
+		       zeitstempel == other.zeitstempel && punkte == other.punkte && fields == other.fields &&
+		       lines == other.lines;
 	}
 };
 
@@ -128,7 +131,8 @@ std::vector<std::vector<std::string>> parse_csv(const std::string &text);
 ImportError parse_records(const std::vector<std::string> &header, const std::vector<std::vector<std::string>> &rows,
 			  std::vector<Record> &out_records, std::string *out_error = nullptr);
 
-// Konvertiert einen Record in eine TextboxService-Struktur (12 standardisierte Blöcke).
+// Konvertiert einen Record des alten Block-Layouts in eine TextboxService-Struktur
+// (12 Blöcke; lines = Nummer, Zeilen, Titel je Block).
 TextboxService to_service(const Record &record);
 
 // Konvertiert (einzelner) Service → ImportResult (füllt woche, tag, verantwortlich, punkte).
@@ -176,6 +180,36 @@ ImportError parse_answers_file(const std::filesystem::path &path, TextboxImportR
 
 // Google-Forms-API JSON->Record Mapping (offline testbar)
 Record api_response_to_record(const nlohmann::json &response, const nlohmann::json &title_map);
+
+// ── Formulare allgemein ─────────────────────────────────────────────────────
+// Die Fragetitel sind die Felder. Altes Block-Layout (Titel "Block N - Feld" oder
+// "N. Name - Feld" mit Nr/Zeilen/Titel) wird erkannt und wie bisher abgebildet. Sonst:
+//   - Kopfdaten-Fragen (Zeitstempel, E-Mail, Punktzahl, Datum, Uhrzeit, Woche, Tag,
+//     Verantwortlich) landen nur in fields (Einreichungs-Auswahl), nicht auf Karten;
+//   - Fragen "Gruppe - Feld" mit gleichem Präfix bilden zusammen eine Karte,
+//     jede andere Frage eine eigene; Reihenfolge wie im Formular;
+//   - Werte einer Karte wie beim generischen Import: erster → Zeile 1, zweiter → Zeile 2,
+//     weitere → Zeile 3. Unbeantwortet = leere Karte (Positionen bleiben stabil).
+struct FormQuestion {
+	std::string id;
+	std::string title;
+};
+// Fragen eines forms.get-Ergebnisses in Formularreihenfolge.
+std::vector<FormQuestion> form_questions(const nlohmann::json &form);
+// true, wenn die Titel dem alten Block-Layout folgen (Kompatibilitäts-Abbildung).
+bool is_block_layout(const std::vector<std::string> &titles);
+// Eine Einreichung aus (Fragetitel, Antwort)-Paaren in Formularreihenfolge.
+TextboxService form_answers_to_service(const std::string &timestamp,
+				       const std::vector<std::pair<std::string, std::string>> &answers);
+// Antworten der Forms-API (oder der Sheets-Ersatzroute) -> Ergebnis, neueste zuerst.
+TextboxImportResult form_responses_to_result(std::vector<nlohmann::json> responses,
+					     const std::vector<FormQuestion> &questions);
+// Export eines beliebigen Formulars (CSV/XLSX/ZIP, erste Spalte Zeitstempel/Timestamp).
+// ImportError::Format, wenn die Datei kein Formular-Export ist (dann gilt der generische Weg).
+ImportError parse_form_export(std::string_view data, std::string_view filename, TextboxImportResult &out_result,
+			      std::size_t *out_count = nullptr, std::string *out_error = nullptr);
+ImportError parse_form_export_file(const std::filesystem::path &path, TextboxImportResult &out_result,
+				   std::size_t *out_count = nullptr, std::string *out_error = nullptr);
 
 // Google-Forms-API (WinHTTP)
 std::optional<std::string> get_access_token(const std::filesystem::path &token_path = default_token_path(),

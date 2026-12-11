@@ -1,0 +1,153 @@
+{
+ "form": {
+  "formId": "fixture-generic",
+  "items": [
+   {
+    "title": "Datum",
+    "questionItem": {
+     "question": {
+      "questionId": "g_datum"
+     }
+    }
+   },
+   {
+    "title": "Moderation",
+    "questionItem": {
+     "question": {
+      "questionId": "g_mod"
+     }
+    }
+   },
+   {
+    "title": "Eingangslied - Nummer",
+    "questionItem": {
+     "question": {
+      "questionId": "g_lied_nr"
+     }
+    }
+   },
+   {
+    "title": "Eingangslied - Titel",
+    "questionItem": {
+     "question": {
+      "questionId": "g_lied_t"
+     }
+    }
+   },
+   {
+    "title": "Predigt",
+    "questionItem": {
+     "question": {
+      "questionId": "g_pred"
+     }
+    }
+   },
+   {
+    "title": "Technik: Hinweise",
+    "questionItem": {
+     "question": {
+      "questionId": "g_tech"
+     }
+    }
+   }
+  ]
+ },
+ "responses": [
+  {
+   "responseId": "a",
+   "lastSubmittedTime": "2026-12-01T09:00:00Z",
+   "answers": {
+    "g_datum": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "01.12.2026"
+       }
+      ]
+     }
+    },
+    "g_mod": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "Lena"
+       }
+      ]
+     }
+    },
+    "g_lied_nr": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "123"
+       }
+      ]
+     }
+    },
+    "g_lied_t": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "Lobe den Herren"
+       }
+      ]
+     }
+    },
+    "g_pred": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "Pastor M."
+       }
+      ]
+     }
+    },
+    "g_tech": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "Mikro 2"
+       },
+       {
+        "value": "Beamer"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "responseId": "b",
+   "lastSubmittedTime": "2026-12-08T09:00:00Z",
+   "answers": {
+    "g_datum": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "08.12.2026"
+       }
+      ]
+     }
+    },
+    "g_mod": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "Jonas"
+       }
+      ]
+     }
+    },
+    "g_lied_nr": {
+     "textAnswers": {
+      "answers": [
+       {
+        "value": "45"
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

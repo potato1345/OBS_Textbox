@@ -13,6 +13,7 @@
 
 #include "../textbox-import.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -883,6 +884,122 @@ int main()
 			      gi.lines[2] == L{"Anna", "Moderation", ""},
 		      "34. Mehrere Tabellen: je eigener Kopf; leerer Kopf ohne Fettzeile behält erste Zeile",
 		      "n=" + std::to_string(gi.lines.size()));
+	}
+
+	// Formular-Fixtures: {"form": forms.get-Antwort, "responses": [...]}
+	auto load_fixture = [](const char *name) {
+		std::ifstream in(std::filesystem::u8path(std::string(kSamplesDir) + name), std::ios::binary);
+		std::ostringstream ss;
+		ss << in.rdbuf();
+		return nlohmann::json::parse(ss.str(), nullptr, false);
+	};
+	using L = std::array<std::string, 3>;
+
+	// 35. Altes Block-Layout ("N. Name – Feld") über den neuen Formular-Weg: dasselbe Ergebnis
+	//     wie die bisherige Abbildung (to_service(api_response_to_record)) je Antwort.
+	{
+		const auto fx = load_fixture("form_api_block_layout.json");
+		const auto questions = form_questions(fx["form"]);
+		// Bisheriger Weg: title_map wie fetch_titles, Antworten neueste zuerst, dann Block-Abbildung.
+		nlohmann::json title_map = nlohmann::json::object();
+		for (const auto &item : fx["form"]["items"])
+			title_map[item["questionItem"]["question"]["questionId"].get<std::string>()] =
+				item["title"].get<std::string>();
+		std::vector<nlohmann::json> sorted = fx["responses"].get<std::vector<nlohmann::json>>();
+		std::sort(sorted.begin(), sorted.end(), [](const nlohmann::json &a, const nlohmann::json &b) {
+			return a["lastSubmittedTime"].get<std::string>() > b["lastSubmittedTime"].get<std::string>();
+		});
+		std::vector<TextboxService> before;
+		for (const auto &r : sorted)
+			before.push_back(to_service(api_response_to_record(r, title_map)));
+
+		const auto res =
+			form_responses_to_result(fx["responses"].get<std::vector<nlohmann::json>>(), questions);
+		std::vector<std::string> titles;
+		for (const auto &q : questions)
+			titles.push_back(q.title);
+		const bool same = res.services.size() == 2 && res.services == before && res.service == before.front() &&
+				  res.punkte == before.front().punkte;
+		const auto &older = res.services.size() == 2 ? res.services[1] : TextboxService{};
+		const auto &newer = res.services.size() == 2 ? res.services[0] : TextboxService{};
+		bool rest_empty = older.lines.size() == 12;
+		for (std::size_t i = 3; rest_empty && i < older.lines.size(); ++i)
+			rest_empty = older.lines[i] == L{"", "", ""};
+		const bool has_bem = std::find(older.fields.begin(), older.fields.end(),
+					       std::pair<std::string, std::string>{"Bemerkungen", "Kerze"}) !=
+				     older.fields.end();
+		check(questions.size() == 13 && is_block_layout(titles) && same && newer.punkte.size() == 12 &&
+			      newer.lines[0] == L{"310", "", "Tochter Zion"} && newer.woche == "06.12.2026" &&
+			      older.lines[0] == L{"101", "1-3", "Macht hoch die Tür"} &&
+			      older.lines[1] == L{"Jes 60", "", ""} && older.lines[2] == L{"205", "1, 4", ""} &&
+			      rest_empty && older.tag == "10:00" && older.verantwortlich == "A. Muster" && has_bem,
+		      "35. Altes Block-Formular: gleiches Ergebnis wie bisher, 12 Karten (Nr/Zeilen/Titel), neueste zuerst");
+	}
+
+	// 36. Beliebiges Formular: Fragetitel sind die Felder, "Gruppe - Feld" bildet eine Karte,
+	//     Kopfdaten (Datum) nur in fields, unbeantwortet = leere Karte an fester Position.
+	{
+		const auto fx = load_fixture("form_api_generic.json");
+		const auto questions = form_questions(fx["form"]);
+		std::vector<std::string> titles;
+		for (const auto &q : questions)
+			titles.push_back(q.title);
+		const auto res =
+			form_responses_to_result(fx["responses"].get<std::vector<nlohmann::json>>(), questions);
+		const auto &newer = res.services.size() == 2 ? res.services[0] : TextboxService{};
+		const auto &older = res.services.size() == 2 ? res.services[1] : TextboxService{};
+		const std::vector<std::pair<std::string, std::string>> older_fields = {{"Zeitstempel",
+											"2026-12-01T09:00:00Z"},
+										       {"Datum", "01.12.2026"}};
+		check(!is_block_layout(titles) && res.services.size() == 2 &&
+			      newer.zeitstempel == "2026-12-08T09:00:00Z" &&
+			      newer.lines ==
+				      std::vector<L>{{"Jonas", "", ""}, {"45", "", ""}, {"", "", ""}, {"", "", ""}} &&
+			      older.lines == std::vector<L>{{"Lena", "", ""},
+							    {"123", "Lobe den Herren", ""},
+							    {"Pastor M.", "", ""},
+							    {"Mikro 2, Beamer", "", ""}} &&
+			      older.fields == older_fields && older.woche == "01.12.2026" && older.punkte.empty() &&
+			      res.punkte.empty(),
+		      "36. Beliebiges Formular: Fragen -> Karten in Formularreihenfolge, Kopfdaten nur als Felder");
+	}
+
+	// 37. Export eines beliebigen Formulars (CSV, Zeitstempel vorn) -> Einreichungen; andere
+	//     Tabellen bleiben generisch (Format), das alte Block-CSV bleibt beim bisherigen Weg.
+	{
+		std::ifstream in(std::filesystem::u8path(std::string(kSamplesDir) + "form_export_generic.csv"),
+				 std::ios::binary);
+		std::ostringstream ss;
+		ss << in.rdbuf();
+		TextboxImportResult res;
+		std::size_t count = 0;
+		std::string err;
+		const auto e = parse_form_export(ss.str(), "form_export_generic.csv", res, &count, &err);
+		const auto &older = res.services.size() == 2 ? res.services[1] : TextboxService{};
+		const bool email_field =
+			std::find(older.fields.begin(), older.fields.end(),
+				  std::pair<std::string, std::string>{"E-Mail-Adresse", "a@example.org"}) !=
+			older.fields.end();
+		TextboxImportResult other;
+		const auto e_other = parse_form_export("Titel;Info\nA;1\n", "x.csv", other);
+		TextboxImportResult block;
+		const auto e_block =
+			parse_csv_file(std::filesystem::u8path(std::string(kSamplesDir) + "antwort_comma.csv"), block);
+		bool block_lines = block.service.lines.size() == block.service.punkte.size() &&
+				   block.service.lines.size() == 12;
+		for (std::size_t i = 0; block_lines && i < 12; ++i) {
+			const auto &pt = block.service.punkte[i];
+			block_lines = block.service.lines[i] == L{pt.nr, pt.zeilen, pt.titel};
+		}
+		check(e == ImportError::None && count == 2 && res.service.zeitstempel == "08.12.2026 09:00:00" &&
+			      res.service.lines == std::vector<L>{{"Jonas", "", ""}, {"45", "", ""}, {"", "", ""}} &&
+			      older.lines == std::vector<L>{{"Lena", "", ""},
+							    {"123", "Lobe den Herren", ""},
+							    {"Pastor M.", "", ""}} &&
+			      email_field && e_other == ImportError::Format && e_block == ImportError::None &&
+			      block_lines,
+		      "37. Formular-Export: Einreichungen je Zeile, Nicht-Formular -> Format, Block-CSV unverändert",
+		      err);
 	}
 
 	{
