@@ -204,6 +204,44 @@ struct TextboxUndoData {
 	}
 };
 
+// Szenen-Item einer Karten-Quelle, wie es zuletzt in der Szenensammlung lag
+// (Transform, Crop, Sichtbarkeit, Ebene). Grundlage fuer das Wiederanlegen einer
+// Quelle, die beim Laden fehlt.
+struct TextboxScenePlacement {
+	std::string scene; // Szene oder Gruppe
+	double pos_x = 0.0;
+	double pos_y = 0.0;
+	double rot = 0.0;
+	double scale_x = 1.0;
+	double scale_y = 1.0;
+	std::uint32_t alignment = 5; // OBS_ALIGN_LEFT | OBS_ALIGN_TOP
+	int bounds_type = 0;
+	std::uint32_t bounds_alignment = 0;
+	double bounds_x = 0.0;
+	double bounds_y = 0.0;
+	bool crop_to_bounds = false;
+	int crop_left = 0;
+	int crop_top = 0;
+	int crop_right = 0;
+	int crop_bottom = 0;
+	bool visible = true;
+	int order = -1;
+
+	bool operator==(const TextboxScenePlacement &o) const
+	{
+		return scene == o.scene && pos_x == o.pos_x && pos_y == o.pos_y && rot == o.rot &&
+		       scale_x == o.scale_x && scale_y == o.scale_y && alignment == o.alignment &&
+		       bounds_type == o.bounds_type && bounds_alignment == o.bounds_alignment &&
+		       bounds_x == o.bounds_x && bounds_y == o.bounds_y && crop_to_bounds == o.crop_to_bounds &&
+		       crop_left == o.crop_left && crop_top == o.crop_top && crop_right == o.crop_right &&
+		       crop_bottom == o.crop_bottom && visible == o.visible && order == o.order;
+	}
+};
+
+// Karten-ID -> Szenensammlung -> Platzierungen. Pro Sammlung, weil eine Quelle in
+// einer anderen Sammlung nie gefehlt hat, sondern dort nie platziert war.
+using TextboxSceneRecords = std::map<std::string, std::map<std::string, std::vector<TextboxScenePlacement>>>;
+
 class TextboxState {
 public:
 	std::vector<TextboxCard> cards;
@@ -211,6 +249,9 @@ public:
 	std::string active_profile; // Name des zuletzt angewandten Schnell-Profils
 	TextboxSettings settings;
 	std::vector<TextboxQuickProfile> quick_profiles;
+	// Wo die Karten-Quellen zuletzt lagen (nur geschrieben, wenn nicht leer).
+	// Bewusst nicht Teil von Undo: es beschreibt die Szenensammlung, nicht die Karten.
+	TextboxSceneRecords scene_records;
 	// Einstufiges Undo für destruktive Aktionen im Dock (Karten löschen/leeren/
 	// umbenennen/duplizieren, Import, Schnell-Profil, Restore). undo_pre_ ist der
 	// Stand VOR der Aktion, undo_post_ der Stand direkt danach (beim ersten
@@ -260,7 +301,8 @@ public:
 	bool operator==(const TextboxState &other) const
 	{
 		return cards == other.cards && next_id == other.next_id && active_profile == other.active_profile &&
-		       settings == other.settings && quick_profiles == other.quick_profiles;
+		       settings == other.settings && quick_profiles == other.quick_profiles &&
+		       scene_records == other.scene_records;
 	}
 
 private:
@@ -290,3 +332,31 @@ void apply_lines_to_cards(TextboxState &state, const std::vector<std::array<std:
 // Frueheres Verhalten: ab Karte 1, ueberzaehlige Karten geleert.
 void apply_points_to_cards(TextboxState &state, const std::vector<std::array<std::string, 3>> &lines,
 			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
+
+// Szenen-Records. Regel: eine Karten-Quelle wird beim Laden einer Sammlung nur dort
+// wieder angelegt, wo sie laut Record lag und jetzt fehlt. Der Record folgt dem
+// tatsaechlichen Stand, solange die Sammlung geladen ist (Speichern der Sammlung,
+// Entfernen eines Items): entfernt der Nutzer ein Item selbst, verschwindet es aus
+// dem Record und kommt nicht wieder. Fehlt es dagegen erst beim Laden (Sammlung
+// ausserhalb von OBS geaendert, Absturz, Fremd-Werkzeug), steht es noch im Record.
+// Loeschen der Karte oder Entfernen ueber das Plugin verwirft den Record; "Leeren"
+// entfernt nichts und laesst ihn stehen.
+
+// Setzt den Record der Karte fuer eine Sammlung; leere Liste = Eintrag entfernen.
+// true = geaendert.
+bool scene_record_set(TextboxState &state, const std::string &card_id, const std::string &collection,
+		      const std::vector<TextboxScenePlacement> &placements);
+// Alle Records der Karte verwerfen (Karte geloescht, Quelle ueber das Plugin entfernt).
+bool scene_record_forget(TextboxState &state, const std::string &card_id);
+// Records gehen mit der Karte mit (ID-Umbenennung); ein vorhandener Ziel-Record wird ersetzt.
+bool scene_record_rename_card(TextboxState &state, const std::string &old_id, const std::string &new_id);
+// Sammlung in OBS umbenannt.
+bool scene_record_rename_collection(TextboxState &state, const std::string &old_name, const std::string &new_name);
+// Records von Karten verwerfen, die es nicht mehr gibt.
+bool scene_records_prune(TextboxState &state);
+// Record-Platzierungen, die wieder anzulegen sind: Szene existiert noch und die
+// Karten-Quelle liegt dort nicht. Ohne Record nichts.
+std::vector<TextboxScenePlacement>
+scene_placements_to_recreate(const std::vector<TextboxScenePlacement> &recorded,
+			     const std::function<bool(const std::string &)> &scene_exists,
+			     const std::function<bool(const std::string &)> &card_in_scene);

@@ -300,6 +300,91 @@ void update_next_id_from_cards(const std::vector<TextboxCard> &card_list, int &i
 	}
 }
 
+nlohmann::json placement_to_json(const TextboxScenePlacement &p)
+{
+	return {
+		{"scene", p.scene},
+		{"pos", {p.pos_x, p.pos_y}},
+		{"rot", p.rot},
+		{"scale", {p.scale_x, p.scale_y}},
+		{"alignment", p.alignment},
+		{"bounds_type", p.bounds_type},
+		{"bounds_alignment", p.bounds_alignment},
+		{"bounds", {p.bounds_x, p.bounds_y}},
+		{"crop_to_bounds", p.crop_to_bounds},
+		{"crop", {p.crop_left, p.crop_top, p.crop_right, p.crop_bottom}},
+		{"visible", p.visible},
+		{"order", p.order},
+	};
+}
+
+// Fehlende oder falsch typisierte Felder behalten den Default; ohne Szenenname kein Eintrag.
+bool placement_from_json(const nlohmann::json &j, TextboxScenePlacement &p)
+{
+	if (!j.is_object() || !j.contains("scene") || !j["scene"].is_string())
+		return false;
+	p.scene = j["scene"].get<std::string>();
+	if (p.scene.empty())
+		return false;
+	auto num = [&j](const char *key, std::size_t i, double &out) {
+		if (j.contains(key) && j[key].is_array() && j[key].size() > i && j[key][i].is_number())
+			out = j[key][i].get<double>();
+	};
+	auto inum = [&j](const char *key, std::size_t i, int &out) {
+		if (j.contains(key) && j[key].is_array() && j[key].size() > i && j[key][i].is_number_integer())
+			out = j[key][i].get<int>();
+	};
+	num("pos", 0, p.pos_x);
+	num("pos", 1, p.pos_y);
+	num("scale", 0, p.scale_x);
+	num("scale", 1, p.scale_y);
+	num("bounds", 0, p.bounds_x);
+	num("bounds", 1, p.bounds_y);
+	inum("crop", 0, p.crop_left);
+	inum("crop", 1, p.crop_top);
+	inum("crop", 2, p.crop_right);
+	inum("crop", 3, p.crop_bottom);
+	if (j.contains("rot") && j["rot"].is_number())
+		p.rot = j["rot"].get<double>();
+	if (j.contains("alignment") && j["alignment"].is_number_unsigned())
+		p.alignment = j["alignment"].get<std::uint32_t>();
+	if (j.contains("bounds_type") && j["bounds_type"].is_number_integer())
+		p.bounds_type = j["bounds_type"].get<int>();
+	if (j.contains("bounds_alignment") && j["bounds_alignment"].is_number_unsigned())
+		p.bounds_alignment = j["bounds_alignment"].get<std::uint32_t>();
+	if (j.contains("crop_to_bounds") && j["crop_to_bounds"].is_boolean())
+		p.crop_to_bounds = j["crop_to_bounds"].get<bool>();
+	if (j.contains("visible") && j["visible"].is_boolean())
+		p.visible = j["visible"].get<bool>();
+	if (j.contains("order") && j["order"].is_number_integer())
+		p.order = j["order"].get<int>();
+	return true;
+}
+
+TextboxSceneRecords scene_records_from_json(const nlohmann::json &root)
+{
+	TextboxSceneRecords out;
+	if (!root.contains("scene_records") || !root["scene_records"].is_object())
+		return out;
+	for (const auto &[card_id, per_coll] : root["scene_records"].items()) {
+		if (card_id.empty() || !per_coll.is_object())
+			continue;
+		for (const auto &[coll, list] : per_coll.items()) {
+			if (!list.is_array())
+				continue;
+			std::vector<TextboxScenePlacement> placements;
+			for (const auto &item : list) {
+				TextboxScenePlacement p;
+				if (placement_from_json(item, p))
+					placements.push_back(std::move(p));
+			}
+			if (!placements.empty())
+				out[card_id][coll] = std::move(placements);
+		}
+	}
+	return out;
+}
+
 nlohmann::json state_to_json(const TextboxState &s)
 {
 	nlohmann::json cards_json = nlohmann::json::array();
@@ -352,6 +437,19 @@ nlohmann::json state_to_json(const TextboxState &s)
 	}
 	if (!prov.empty())
 		out["settings"]["ai_providers"] = std::move(prov);
+	// Nur geschrieben, wenn vorhanden: Zustände ohne platzierte Karten bleiben byte-gleich.
+	if (!s.scene_records.empty()) {
+		nlohmann::json rec = nlohmann::json::object();
+		for (const auto &[card_id, per_coll] : s.scene_records) {
+			for (const auto &[coll, list] : per_coll) {
+				nlohmann::json arr = nlohmann::json::array();
+				for (const auto &p : list)
+					arr.push_back(placement_to_json(p));
+				rec[card_id][coll] = std::move(arr);
+			}
+		}
+		out["scene_records"] = std::move(rec);
+	}
 	return out;
 }
 
@@ -556,6 +654,7 @@ std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 	s.active_profile = std::move(loaded_active_profile);
 	s.settings = std::move(loaded_settings);
 	s.quick_profiles = std::move(loaded_quick_profiles);
+	s.scene_records = scene_records_from_json(root);
 	return "";
 }
 
@@ -607,6 +706,7 @@ void TextboxState::reset()
 	active_profile.clear();
 	settings = TextboxSettings{};
 	quick_profiles.clear();
+	scene_records.clear();
 	undo_clear();
 }
 
@@ -1118,4 +1218,91 @@ bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir,
 	s.ai_prompt_file = written_path;
 	s.ai_system_prompt.clear();
 	return true;
+}
+
+bool scene_record_set(TextboxState &state, const std::string &card_id, const std::string &collection,
+		      const std::vector<TextboxScenePlacement> &placements)
+{
+	if (card_id.empty() || collection.empty())
+		return false;
+	auto it = state.scene_records.find(card_id);
+	if (placements.empty()) {
+		if (it == state.scene_records.end() || !it->second.erase(collection))
+			return false;
+		if (it->second.empty())
+			state.scene_records.erase(it);
+		return true;
+	}
+	auto &slot = state.scene_records[card_id][collection];
+	if (slot == placements)
+		return false;
+	slot = placements;
+	return true;
+}
+
+bool scene_record_forget(TextboxState &state, const std::string &card_id)
+{
+	return state.scene_records.erase(card_id) > 0;
+}
+
+bool scene_record_rename_card(TextboxState &state, const std::string &old_id, const std::string &new_id)
+{
+	if (old_id == new_id)
+		return false;
+	auto it = state.scene_records.find(old_id);
+	if (it == state.scene_records.end())
+		return false;
+	auto moved = std::move(it->second);
+	state.scene_records.erase(it);
+	state.scene_records[new_id] = std::move(moved);
+	return true;
+}
+
+bool scene_record_rename_collection(TextboxState &state, const std::string &old_name, const std::string &new_name)
+{
+	if (old_name.empty() || new_name.empty() || old_name == new_name)
+		return false;
+	bool changed = false;
+	for (auto &[card_id, per_coll] : state.scene_records) {
+		auto it = per_coll.find(old_name);
+		if (it == per_coll.end())
+			continue;
+		auto moved = std::move(it->second);
+		per_coll.erase(it);
+		per_coll[new_name] = std::move(moved);
+		changed = true;
+	}
+	return changed;
+}
+
+bool scene_records_prune(TextboxState &state)
+{
+	bool changed = false;
+	for (auto it = state.scene_records.begin(); it != state.scene_records.end();) {
+		if (state.find(it->first)) {
+			++it;
+			continue;
+		}
+		it = state.scene_records.erase(it);
+		changed = true;
+	}
+	return changed;
+}
+
+std::vector<TextboxScenePlacement>
+scene_placements_to_recreate(const std::vector<TextboxScenePlacement> &recorded,
+			     const std::function<bool(const std::string &)> &scene_exists,
+			     const std::function<bool(const std::string &)> &card_in_scene)
+{
+	std::vector<TextboxScenePlacement> out;
+	for (const auto &p : recorded) {
+		// Liegt die Quelle in dieser Szene noch (auch nur eine Kopie), bleibt die Szene
+		// unangetastet: der Nutzer hat dort selbst entschieden, wie viele Items es gibt.
+		if (scene_exists && !scene_exists(p.scene))
+			continue;
+		if (card_in_scene && card_in_scene(p.scene))
+			continue;
+		out.push_back(p);
+	}
+	return out;
 }

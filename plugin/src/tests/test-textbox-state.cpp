@@ -1453,6 +1453,112 @@ int main()
 		      "67. google_forms_in_use: Quelle Google oder Form-ID gesetzt, sonst ausgeblendet");
 	}
 
+	// 68. Szenen-Records: JSON rueckwaertskompatibel und Regeln fuer das Wiederanlegen
+	{
+		// 68a. Alte Datei ohne "scene_records": laedt leer, Speichern schreibt keinen Key.
+		TextboxState old_state;
+		const std::string old_json = R"({"version":1,"next_id":3,"cards":[{"id":"box1","zeile1":"a"}]})";
+		const std::string err = old_state.deserialize_json(old_json);
+		check(err.empty() && old_state.scene_records.empty() &&
+			      old_state.serialize_json().find("scene_records") == std::string::npos,
+		      "68a. Zustand ohne scene_records: leer geladen, beim Speichern kein neuer Key");
+
+		// 68b. Round-Trip mit allen Feldern, zwei Sammlungen.
+		TextboxState st;
+		st.add_card();
+		TextboxScenePlacement pl;
+		pl.scene = "Szene A";
+		pl.pos_x = 12.5;
+		pl.pos_y = -3.0;
+		pl.rot = 90.0;
+		pl.scale_x = 0.5;
+		pl.scale_y = 2.0;
+		pl.alignment = 0;
+		pl.bounds_type = 2;
+		pl.bounds_alignment = 4;
+		pl.bounds_x = 800.0;
+		pl.bounds_y = 600.0;
+		pl.crop_to_bounds = true;
+		pl.crop_left = 1;
+		pl.crop_top = 2;
+		pl.crop_right = 3;
+		pl.crop_bottom = 4;
+		pl.visible = false;
+		pl.order = 7;
+		TextboxScenePlacement pl2;
+		pl2.scene = "Gruppe 1";
+		const std::string id = st.cards[0].id;
+		check(scene_record_set(st, id, "Sammlung", {pl, pl2}) && scene_record_set(st, id, "Andere", {pl2}) &&
+			      !scene_record_set(st, id, "Sammlung", {pl, pl2}),
+		      "68b. scene_record_set meldet nur echte Aenderungen");
+		TextboxState back;
+		const std::string err2 = back.deserialize_json(st.serialize_json());
+		check(err2.empty() && back.scene_records == st.scene_records && back == st,
+		      "68c. scene_records Round-Trip (alle Felder, mehrere Sammlungen)");
+
+		// 68d. Defekte Eintraege werden uebersprungen, der Rest laedt.
+		TextboxState bad;
+		const std::string bad_json =
+			R"({"version":1,"next_id":2,"cards":[{"id":"box1"}],"scene_records":{"box1":{"S":[{"scene":"X","pos":"kaputt"},{"pos":[1,2]},42]},"box2":[],"":{"S":[{"scene":"Y"}]}}})";
+		const std::string err3 = bad.deserialize_json(bad_json);
+		check(err3.empty() && bad.scene_records.size() == 1 && bad.scene_records["box1"]["S"].size() == 1 &&
+			      bad.scene_records["box1"]["S"][0].scene == "X" &&
+			      bad.scene_records["box1"]["S"][0].pos_x == 0.0,
+		      "68d. defekte scene_records-Eintraege werden uebersprungen");
+
+		// 68e. Leere Liste entfernt die Sammlung, letzte Sammlung entfernt die Karte.
+		TextboxState r = st;
+		check(scene_record_set(r, id, "Andere", {}) && r.scene_records[id].size() == 1 &&
+			      scene_record_set(r, id, "Sammlung", {}) && r.scene_records.count(id) == 0 &&
+			      !scene_record_set(r, id, "Sammlung", {}),
+		      "68e. leerer Record entfernt Sammlung bzw. Karte");
+
+		// 68f. Karte loeschen / umbenennen / Sammlung umbenennen / Prune.
+		TextboxState f = st;
+		check(scene_record_forget(f, id) && f.scene_records.empty() && !scene_record_forget(f, id),
+		      "68f. scene_record_forget verwirft alle Sammlungen der Karte");
+		TextboxState g = st;
+		check(scene_record_rename_card(g, id, "neu") && g.scene_records.count(id) == 0 &&
+			      g.scene_records["neu"].size() == 2,
+		      "68g. Records gehen mit der ID-Umbenennung mit");
+		TextboxState h = st;
+		check(scene_record_rename_collection(h, "Sammlung", "Umbenannt") &&
+			      h.scene_records[id].count("Sammlung") == 0 &&
+			      h.scene_records[id]["Umbenannt"].size() == 2 && h.scene_records[id]["Andere"].size() == 1,
+		      "68h. Sammlung umbenannt: nur deren Records wandern");
+		TextboxState k = st;
+		scene_record_set(k, "geloescht", "Sammlung", {pl});
+		check(scene_records_prune(k) && k.scene_records.count("geloescht") == 0 &&
+			      k.scene_records.count(id) == 1,
+		      "68i. Prune verwirft Records ohne Karte");
+
+		// 68j. Wiederanlegen: nur existierende Szenen ohne die Karten-Quelle.
+		TextboxScenePlacement a, b, c, d;
+		a.scene = "A"; // fehlt -> anlegen
+		b.scene = "B"; // Quelle liegt dort noch -> nicht anfassen
+		c.scene = "C"; // Szene geloescht -> nicht anlegen
+		d.scene = "A"; // zweite Kopie in A -> ebenfalls anlegen
+		const auto todo = scene_placements_to_recreate(
+			{a, b, c, d}, [](const std::string &sc) { return sc != "C"; },
+			[](const std::string &sc) { return sc == "B"; });
+		check(todo.size() == 2 && todo[0].scene == "A" && todo[1].scene == "A",
+		      "68j. Wiederanlegen nur in vorhandenen Szenen, in denen die Quelle fehlt");
+		check(scene_placements_to_recreate({}, nullptr, nullptr).empty(),
+		      "68k. Ohne Record (Erststart, nie platziert) wird nichts angelegt");
+
+		// 68l. Records sind nicht Teil von Undo.
+		TextboxState u = st;
+		u.undo_capture();
+		u.undo_record_post();
+		scene_record_set(u, id, "Sammlung", {pl2});
+		check(u.undo_valid(), "68l. Record-Aenderung laesst Undo gueltig");
+
+		// 68m. reset() verwirft Records.
+		TextboxState z = st;
+		z.reset();
+		check(z.scene_records.empty(), "68m. reset() leert scene_records");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " test(s) failed.\n";
 		return 1;

@@ -117,8 +117,13 @@ public:
 	~TextboxDock() override;
 
 	// Start-Heal (einmal bei FINISHED_LOADING / nach Sammlungswechsel): Karten-HTML
-	// neu schreiben und vorhandene Browser-Quellen neu laden; legt nichts an.
+	// neu schreiben und vorhandene Browser-Quellen neu laden. Angelegt wird nur eine
+	// Quelle, die laut Szenen-Record in dieser Sammlung lag und jetzt fehlt.
 	void ensure_card_sources();
+
+	// Szenen-Record der Karte aus dem tatsaechlichen Stand der geladenen Sammlung
+	// (nur waehrend die Sammlung geladen ist; siehe textbox-state.hpp).
+	void record_card_scenes(const std::string &card_id);
 
 	// Shutdown (OBS_FRONTEND_EVENT_EXIT / Destruktor): offene Debounce-Änderungen
 	// sofort speichern — sonst gingen die letzten 150 ms Bearbeitung verloren.
@@ -346,4 +351,20 @@ protected:
 	std::map<std::string, std::vector<textbox_scene::SourcePlacement>> removed_placements_;
 	// true, sobald OBS_FRONTEND_EVENT_FINISHED_LOADING kam (Szenensammlung geladen).
 	bool frontend_loaded_ = false;
+
+	// Szenen-Records: nur zwischen "Sammlung fertig geladen" und "Sammlung wird
+	// entladen" aktiv. Beim Entladen entfernt OBS alle Items; das ist keine
+	// Entscheidung des Nutzers und darf keinen Record loeschen.
+	void record_all_card_scenes();
+	void recreate_missing_source(const TextboxCard &card, const std::string &collection);
+	void start_scene_tracking();
+	void stop_scene_tracking();
+	void watch_scene(obs_source_t *scene_src);
+	static void on_scene_item_removed(void *data, calldata_t *cd);
+	static void on_source_created(void *data, calldata_t *cd);
+	static void on_frontend_save(obs_data_t *save_data, bool saving, void *data);
+	std::atomic<bool> scene_tracking_{false};
+	std::string record_collection_;
+	std::vector<OBSWeakSourceAutoRelease> watched_scenes_;
+	bool scene_signals_added_ = false;
 };

@@ -77,4 +77,25 @@ bool source_exists(const std::string &card_id);
 /** True, wenn eine fremde (nicht vom Plugin angelegte) Quelle "Textbox <card_id>" heißt. */
 bool name_taken_by_foreign(const std::string &card_id);
 
+/** Aktuelle Platzierungen der eigenen Karten-Quelle in allen Szenen und Gruppen
+ * (nichts wird verändert). */
+std::vector<SourcePlacement> current_placements(const std::string &card_id);
+
+/** Umwandlung für die Szenen-Records im Zustand (libobs-frei gespeichert). */
+TextboxScenePlacement to_record(const SourcePlacement &p);
+SourcePlacement from_record(const TextboxScenePlacement &r);
+
+/** True, wenn eine Szene oder Gruppe dieses Namens existiert. */
+bool scene_exists(const std::string &scene_name);
+
+/** Namen der Szenen/Gruppen, in denen die eigene Karten-Quelle liegt. */
+std::vector<std::string> scenes_with_card(const std::string &card_id);
+
+/** Karten-ID aus einem Quellnamen "Textbox <id>"; sonst leer. Prüft nicht, ob die
+ * Quelle dem Plugin gehört. */
+std::string card_id_from_source_name(const char *name);
+
+/** Name der geladenen Szenensammlung (leer ohne Frontend). */
+std::string current_collection();
+
 } // namespace textbox_scene

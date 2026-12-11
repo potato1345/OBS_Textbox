@@ -1677,6 +1677,8 @@ void CardRowBuilder::build_actions()
 			if (!textbox_scene::send_to_current_scene(*c, dock->state_.settings, true))
 				blog(LOG_INFO, "[textbox] Karte '%s' nicht an die aktuelle Szene gesendet",
 				     card_id.c_str());
+			else
+				dock->record_card_scenes(card_id);
 		}
 	});
 
@@ -1703,6 +1705,8 @@ void CardRowBuilder::wire_card_buttons()
 	QObject::connect(del_btn, &QPushButton::clicked, dock, [dock, card_id]() {
 		if (dock->state_.find(card_id))
 			dock->capture_undo_snapshot();
+		// Karte geloescht: ihre Quelle soll beim naechsten Laden nicht zurueckkommen.
+		scene_record_forget(dock->state_, card_id);
 		if (dock->state_.remove_card(card_id)) {
 			dock->save_state();
 		}
@@ -1733,10 +1737,12 @@ void CardRowBuilder::wire_card_buttons()
 		dock->update_card_list_height();
 		dock->refresh_top_row();
 		dock->save_state();
-		if (card_any_text_field(nc))
-			textbox_scene::send_to_current_scene(nc, dock->state_.settings);
-		else
+		if (card_any_text_field(nc)) {
+			if (textbox_scene::send_to_current_scene(nc, dock->state_.settings))
+				dock->record_card_scenes(new_id);
+		} else {
 			textbox_scene::reload_everywhere(nc, dock->state_.settings);
+		}
 	});
 
 	// ID-Umbenennung: validate, alte HTML-Datei + Sources entfernen, Widget neu bauen.
@@ -1769,6 +1775,7 @@ void CardRowBuilder::wire_card_buttons()
 					ec);
 		const bool had_text = card_any_text_field(*c);
 		c->id = new_id;
+		scene_record_rename_card(dock->state_, card_id, new_id);
 		// Neue ID "boxN" sofort reservieren, damit sie auch im gespeicherten next_id steckt.
 		dock->state_.sync_next_id();
 		dock->save_state();
@@ -1791,6 +1798,7 @@ void CardRowBuilder::wire_card_buttons()
 			// Keine Quelle vorhanden: nur HTML unter der neuen ID schreiben.
 			textbox_scene::reload_everywhere(*c, dock->state_.settings);
 		}
+		dock->record_card_scenes(new_id);
 		// Widget mit neuer ID neu aufbauen (alte Handler capturen die alte ID).
 		dock->rebuild_rows();
 		// Dirty-Eintrag mit der NEUEN ID (die alte ID existiert nicht mehr).

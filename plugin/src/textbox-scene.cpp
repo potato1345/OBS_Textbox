@@ -503,4 +503,96 @@ bool name_taken_by_foreign(const std::string &card_id)
 	return src && !is_plugin_card_source(src, textbox_html::cards_dir());
 }
 
+std::vector<SourcePlacement> current_placements(const std::string &card_id)
+{
+	std::vector<SourcePlacement> out;
+	for (const CardItem &ci : find_card_items(source_name(card_id), textbox_html::cards_dir()))
+		out.push_back(capture_placement(ci.scene, ci.item));
+	return out;
+}
+
+TextboxScenePlacement to_record(const SourcePlacement &p)
+{
+	TextboxScenePlacement r;
+	r.scene = p.scene_name;
+	r.pos_x = p.info.pos.x;
+	r.pos_y = p.info.pos.y;
+	r.rot = p.info.rot;
+	r.scale_x = p.info.scale.x;
+	r.scale_y = p.info.scale.y;
+	r.alignment = p.info.alignment;
+	r.bounds_type = static_cast<int>(p.info.bounds_type);
+	r.bounds_alignment = p.info.bounds_alignment;
+	r.bounds_x = p.info.bounds.x;
+	r.bounds_y = p.info.bounds.y;
+	r.crop_to_bounds = p.info.crop_to_bounds;
+	r.crop_left = p.crop.left;
+	r.crop_top = p.crop.top;
+	r.crop_right = p.crop.right;
+	r.crop_bottom = p.crop.bottom;
+	r.visible = p.visible;
+	r.order = p.order;
+	return r;
+}
+
+SourcePlacement from_record(const TextboxScenePlacement &r)
+{
+	SourcePlacement p;
+	p.scene_name = r.scene;
+	p.info.pos.x = static_cast<float>(r.pos_x);
+	p.info.pos.y = static_cast<float>(r.pos_y);
+	p.info.rot = static_cast<float>(r.rot);
+	p.info.scale.x = static_cast<float>(r.scale_x);
+	p.info.scale.y = static_cast<float>(r.scale_y);
+	p.info.alignment = r.alignment;
+	p.info.bounds_type = static_cast<obs_bounds_type>(r.bounds_type);
+	p.info.bounds_alignment = r.bounds_alignment;
+	p.info.bounds.x = static_cast<float>(r.bounds_x);
+	p.info.bounds.y = static_cast<float>(r.bounds_y);
+	p.info.crop_to_bounds = r.crop_to_bounds;
+	p.crop.left = r.crop_left;
+	p.crop.top = r.crop_top;
+	p.crop.right = r.crop_right;
+	p.crop.bottom = r.crop_bottom;
+	p.visible = r.visible;
+	p.order = r.order;
+	return p;
+}
+
+bool scene_exists(const std::string &scene_name)
+{
+	OBSSourceAutoRelease src = obs_get_source_by_name(scene_name.c_str());
+	return src && obs_group_or_scene_from_source(src) != nullptr;
+}
+
+std::vector<std::string> scenes_with_card(const std::string &card_id)
+{
+	std::vector<std::string> out;
+	for (const CardItem &ci : find_card_items(source_name(card_id), textbox_html::cards_dir())) {
+		const char *sn = obs_source_get_name(obs_scene_get_source(ci.scene));
+		out.emplace_back(sn ? sn : "");
+	}
+	return out;
+}
+
+std::string card_id_from_source_name(const char *name)
+{
+	const std::string prefix = source_name("");
+	if (!name || std::strncmp(name, prefix.c_str(), prefix.size()) != 0 || !name[prefix.size()])
+		return {};
+	return std::string(name + prefix.size());
+}
+
+std::string current_collection()
+{
+#ifdef ENABLE_FRONTEND_API
+	char *name = obs_frontend_get_current_scene_collection();
+	std::string out = name ? name : "";
+	bfree(name);
+	return out;
+#else
+	return {};
+#endif
+}
+
 } // namespace textbox_scene
