@@ -66,7 +66,12 @@
 
             /* Größen und Abstände */
             min-width: var(--tb-min-width, 300px);
-            width: max-content; /* Passt sich der Textlänge an */
+            /* fit-content = Textlänge, aber höchstens bis zum rechten Quellenrand:
+               lange Zeilen brechen um, statt abgeschnitten zu werden. Die negative
+               Marge gibt den 20px-Innenabstand des body rechts frei, damit Boxen,
+               die bisher ganz sichtbar waren, unverändert bleiben. */
+            width: fit-content;
+            margin-right: -20px;
             max-width: var(--tb-max-width, 800px);
             min-height: 1.5em;  /* Schrumpft auf Minimum eine Zeile */
 
@@ -132,6 +137,8 @@
             content: var(--line-content, "");
             display: inline-block;
             white-space: pre-wrap;
+            /* Überlange Einzelwörter notfalls mitten im Wort umbrechen. */
+            overflow-wrap: anywhere;
             font-size: var(--tb-font-rest, 32px);
             font-weight: var(--tb-font-rest-weight, 400);
         }
@@ -198,6 +205,20 @@
                 });
             }
 
+            // Umgebrochene Zeilen machen die Box höher. Würde sie dadurch unten aus
+            // der Quelle ragen, rückt sie in den Freiraum oben (Animationsplatz),
+            // statt abgeschnitten zu werden. Boxen, die ganz hineinpassen, bleiben
+            // exakt an ihrer Stelle. Layoutwerte (offset*) ignorieren --box-x/y/scale
+            // bewusst: das ist die vom Nutzer gewollte Verschiebung.
+            function fitVertical() {
+                const body = document.body;
+                body.style.paddingTop = '';
+                const top = parseFloat(getComputedStyle(body).paddingTop) || 0;
+                const overflow = container.offsetTop + container.offsetHeight - window.innerHeight;
+                if (overflow > 0)
+                    body.style.paddingTop = Math.max(0, top - overflow) + 'px';
+            }
+
             function updateLines() {
                 const cs = getComputedStyle(document.documentElement);
                 let count = parseInt((cs.getPropertyValue('--zeile-count') || '').trim(), 10);
@@ -214,6 +235,7 @@
                         line.style.display = text ? '' : 'none';
                     }
                 }
+                fitVertical();
 
                 // Animation Logic
                 const showAnimRaw = (cs.getPropertyValue('--show-anim') || '').trim();

@@ -44,14 +44,19 @@
         display: inline-flex;
         align-items: center;
         gap: 14px;
-        padding: 0 28px;
-        height: 56px;
+        /* Vertikales Padding + min-height statt fester Höhe: einzeilig liegt der
+           Text exakt wie bisher mittig in 56px, umgebrochen wächst die Pill nach
+           oben (bottom-verankert). */
+        padding: 6px 28px;
+        min-height: 56px;
         border-radius: 999px;
         background: var(--tb-bg-color);
         border: 1px solid var(--tb-border-color);
         box-sizing: border-box;
-        white-space: nowrap;
-        max-width: 90vw;
+        /* max-content statt nowrap: bei left:50% sähe das Shrink-to-fit nur die
+           halbe Quellbreite und bräche zu früh um. */
+        width: max-content;
+        max-width: min(var(--tb-max-width, 90vw), 90vw);
     }
     .dot {
         width: 10px;
@@ -65,8 +70,10 @@
         display: flex;
         align-items: baseline;
         gap: 10px;
+        flex-wrap: wrap;
         color: var(--tb-text-color);
         min-width: 0;
+        overflow-wrap: anywhere;
     }
     .line1 {
         font-size: 28px;

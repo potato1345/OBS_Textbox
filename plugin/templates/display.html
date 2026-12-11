@@ -115,7 +115,10 @@
         font-weight: 700;
         line-height: 1.1;
         color: var(--tb-text-color);
-        white-space: nowrap;
+        /* Umbruch statt Abschneiden: höchstens bis zum rechten Quellenrand,
+           --tb-max-width verengt pro Karte. */
+        max-width: min(var(--tb-max-width, 100vw), calc(100vw - var(--l1-x, 50px)));
+        overflow-wrap: anywhere;
         z-index: 2;
     }
     /* Zeile 2 — kleiner, uppercase, unter zeile1 */
@@ -131,7 +134,10 @@
         letter-spacing: 0.12em;
         line-height: 1.2;
         color: var(--tb-text-color);
-        white-space: nowrap;
+        /* Umbruch statt Abschneiden: höchstens bis zum rechten Quellenrand,
+           --tb-max-width verengt pro Karte. */
+        max-width: min(var(--tb-max-width, 100vw), calc(100vw - var(--l2-x, 50px)));
+        overflow-wrap: anywhere;
         z-index: 2;
     }
     /* Zeile 3 — klein, unten rechts */
@@ -148,6 +154,7 @@
         color: var(--tb-text-color);
         opacity: 0.72;
         text-align: right;
+        overflow-wrap: anywhere;
         z-index: 2;
     }
     .anim-wrapper {
@@ -177,6 +184,20 @@
     // Auto-verbirgt leere Zeilen und schaltet die Animation (wie standard.html).
     (function () {
         let currentAnimFile = '';
+        // Absolut platzierte Zeilen: bricht eine Zeile um, rücken die folgenden um
+        // die zusätzliche Höhe nach unten, statt überdeckt zu werden. Einzeilig
+        // bleibt jede Zeile exakt an ihrer festen Position.
+        function pushWrapped(ids) {
+            let extra = 0;
+            for (const id of ids) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                el.style.marginTop = extra > 0 ? extra + 'px' : '';
+                if (el.style.display === 'none') continue;
+                const lh = parseFloat(getComputedStyle(el).lineHeight);
+                if (lh > 0) extra += Math.max(0, Math.round(el.offsetHeight / lh) - 1) * lh;
+            }
+        }
         function updateDisplay() {
             const cs = getComputedStyle(document.documentElement);
             for (let n = 1; n <= 3; n++) {
@@ -188,6 +209,7 @@
                     el.style.display = text ? '' : 'none';
                 }
             }
+            pushWrapped(['l1', 'l2']);
             const showAnimRaw = (cs.getPropertyValue('--show-anim') || '').trim();
             const animFileRaw = (cs.getPropertyValue('--anim-file') || '').trim();
             const animFile = animFileRaw.replace(/^["']|["']$/g, '');

@@ -454,6 +454,48 @@ int main()
 		std::filesystem::remove(std::filesystem::u8path(user_dir) / "standard.html", ec);
 	}
 
+	// 12. Überlange Zeilen in allen builtin-Vorlagen: Umbruch statt Abschneiden,
+	//     optionale Obergrenze --tb-max-width, kein nowrap mehr im Vorlagen-CSS.
+	{
+		const std::string builtin_dir = textbox_html::builtin_templates_dir();
+		for (const char *id : {"standard", "badge", "board", "display", "minimal"}) {
+			const std::string raw =
+				read_file_utf8(std::filesystem::u8path(builtin_dir) / (std::string(id) + ".html"));
+			const std::size_t s0 = raw.find("<style>");
+			const std::size_t s1 = raw.find("</style>");
+			const std::string css = (s0 == std::string::npos || s1 == std::string::npos)
+							? std::string()
+							: raw.substr(s0, s1 - s0);
+			std::string detail = id;
+			const bool wrap = css.find("overflow-wrap: anywhere;") != std::string::npos;
+			const bool maxw = css.find("var(--tb-max-width") != std::string::npos;
+			const bool nowrap = css.find("white-space: nowrap") != std::string::npos;
+			detail += std::string(wrap ? " wrap" : " NO-wrap") + (maxw ? " maxw" : " NO-maxw") +
+				  (nowrap ? " NOWRAP" : "");
+			check(!css.empty() && wrap && maxw && !nowrap,
+			      (std::string("12a. ") + id + ".html: Umbruch + --tb-max-width, kein nowrap").c_str(),
+			      detail);
+		}
+		// Feste Zeilenpositionen: umgebrochene Zeilen schieben die folgenden nach unten.
+		for (const char *id : {"display", "minimal"}) {
+			const std::string raw =
+				read_file_utf8(std::filesystem::u8path(builtin_dir) / (std::string(id) + ".html"));
+			check(raw.find("function pushWrapped(ids)") != std::string::npos &&
+				      raw.find("pushWrapped(['l1', 'l2'") != std::string::npos,
+			      (std::string("12b. ") + id + ".html: umgebrochene Zeile verdrängt die folgende").c_str());
+		}
+
+		// CSS-Regel --tb-max-width wirkt auch im Vorlagen-Pfad (Inject nach dem Vorlagen-Style).
+		TextboxCard c;
+		c.id = "box_maxw";
+		c.zeile1 = "Glockengeläut, Countdown-Video läuft aus";
+		c.style.push_back({"--tb-max-width", "420px", "px"});
+		const std::string html = textbox_html::render_template_html(c, "badge");
+		const std::size_t pos_rule = html.find("--tb-max-width: 420px;");
+		check(pos_rule != std::string::npos && pos_rule > html.find("</style>"),
+		      "12c. badge: CSS-Regel --tb-max-width wird nach dem Vorlagen-CSS injiziert", html.substr(0, 200));
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " check(s) failed.\n";
 		return 1;

@@ -614,6 +614,52 @@ int main()
 		check(big.first == 0.0f && big.second == 0.0f, "11k. größer als Canvas -> 0/0 statt Unterlauf");
 	}
 
+	// 12. Überlange Zeilen: Umbruch statt Abschneiden am Quellenrand. Kurze Texte
+	//     müssen pixelgleich bleiben, daher nur die tragenden Regeln prüfen.
+	{
+		TextboxCard c;
+		c.id = "box12";
+		c.zeile1 = "Glockengeläut, Countdown-Video läuft aus";
+		const std::string fb = textbox_html::card_html(c);
+		const std::size_t row_rule = fb.find(".tb-row {");
+		check(row_rule != std::string::npos &&
+			      fb.find("overflow-wrap: anywhere;", row_rule) < fb.find('}', row_rule),
+		      "12a. card_html: .tb-row bricht überlange Wörter um");
+
+		const std::filesystem::path repo_root =
+#ifdef TEXTBOX_REPO_ROOT
+			std::filesystem::u8path(TEXTBOX_REPO_ROOT);
+#else
+			std::filesystem::u8path("..");
+#endif
+		const std::string repo_html = read_file_utf8(repo_root / "plugin" / "data" / "index.html");
+		const std::size_t box = repo_html.find(".textbox-container {");
+		const std::size_t box_end = repo_html.find('}', box);
+		const std::string box_css = box == std::string::npos ? std::string()
+								     : repo_html.substr(box, box_end - box);
+		check(box_css.find("width: fit-content;") != std::string::npos &&
+			      box_css.find("width: max-content;") == std::string::npos &&
+			      box_css.find("max-width: var(--tb-max-width, 800px);") != std::string::npos &&
+			      box_css.find("margin-right: -20px;") != std::string::npos,
+		      "12b. index.html: Box fit-content bis zum Quellenrand, --tb-max-width bleibt Obergrenze",
+		      box_css);
+		const std::size_t before_rule = repo_html.find(".text-line::before {");
+		check(before_rule != std::string::npos && repo_html.find("overflow-wrap: anywhere;", before_rule) <
+								  repo_html.find('}', before_rule),
+		      "12c. index.html: Zeilentext bricht überlange Wörter um");
+		check(repo_html.find("function fitVertical()") != std::string::npos &&
+			      repo_html.find("fitVertical();") != std::string::npos,
+		      "12d. index.html: hohe Box rückt nach oben statt unten abgeschnitten zu werden");
+
+		// Override pro Karte über den vorhandenen CSS-Regel-Mechanismus.
+		c.style.push_back({"--tb-max-width", "420px", "px"});
+		const std::string rendered = textbox_html::render_card_html(c, repo_html);
+		const std::size_t pos_rule = rendered.find("--tb-max-width: 420px;");
+		check(pos_rule != std::string::npos && pos_rule > rendered.find(".textbox-container {") &&
+			      pos_rule > rendered.find("OBS_TEXTBOX_INJECT_START"),
+		      "12e. render_card_html: CSS-Regel --tb-max-width landet im Inject-Block nach dem Vorlagen-CSS");
+	}
+
 	if (g_failures > 0) {
 		std::cerr << g_failures << " check(s) failed.\n";
 		return 1;

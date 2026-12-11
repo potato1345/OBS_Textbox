@@ -812,7 +812,10 @@ void TextboxDock::load_state_with_recovery()
 	}
 
 	const std::string err = state_.load(state_path_);
-	blog(LOG_INFO, "[textbox] Zustand geladen (%zu Karten, Datei: %s)", state_.cards.size(), state_path_.c_str());
+	// Nur fürs Log vereinheitlicht (wie der Prompt-Pfad): obs_module_config_path
+	// mischt "\" und "/". state_path_ selbst bleibt unverändert.
+	const std::string shown_path = std::filesystem::u8path(state_path_).make_preferred().u8string();
+	blog(LOG_INFO, "[textbox] Zustand geladen (%zu Karten, Datei: %s)", state_.cards.size(), shown_path.c_str());
 
 	// Beschädigte Datei (Ladefehler) oder 0 Karten aus einer nicht-leeren Datei
 	// ohne gültige "cards"-Liste: Datei unverändert als .corrupt-<Zeit> sichern

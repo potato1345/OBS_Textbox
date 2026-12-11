@@ -114,6 +114,8 @@
         left: 240px;
         top: 200px;
         width: 800px;
+        /* Nie über den rechten Quellenrand; --tb-max-width verengt pro Karte. */
+        max-width: min(var(--tb-max-width, 800px), calc(100vw - 240px));
         height: auto;
         padding: 20px 28px;
         transform: translate(var(--box-x,0px), var(--box-y,0px)) scale(var(--box-scale,1));
@@ -158,7 +160,8 @@
     }
     /* Textzeilen */
     .text-line { line-height: 1.2; color: var(--tb-text-color); }
-    .text-line::before { display: inline-block; white-space: pre-wrap; }
+    /* overflow-wrap: überlange Einzelwörter brechen notfalls mitten im Wort um. */
+    .text-line::before { display: inline-block; white-space: pre-wrap; overflow-wrap: anywhere; }
     .line1::before { content: var(--zeile-1); font-size: 38px; font-weight: 500; margin-bottom: 5px; }
     .line2::before { content: var(--zeile-2); font-size: 32px; font-weight: 400; }
     .line3::before { content: var(--zeile-3); font-size: 32px; font-weight: 400; }

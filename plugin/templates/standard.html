@@ -42,6 +42,9 @@
     .card {
         position: relative;
         width: 100%;
+        /* Optionale Obergrenze pro Karte (CSS-Regel --tb-max-width); ohne Regel
+           bleibt die Karte quellbreit. */
+        max-width: var(--tb-max-width, none);
         height: auto;
         padding: 18px 26px;
         transform: translate(var(--box-x,0px), var(--box-y,0px)) scale(var(--box-scale,1));
@@ -79,7 +82,8 @@
         image-rendering: pixelated;
     }
     .text-line { line-height: 1.2; color: var(--tb-text-color); }
-    .text-line::before { display: inline-block; white-space: pre-wrap; }
+    /* overflow-wrap: überlange Einzelwörter brechen notfalls mitten im Wort um. */
+    .text-line::before { display: inline-block; white-space: pre-wrap; overflow-wrap: anywhere; }
     .line1::before { content: var(--zeile-1); font-size: 38px; font-weight: 500; margin-bottom: 5px; }
     .line2::before { content: var(--zeile-2); font-size: 32px; font-weight: 400; }
     .line3::before { content: var(--zeile-3); font-size: 32px; font-weight: 400; }

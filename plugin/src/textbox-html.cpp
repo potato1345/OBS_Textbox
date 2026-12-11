@@ -1317,9 +1317,12 @@ std::string card_html_head(const TextboxCard &card)
 		"	line-height: 1.25;\n"
 		"	box-sizing: border-box;\n"
 		"}\n"
+		// Zeilen brechen an Wortgrenzen um; overflow-wrap fängt Einzelwörter ab,
+		// die breiter als die Box sind (sonst ragten sie über den Quellenrand).
 		".tb-row {\n"
 		"	font-size: 44px;\n"
 		"	width: 100%;\n"
+		"	overflow-wrap: anywhere;\n"
 		"}\n"
 		".tb-row.tb-last {\n"
 		"	font-size: 60px;\n"
