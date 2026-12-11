@@ -867,14 +867,14 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 
 	std::vector<std::string> errors;
 
-	for (const std::string &model : free_models) {
+	for (const std::string &candidate : free_models) {
 		for (int attempt = 1; attempt <= 2; ++attempt) {
 			// Vor jedem Versuch/Retry auf kooperatives Abbruchsignal prüfen.
 			if (cancel && cancel->load())
 				return {};
 
 			if (on_progress) {
-				on_progress("Modell " + model + " (Versuch " + std::to_string(attempt) + "/2)...");
+				on_progress("Modell " + candidate + " (Versuch " + std::to_string(attempt) + "/2)...");
 			}
 
 			bool retryable = false;
@@ -882,7 +882,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 
 			try {
 				nlohmann::json req_json = {
-					{"model", model},
+					{"model", candidate},
 					{"messages", nlohmann::json::array({
 							     {{"role", "system"}, {"content", sys_prompt}},
 							     {{"role", "user"}, {"content", user_text}},
@@ -940,7 +940,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 					throw std::runtime_error("Leere Antwort vom Modell erhalten.");
 				}
 
-				std::string model_used = model;
+				std::string model_used = candidate;
 				if (data.contains("model") && data["model"].is_string()) {
 					const std::string mu = data["model"].get<std::string>();
 					if (!mu.empty())
@@ -982,7 +982,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 				attempt_err = ex.what();
 			}
 
-			errors.push_back(model + " [" + std::to_string(attempt) + "]: " + attempt_err);
+			errors.push_back(candidate + " [" + std::to_string(attempt) + "]: " + attempt_err);
 			if (!retryable)
 				break;
 

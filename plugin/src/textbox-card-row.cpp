@@ -326,7 +326,7 @@ void CardRowBuilder::build_id_bar()
 	inner_layout->addWidget(id_bar);
 	// ID-Zeile -> SPEZIFISCHE = Ebene-1-Abstand (kein Extra-Spacer,
 	// solange kIdToFrameGap == kFrameGap).
-	if (tb_metrics::kIdToFrameGap != tb_metrics::kFrameGap)
+	if constexpr (tb_metrics::kIdToFrameGap != tb_metrics::kFrameGap)
 		inner_layout->addSpacing(tb_metrics::kIdToFrameGap - tb_metrics::kFrameGap);
 
 	id_edit_ = id_edit;

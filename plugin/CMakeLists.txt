@@ -330,3 +330,32 @@ if(ENABLE_QT)
     )
   endif()
 endif()
+
+# Warnstufe 4 für Plugin und Tests. /W3 kommt als Verzeichnis-Option aus
+# compilerconfig und wird pro Target entfernt, sonst meldet cl D9025. OBS-, Qt-
+# und nlohmann-Header werden per <...>-Include eingebunden und bleiben auf W0:
+# deren Warnungen sind nicht in unserem Code zu beheben.
+if(MSVC)
+  foreach(
+    _tb_target
+    ${CMAKE_PROJECT_NAME}
+    textbox-tests
+    textbox-textfmt-tests
+    textbox-icons-tests
+    textbox-import-tests
+    textbox-ai-tests
+    textbox-render-tests
+    test-textbox-html
+    test-textbox-templates
+    textbox-dock-logic-tests
+  )
+    if(TARGET ${_tb_target})
+      get_target_property(_tb_opts ${_tb_target} COMPILE_OPTIONS)
+      if(_tb_opts)
+        list(REMOVE_ITEM _tb_opts /W3)
+        set_target_properties(${_tb_target} PROPERTIES COMPILE_OPTIONS "${_tb_opts}")
+      endif()
+      target_compile_options(${_tb_target} PRIVATE /W4 /external:anglebrackets /external:W0)
+    endif()
+  endforeach()
+endif()

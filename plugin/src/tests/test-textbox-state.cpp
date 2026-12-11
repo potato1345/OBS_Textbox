@@ -1212,7 +1212,6 @@ int main()
 	// fremde/fehlende/ausbrechende Pfade bleiben unverändert.
 	{
 		const std::filesystem::path anim = temp_dir / "legacy_anim";
-		std::error_code ec;
 		std::filesystem::create_directories(anim, ec);
 		{
 			std::ofstream f(anim / "x.gif", std::ios::binary | std::ios::trunc);
@@ -1285,7 +1284,6 @@ int main()
 	//     Dateien werden nicht überschrieben, gesetzte Prompt-Datei bleibt unangetastet.
 	{
 		const auto dir = std::filesystem::temp_directory_path() / "textbox_state_prompt_mig";
-		std::error_code ec;
 		std::filesystem::remove_all(dir, ec);
 		std::filesystem::create_directories(dir, ec);
 		{
