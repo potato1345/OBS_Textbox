@@ -1,12 +1,12 @@
 /*
- * textbox-icons.hpp — Eingebettete SVG-Icons für das Dock-Interface (v3).
+ * textbox-icons.hpp — embedded SVG icons for the dock interface (v3).
  *
- * Zweck:
- *   - Liefert SVG-Icons (Basis-Glyphen, zur Laufzeit in Palette-Farbe eingefaerbt) direkt aus der DLL aus.
- *   - Schreibt die Icons in den Konfigurationsordner (<config>/icons/), falls noch nicht vorhanden
- *     oder veraltet (Version-Gating über icons-version.txt).
+ * Purpose:
+ *   - Serves SVG icons (base glyphs, tinted in the palette color at runtime) directly from the DLL.
+ *   - Writes the icons into the config folder (<config>/icons/) if not present yet
+ *     or outdated (version gating via icons-version.txt).
  *
- * Hinweis: Header-only, libobs-frei; wird in Standalone-Tests (test-icons) verwendet.
+ * Note: header-only, free of libobs; used in standalone tests (test-icons).
  */
 
 #pragma once
@@ -24,14 +24,14 @@ static const int kVersion = 7; // v7: file/globe/spark (Datenarchiv-Rail) + fold
 inline const std::vector<std::pair<std::string, std::string>> &icons();
 
 /*
-Ui4: Icons aus der Plugin-DLL ausliefern.
-Dir = <config>/icons/ (neben textbox-state.json). Schreiblogik:
-- icons-version.txt == kVersion UND alle Dateien vorhanden (>=1 Byte)
-  -> No-Op (OBS-Neustarts bleiben billig).
-- Andernfalls (inkl. force=true): alles neu schreiben.
-Dateinamen sind ASCII; std::filesystem::path-Operatoren mit narrow
-Strings sind hier daher sicher (CP1252-Locale-Pitfall betrifft nur
-Non-ASCII).
+Ui4: serve icons from the plugin DLL.
+Dir = <config>/icons/ (next to textbox-state.json). Write logic:
+- icons-version.txt == kVersion AND all files present (>=1 byte)
+  -> no-op (OBS restarts stay cheap).
+- Otherwise (incl. force=true): rewrite everything.
+File names are ASCII; std::filesystem::path operators with narrow
+strings are therefore safe here (the CP1252 locale pitfall only affects
+non-ASCII).
 */
 inline bool write_icons(const std::filesystem::path &dir, bool force = false, std::string *err = nullptr)
 {
@@ -58,7 +58,7 @@ inline bool write_icons(const std::filesystem::path &dir, bool force = false, st
 					}
 				}
 				if (all_present)
-					return true; // aktueller Stand, nichts zu tun
+					return true; // up to date, nothing to do
 			}
 		}
 	}

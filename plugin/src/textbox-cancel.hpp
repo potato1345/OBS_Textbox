@@ -1,11 +1,11 @@
 /*
- * textbox-cancel.hpp — Thread-lokale Abbruch-Flags für Import-/AI-Hintergrund-Threads.
+ * textbox-cancel.hpp — thread-local cancel flags for import/AI background threads.
  *
- * Ein Hintergrund-Thread setzt per HttpCancelScope bis zu zwei Abbruch-Flags
- * (Dock-Shutdown + Import-Dialog geschlossen); WinHTTP-Anfragen in diesem
- * Thread (textbox-text-util.hpp: WinHttpCancelWatch) brechen dann sofort ab.
+ * A background thread sets up to two cancel flags via HttpCancelScope
+ * (dock shutdown + import dialog closed); WinHTTP requests in this
+ * thread (textbox-text-util.hpp: WinHttpCancelWatch) then abort immediately.
  *
- * Hinweis: Header-only, libobs-, Qt- und windows.h-frei.
+ * Note: header-only, free of libobs, Qt and windows.h.
  */
 
 #pragma once
@@ -14,10 +14,9 @@
 
 namespace textbox_text {
 
-// Kooperativer Abbruch für synchrone WinHTTP-Aufrufe (Import-/AI-Threads).
-// Der Hintergrund-Thread setzt per HttpCancelScope bis zu zwei Abbruch-Flags
-// (z. B. Dock-Shutdown + Dialog geschlossen); jede WinHTTP-Anfrage in diesem
-// Thread beobachtet sie über WinHttpCancelWatch.
+// Cooperative cancel for synchronous WinHTTP calls (import/AI threads). The background
+// thread sets up to two cancel flags via HttpCancelScope (e.g. dock shutdown + dialog
+// closed); every WinHTTP request in this thread watches them via WinHttpCancelWatch.
 struct HttpCancelFlags {
 	const std::atomic<bool> *a = nullptr;
 	const std::atomic<bool> *b = nullptr;
@@ -36,7 +35,7 @@ inline bool http_cancel_requested()
 	return http_cancel_flags().any();
 }
 
-// Setzt die Abbruch-Flags des aktuellen Threads für die Dauer des Scopes.
+// Sets the cancel flags of the current thread for the duration of the scope.
 class HttpCancelScope {
 public:
 	HttpCancelScope(const std::atomic<bool> *a, const std::atomic<bool> *b = nullptr) : prev_(http_cancel_flags())

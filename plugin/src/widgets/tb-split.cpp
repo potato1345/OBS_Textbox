@@ -1,5 +1,5 @@
 /*
- * tb-split.cpp — SplitHandle und Handle-Linien-Frames (siehe tb-split.hpp).
+ * tb-split.cpp — SplitHandle and handle line frames (see tb-split.hpp).
  */
 
 #include "tb-split.hpp"
@@ -13,8 +13,8 @@
 
 namespace tb::ui {
 
-/* Farbe der durchgehenden Breite-Anfasser-Linie eines
- * Section-Frames — Figma Group 1 (SVG): senkrechte Trennlinie = accent. */
+/* Color of the continuous width handle line of a
+ * section frame — Figma Group 1 (SVG): vertical divider = accent. */
 static QColor tb_handle_idle_color()
 {
 	return tb_palette::accent();
@@ -27,15 +27,15 @@ SplitHandle::SplitHandle(int h, QWidget *parent, std::function<int()> getter, st
 {
 	setFixedWidth(5);
 	setFixedHeight(h);
-	/* Kein opaques Background-Fill — sonst ueberdeckt der
-	 * Handle die durchgehende Idle-Linie des Section-Frames. */
+	/* No opaque background fill — otherwise the handle
+	 * covers the continuous idle line of the section frame. */
 	setAutoFillBackground(false);
 	setCursor(Qt::SizeHorCursor);
 	setToolTip(tbt("Widget.DragToResizeTheLeftField"));
 	setAccessibleName(tbt("Widget.LeftWidthHandle"));
-	/* Marker — der Section-Frame findet seine Handles per
-	 * Property (findChildren<T> setzt Q_OBJECT voraus, das SplitHandle hat
-	 * keines). Reines Paint-Mittel, keine Layout-/Interaktions-Aenderung. */
+	/* Marker — the section frame finds its handles via a
+	 * property (findChildren<T> requires Q_OBJECT, which SplitHandle does
+	 * not have). Purely a paint aid, no layout/interaction change. */
 	setProperty("tbSplitHandle", true);
 }
 
@@ -53,7 +53,7 @@ void SplitHandle::mouseMoveEvent(QMouseEvent *event)
 	if (!pressed_)
 		return;
 	if (!(event->buttons() & Qt::LeftButton)) {
-		pressed_ = false; // Release ging verloren: nicht ohne Taste weiterziehen
+		pressed_ = false; // release got lost: do not keep dragging without a button
 		return;
 	}
 	const int dx = int(event->globalPosition().x() - grab_x_);
@@ -71,28 +71,28 @@ void SplitHandle::mouseReleaseEvent(QMouseEvent *event)
 
 void SplitHandle::hideEvent(QHideEvent *event)
 {
-	pressed_ = false; // Section eingeklappt mitten im Ziehen
+	pressed_ = false; // section collapsed in the middle of dragging
 	QWidget::hideEvent(event);
 }
 
 void SplitHandle::paintEvent(QPaintEvent *)
 {
-	/* Im Idle malt der Handle nichts — die durchgehende
-	 * Idle-Linie der Handle-Spalte zeichnet der Section-Frame
-	 * (tb_paint_continuous_handle_column), damit keine Zeilenluecke entsteht.
-	 * Der DragBar-Glyph (eigenes Widget) bleibt unberuehrt. */
-	/* Regel: keine Hover-/Press-Farbe — der Handle malt nie ein
-	 * eigenes Segment, die Idle-Linie des Frames bleibt unveraendert. */
+	/* When idle the handle paints nothing — the continuous
+	 * idle line of the handle column is drawn by the section frame
+	 * (tb_paint_continuous_handle_column), so no gap appears between rows.
+	 * The DragBar glyph (its own widget) is untouched. */
+	/* Rule: no hover/press color — the handle never paints its
+	 * own segment, the frame's idle line stays unchanged. */
 }
 
-/* Durchgehende Idle-Linie der Breite-Anfasser-Spalte eines
- * Section-Frames (card_widget / css_frame). Die Zeilen-Handles malen im Idle
- * nichts, darum zeichnet der Frame EINE vertikale Linie ueber seine ganze
- * Hoehe, mittig in der Handle-Spalte. Der Spalten-Mittelpunkt wird bei jedem
- * Paint aus dem ersten sichtbaren Handle neu berechnet — nach einem
- * Breiten-Drag folgt die Linie dem neuen Spaltenzentrum.
- * Nur DIRECTE SplitHandle-Kinder des Frames zaehlen: CardList-Striche und die
- * Handle-Spalte der jeweils anderen Section bleiben unberuehrt. */
+/* Continuous idle line of the width handle column of a
+ * section frame (card_widget / css_frame). The row handles paint nothing
+ * when idle, so the frame draws ONE vertical line over its whole
+ * height, centered in the handle column. The column center is recomputed
+ * on every paint from the first visible handle — after a
+ * width drag the line follows the new column center.
+ * Only DIRECT SplitHandle children of the frame count: CardList bars and the
+ * handle column of the other section are untouched. */
 static void tb_paint_continuous_handle_column(QWidget *frame, const QColor &idle)
 {
 	if (!frame)
@@ -110,27 +110,27 @@ static void tb_paint_continuous_handle_column(QWidget *frame, const QColor &idle
 		y1 = qMax(y1, g.bottom());
 	}
 	if (cx < 0)
-		return; // eingeklappt / keine Zeilen: keine Linie
+		return; // collapsed / no rows: no line
 	QPainter p(frame);
-	/* Antialiasing aus: kraeftige, lueckenlose Pixel-Run (Harness-Pruefung).
-	 * Figma Group 1 (SVG): Trennlinie nur von der ersten bis zur letzten
-	 * Regelzeile (y158..263), nicht ueber die ganze Frame-Hoehe. */
+	/* Antialiasing off: a strong, gap-free pixel run (harness check).
+	 * Figma Group 1 (SVG): divider only from the first to the last
+	 * rule row (y158..263), not over the whole frame height. */
 	p.setRenderHint(QPainter::Antialiasing, false);
 	p.setPen(QPen(idle, 1));
 	p.drawLine(cx, y0, cx, y1);
 }
 
-/* Figma: NUR die Kopfzeile (Layout-Index 0) eines Section-Frames als
- * gerahmte inset-Bar (Radius 6, Border group_border, Fuellung widget_bg) —
- * Section-Header (▼ Label + „+" + Papierkorb) bzw. VORLAGE-Zeile
- * (Feld + flache Glyphen). Frames mit tbNoHeaderBar (Regel-Sections, VORLAGE)
- * malen keine Bar. Regelzeilen bekommen KEINEN Hintergrundstreifen
- * (dort: Label-Chip + eigene inset-Value-Bar). Rein im paintEvent —
- * Layout/Drag-Umordnung (takeAt/insertItem ab Index 1) bleiben unberuehrt. */
+/* Figma: ONLY the header row (layout index 0) of a section frame as a
+ * framed inset bar (radius 6, border group_border, fill widget_bg) —
+ * section header (▼ label + "+" + trash can) or TEMPLATE row
+ * (field + flat glyphs). Frames with tbNoHeaderBar (rule sections, TEMPLATE)
+ * paint no bar. Rule rows get NO background stripe
+ * (there: label chip + their own inset value bar). Purely in paintEvent —
+ * layout/drag reordering (takeAt/insertItem from index 1) stays untouched. */
 static void tb_paint_inset_header_bar(QWidget *frame)
 {
 	if (frame && frame->property("tbNoHeaderBar").toBool())
-		return; // Figma: Regel-Sections (nur Pill) / VORLAGE (Box = Bar)
+		return; // Figma: rule sections (pill only) / TEMPLATE (box = bar)
 	QLayout *lay = frame ? frame->layout() : nullptr;
 	if (!lay || lay->count() < 1)
 		return;
@@ -143,7 +143,7 @@ static void tb_paint_inset_header_bar(QWidget *frame)
 	QPainter p(frame);
 	p.setRenderHint(QPainter::Antialiasing, true);
 	p.setPen(QPen(tb_palette::group_border(), 1));
-	p.setBrush(tb_palette::widget_bg()); // Figma: Section-Header-Bar = Kartenfuellung
+	p.setBrush(tb_palette::widget_bg()); // Figma: section header bar = card fill
 	p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 6.0, 6.0);
 }
 
@@ -155,7 +155,7 @@ void HandleLineWidget::paintEvent(QPaintEvent *event)
 
 HandleLineGroupBox::HandleLineGroupBox(const QString &title, QWidget *parent) : QGroupBox(title, parent)
 {
-	setProperty("tbInset", true); // Felder in den Bars: dezenter Rahmen (dock_qss)
+	setProperty("tbInset", true); // fields in the bars: subtle frame (dock_qss)
 }
 
 void HandleLineGroupBox::paintEvent(QPaintEvent *event)

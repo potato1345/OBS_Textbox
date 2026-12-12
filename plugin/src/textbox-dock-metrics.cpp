@@ -1,5 +1,5 @@
 /*
- * textbox-dock-metrics.cpp — Hoehen-Formeln des Docks (siehe textbox-dock-metrics.hpp).
+ * textbox-dock-metrics.cpp — height formulas of the dock (see textbox-dock-metrics.hpp).
  */
 
 #include "textbox-dock-metrics.hpp"
@@ -77,19 +77,18 @@ int tb_icon_sz(const QWidget *w)
 		}
 	}
 	QLabel probe;
-	// Kleine Buttons wie in OBS: live-Geometrie der
-	// OBS-native Quelle-Kontrollknopfe ("Eigenschaften"/"Filter") uebernehmen
-	// (gemessen 46x46), NICHT die grossen PTZ-Knopfe. Quellen-Reihenfolge:
-	// OBS-native Kontrollknopf -> PTZControls-QToolButton -> Probe-Font.
+	// Small buttons as in OBS: take over the live geometry of the OBS-native source
+	// control buttons ("Properties"/"Filters") (measured 46x46), NOT the big PTZ buttons.
+	// Source order: OBS-native control button -> PTZControls QToolButton -> probe font.
 	for (QWidget *t : QApplication::allWidgets()) {
 		auto *b = qobject_cast<QAbstractButton *>(t);
 		if (!b || !b->isVisible() || b->width() <= 0)
 			continue;
 		if (is_source_ctrl_button(b)) {
-			// Text-Knoepfe sind breit; unsere Quadrat-Buttons brauchen
-			// deren VISUELLE Hoehe. OBS malt propertiesButton/filterButton mit ~3px
-			// Margin oben/unten (gemessen: Widget 36px, sichtbar 30px in Density
-			// Normal). Also Widget-Hoehe minus Margin, nie unter dem Density-Floor.
+			// Text buttons are wide; our square buttons need their VISUAL height. OBS
+			// paints propertiesButton/filterButton with a ~3px margin top/bottom
+			// (measured: widget 36px, visible 30px in density Normal). So widget height
+			// minus margin, never below the density floor.
 			return qMax(floor_sz, b->height() - 6);
 		}
 	}
@@ -98,7 +97,7 @@ int tb_icon_sz(const QWidget *w)
 			continue;
 		for (const QToolButton *b : t->findChildren<QToolButton *>()) {
 			if (b->isVisible() && b->width() > 0 && b->width() == b->height()) {
-				// Live-PTZ-Groesse uebernehmen (keine eigene erfundene Groesse)
+				// Take over the live PTZ size (no invented size of our own)
 				return qMax(floor_sz, b->width());
 			}
 		}

@@ -1,6 +1,6 @@
 /*
- * tb-split.hpp — Breite-Anfasser der Regelzeilen und Section-Frames, die die
- * durchgehende Anfasser-Linie selbst malen.
+ * tb-split.hpp — width handles of the rule rows and section frames that
+ * paint the continuous handle line themselves.
  */
 
 #pragma once
@@ -16,11 +16,10 @@ class QPaintEvent;
 
 namespace tb::ui {
 
-// SplitHandle — senkrechter Splitter-Strich zwischen Name-Feld und Wert-Box.
-// Ziehen nach links/rechts stellt die Breite des linken Feldes ein; das rechte
-// Feld nimmt den Rest. Die Breite wird pro Abschnitt (Zeilen / CSS-Regeln)
-// global geteilt, damit alle Zeilen exakt gleich groß bleiben und sich die
-// Felder nicht von alleine umstellen.
+// SplitHandle — vertical splitter bar between the name field and the value box. Dragging
+// left/right sets the width of the left field; the right field takes the rest. The width
+// is shared globally per section (rows / CSS rules) so all rows stay exactly the same
+// size and the fields do not rearrange on their own.
 class SplitHandle : public QWidget {
 public:
 	SplitHandle(int h, QWidget *parent, std::function<int()> getter, std::function<void(int)> setter);
@@ -39,10 +38,10 @@ private:
 	qreal grab_x_ = 0;
 };
 
-/* Section-Frame mit durchgehender Idle-Handle-Linie. Malt erst den normalen
- * Frame-Hintergrund, dann die Handle-Linie; die Kinder (Edit-Felder, Handles,
- * DragBars) malen danach darueber. Nur paintEvent overridden — Layout, Spacing,
- * Margins und Groessen-Hints bleiben unveraendert. */
+/* Section frame with a continuous idle handle line. Paints the normal
+ * frame background first, then the handle line; the children (edit fields, handles,
+ * drag bars) paint on top afterwards. Only paintEvent is overridden — layout, spacing,
+ * margins and size hints stay unchanged. */
 class HandleLineWidget : public QWidget {
 public:
 	explicit HandleLineWidget(QWidget *parent = nullptr) : QWidget(parent) {}
@@ -51,13 +50,13 @@ protected:
 	void paintEvent(QPaintEvent *event) override;
 };
 
-/* Gleiches Paint-Verhalten fuer die gestylte CSS-Regel-Box (QGroupBox mit
- * Stylesheet-Rahmen): QGroupBox::paintEvent zeichnet Rahmen/Hintergrund, dann
- * die Handle-Linie. */
+/* Same paint behavior for the styled CSS rule box (QGroupBox with a
+ * stylesheet frame): QGroupBox::paintEvent draws frame/background, then
+ * the handle line. */
 class HandleLineGroupBox : public QGroupBox {
 public:
-	/* Figma: Layout-Index 0 (Kopfzeile) wird als gerahmte inset-Bar
-	 * gemalt (tb_paint_inset_header_bar); Regelzeilen bleiben ohne Streifen. */
+	/* Figma: layout index 0 (header row) is painted as a framed inset bar
+	 * (tb_paint_inset_header_bar); rule rows stay without a stripe. */
 	explicit HandleLineGroupBox(const QString &title, QWidget *parent = nullptr);
 
 protected:

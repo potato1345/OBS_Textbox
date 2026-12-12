@@ -1,5 +1,5 @@
 /*
- * tb-row-sort.hpp — Sortier-Animation der Regelzeilen einer Karten-Section.
+ * tb-row-sort.hpp — sort animation of the rule rows of a card section.
  */
 
 #pragma once
@@ -19,40 +19,40 @@ class QVBoxLayout;
 
 namespace tb::ui {
 
-/* Sortier-Animation der Regelzeilen (SPEZIFISCHE / GENERELLE CSS-REGELN) —
- * gleiches Verhalten wie SearchReorderView: die gezogene Zeile folgt dem
- * Cursor, die ueberholten Zeilen gleiten per ease-out cubic (140 ms) in ihren
- * neuen Platz; beim Loslassen rastet die gezogene Zeile in ihren Slot ein.
- * Waehrend des Drags bleibt die Layout-Reihenfolge unveraendert — nur die
- * Widgets der Zeilen werden vertikal versetzt (QWidget::move relativ zur
- * Layout-Geometrie der Zeile). Erst beim Loslassen ruft commit(target) die
- * bestehende Umordnungs-Logik (Vektoren + takeAt/insertItem) genau EINMAL auf,
- * danach ist die gespeicherte Reihenfolge = die angezeigte.
- * Zeilen = Sub-Layouts des Section-Layouts ab first_row (Index 0 = Kopfbar).
- * Keine Farbaenderung — nur Positionen (Regel: keine Hover-/Press-Farbe). */
+/* Sort animation of the rule rows (SPECIFIC / GENERAL CSS RULES) —
+ * same behavior as SearchReorderView: the dragged row follows the
+ * cursor, the overtaken rows glide into their new place with ease-out cubic
+ * (140 ms); on release the dragged row snaps into its slot.
+ * During the drag the layout order stays unchanged — only the
+ * row widgets are offset vertically (QWidget::move relative to the
+ * row's layout geometry). Only on release does commit(target) call the
+ * existing reorder logic (vectors + takeAt/insertItem) exactly ONCE;
+ * afterwards the stored order = the displayed one.
+ * Rows = sub-layouts of the section layout from first_row (index 0 = header bar).
+ * No color change — positions only (rule: no hover/press color). */
 class RowSortAnimator : public QObject {
 public:
 	RowSortAnimator(QWidget *frame, QVBoxLayout *layout, int first_row);
 
 	bool active() const { return active_; }
 
-	// Drag-Start: Zeile mit `handle` finden, Basis-Geometrien erfassen.
+	// Drag start: find the row with `handle`, capture the base geometries.
 	bool begin(QWidget *handle, double global_y);
 
-	// Cursor-Folge + Zielslot; ueberholte Zeilen gleiten in ihre neue Reihe.
+	// Follow the cursor + target slot; overtaken rows glide into their new row.
 	void move(double global_y);
 
-	// Loslassen: Umordnung genau einmal committen, dann die gezogene Zeile
-	// (und noch laufende Zeilen) aus ihrer sichtbaren Position einrasten.
+	// Release: commit the reorder exactly once, then snap the dragged row (and rows still
+	// moving) from their visible position.
 	void finish(const std::function<void(int)> &commit);
 
-	// Abbruch (Esc, OBS inaktiv, Handle versteckt/geloescht): nichts committen,
-	// alle Zeilen gleiten in ihre unveraenderten Slots zurueck.
+	// Cancel (Esc, OBS inactive, handle hidden/deleted): commit nothing, all rows glide
+	// back into their unchanged slots.
 	void cancel();
 
 private:
-	// QPointer: eine Zeile kann waehrend des Einrastens geloescht werden
-	// (Regel entfernt, Karte neu gebaut) — dann nicht mehr anfassen.
+	// QPointer: a row can be deleted while snapping (rule removed, card rebuilt) — then
+	// do not touch it any more.
 	struct Row {
 		QPointer<QLayout> lay;
 		int base_top = 0;

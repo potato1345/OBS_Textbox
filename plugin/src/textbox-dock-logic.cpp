@@ -1,5 +1,5 @@
 /*
- * textbox-dock-logic.cpp — reine Rechen-Logik des Docks (siehe textbox-dock-logic.hpp).
+ * textbox-dock-logic.cpp — pure computation logic of the dock (see textbox-dock-logic.hpp).
  */
 
 #include "textbox-dock-logic.hpp"
@@ -28,9 +28,9 @@ double sort_clamp_offset(const std::vector<SortRow> &rows, int drag, double dy)
 
 int sort_target_slot(const std::vector<SortRow> &rows, int drag, double top_now, double bottom_now)
 {
-	// Eine Zeile darüber wird überholt, sobald die Oberkante der gezogenen
-	// Zeile ihre Mitte unterschreitet; eine Zeile darunter, sobald die
-	// Unterkante ihre Mitte überschreitet (auch die letzte ist erreichbar).
+	// A row above is overtaken as soon as the top edge of the dragged row passes its
+	// middle; a row below as soon as the bottom edge passes its middle (the last one is
+	// reachable too).
 	int target = 0;
 	for (int j = 0; j < int(rows.size()); ++j) {
 		if (j == drag)
@@ -88,7 +88,7 @@ std::optional<std::vector<int>> cards_to_reinsert(const std::vector<std::string>
 	for (int i = 0; i < int(wanted.size()); ++i)
 		if (!pos.emplace(wanted[static_cast<std::size_t>(i)], i).second)
 			return std::nullopt;
-	std::vector<int> seq; // Zielposition je angezeigtem Eintrag
+	std::vector<int> seq; // target position per shown entry
 	seq.reserve(shown.size());
 	std::unordered_set<std::string> seen;
 	for (const auto &id : shown) {
@@ -97,7 +97,7 @@ std::optional<std::vector<int>> cards_to_reinsert(const std::vector<std::string>
 			return std::nullopt;
 		seq.push_back(it->second);
 	}
-	// Laengste aufsteigende Teilfolge (Patience, O(n log n)) mit Rueckverfolgung.
+	// Longest increasing subsequence (patience, O(n log n)) with backtracking.
 	std::vector<int> tails, tail_idx, prev(seq.size(), -1);
 	for (int i = 0; i < int(seq.size()); ++i) {
 		const int v = seq[static_cast<std::size_t>(i)];
@@ -126,9 +126,9 @@ int wheel_step(int angle_delta_y, double pixel_delta_y)
 {
 	if (pixel_delta_y != 0.0)
 		return static_cast<int>(pixel_delta_y);
-	// Anteilig statt ganzer Rasten: hochaufloesende Raeder melden Teil-Rasten
-	// (z. B. 15), die frueher 0 ergaben und dann 1 px in die falsche Richtung
-	// liefen. Jede Bewegung mindestens 1 px in ihre Richtung.
+	// Proportional instead of whole notches: high-resolution wheels report partial
+	// notches (e.g. 15), which used to give 0 and then moved 1 px in the wrong direction.
+	// Every movement is at least 1 px in its direction.
 	const int step = angle_delta_y * 60 / 120;
 	if (step == 0 && angle_delta_y != 0)
 		return angle_delta_y < 0 ? -1 : 1;
@@ -143,7 +143,7 @@ int wheel_pitch(int first_item_h)
 int capped_step(int step, int pitch)
 {
 	if (step == 0)
-		return 0; // keine Bewegung bleibt keine Bewegung (frueher +1 = falsche Richtung)
+		return 0; // no movement stays no movement (formerly +1 = wrong direction)
 	return std::clamp(std::abs(step), 1, std::max(1, pitch)) * (step < 0 ? -1 : 1);
 }
 
@@ -160,7 +160,8 @@ int wheel_row_step(int angle_delta_y, int pixel_delta_y, int &accum, int pitch)
 	}
 	if (pixel_delta_y == 0)
 		return 0;
-	// Richtungswechsel verwirft den Rest, sonst haengt die Umkehr einen Schritt nach.
+	// A change of direction discards the remainder, otherwise the reversal lags one step
+	// behind.
 	if ((accum < 0 && pixel_delta_y > 0) || (accum > 0 && pixel_delta_y < 0))
 		accum = 0;
 	accum += pixel_delta_y;
@@ -179,8 +180,8 @@ int wheel_row_step(int angle_delta_y, int pixel_delta_y, int &accum, int pitch)
 QString card_search_label(const QString &id, const QString &title)
 {
 	QString t = title.trimmed();
-	// 20 sichtbare Zeichen (Graphem-Cluster), nicht 20 UTF-16-Einheiten: left(20)
-	// zerschnitt Emoji (Surrogatpaare) und Akzent-Kombinationen.
+	// 20 visible characters (grapheme clusters), not 20 UTF-16 units: left(20) cut emoji
+	// (surrogate pairs) and accent combinations.
 	QTextBoundaryFinder bf(QTextBoundaryFinder::Grapheme, t);
 	qsizetype cut = 0;
 	for (int n = 0; n < 20; ++n) {
@@ -215,12 +216,12 @@ QString normalize_template_id(const QString &raw, const QString &tpl_dir)
 		return raw;
 	const QDir tpl_qdir(tpl_dir);
 	const QFileInfo fi(raw);
-	// Relative (einfache Namen) bleiben, wie sie sind.
+	// Relative ones (simple names) stay as they are.
 	if (!fi.isAbsolute())
 		return raw;
 	if (!fi.absoluteFilePath().startsWith(tpl_qdir.absolutePath() + '/', Qt::CaseInsensitive))
 		return raw;
-	// Der volle Pfad bleibt für den ToolTip beim Aufrufer erhalten.
+	// The caller keeps the full path for the tooltip.
 	return fi.completeBaseName();
 }
 
@@ -232,7 +233,7 @@ RuleSplit split_valid_rules(const std::vector<TextboxStyleRule> &raw,
 		TextboxStyleRule rule = r;
 		rule.name = sanitize_name(r.name);
 		if (rule.name.empty()) {
-			// Frisch per "+" angelegt: kein CSS/JSON, aber im Dock sichtbar halten.
+			// Freshly added via "+": no CSS/JSON, but keep it visible in the dock.
 			rule.name = r.name;
 			out.pending.push_back(rule);
 			continue;
@@ -274,7 +275,8 @@ std::vector<int> preview_column_widths(const std::vector<int> &content_w, const 
 	out.reserve(content_w.size());
 	for (std::size_t i = 0; i < content_w.size(); ++i) {
 		const int lo = i < min_w.size() ? std::max(0, min_w[i]) : 0;
-		// Ohne Layout (Breite 0) nicht deckeln, sonst schrumpften alle auf den Kopf.
+		// Do not cap without a layout (width 0), otherwise all would shrink to the
+		// header.
 		const int cap = viewport_w > 0 ? std::max(lo, viewport_w * 35 / 100) : std::max(lo, content_w[i]);
 		out.push_back(std::clamp(content_w[i], lo, cap));
 	}

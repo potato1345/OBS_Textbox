@@ -1,6 +1,6 @@
 /*
- * tb-buttons.hpp — Quadrat-Buttons des Docks, Drag-Handle der Regelzeilen und
- * Hoehen-Waechter gegen Re-Polish.
+ * tb-buttons.hpp — square buttons of the dock, drag handle of the rule rows and
+ * height guard against re-polish.
  */
 
 #pragma once
@@ -26,7 +26,7 @@ class RowSortAnimator;
 struct IconSquareButton : public QPushButton {
 	explicit IconSquareButton(int sz, QWidget *parent = nullptr) : QPushButton(parent), sz_(sz) {}
 	void set_square_size(int s);
-	/* Figma: optionale feste Breite (Drag-Handle ~20 breit). */
+	/* Figma: optional fixed width (drag handle ~20 wide). */
 	void set_fixed_w(int w);
 	int bw() const { return w_ > 0 ? w_ : sz_; }
 
@@ -41,12 +41,12 @@ protected:
 
 class DragBar : public IconSquareButton {
 public:
-	// QPointer: der Animator ist ein aelteres Geschwister-Kind des Frames und
-	// wird beim Abbau der Karte vor den Handles geloescht.
-	QPointer<RowSortAnimator> sorter;    // gesetzt: animierte Sortierung (commit erst beim Loslassen)
-	std::function<int()> row_index_cb;   // aktueller Index der Zeile des Handles
-	std::function<void(int)> drag_to_cb; // absolut: verschiebe Zeile nach target_row
-	std::function<void()> drag_end_cb;   // Release -> Save + Highlight lösen
+	// QPointer: the animator is an older sibling child of the frame and is deleted before
+	// the handles when the card is torn down.
+	QPointer<RowSortAnimator> sorter;    // set: animated sorting (commit only on release)
+	std::function<int()> row_index_cb;   // current index of the handle's row
+	std::function<void(int)> drag_to_cb; // absolute: move row to target_row
+	std::function<void()> drag_end_cb;   // release -> save + clear highlight
 	explicit DragBar(int btn_sz, QWidget *parent = nullptr);
 	~DragBar() override;
 
@@ -59,19 +59,19 @@ protected:
 	bool eventFilter(QObject *obj, QEvent *ev) override;
 
 private:
-	void finish_drag(); // Loslassen: Umordnung committen + speichern
-	void cancel_drag(); // Esc, OBS inaktiv, ausgeblendet: Zeilen zurueck, nichts committen
-	void end_press();   // gemeinsamer Abbau von Filter, Cursor und Zustand
+	void finish_drag(); // release: commit the reorder + save
+	void cancel_drag(); // Esc, OBS inactive, hidden: rows back, commit nothing
+	void end_press();   // shared teardown of filter, cursor and state
 
 	qreal press_global_y_ = 0;
 	int start_row_ = -1;
 	bool pressed_ = false;
 };
 
-/* Haelt die Aussenhoehe eines Widgets fest, auch nachdem ein
- * (Re-)Polish des Stylesheets min-/max-height neu gesetzt hat (Polish /
- * StyleChange kommen NACH QStyle::polish an). Ohne das bekamen „Zu Szene"/
- * „Leeren" max < min und QLayout setzte sie im Slot 4 px tiefer. */
+/* Keeps the outer height of a widget fixed, even after a
+ * (re-)polish of the stylesheet has reset min/max-height (Polish /
+ * StyleChange arrive AFTER QStyle::polish). Without this, "To scene"/
+ * "Clear" got max < min and QLayout placed them 4 px lower in the slot. */
 class FixedHeightGuard : public QObject {
 public:
 	FixedHeightGuard(QWidget *w, int h);

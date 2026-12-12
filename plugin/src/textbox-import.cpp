@@ -1,13 +1,13 @@
 /*
- * textbox-import.cpp — Implementierung des Textbox-Imports (Forms-API, CSV, XLSX, ZIP) (v3).
+ * textbox-import.cpp — implementation of the Textbox import (Forms API, CSV, XLSX, ZIP) (v3).
  *
- * Zweck:
- *   - Parst Antworten aus Google Forms API JSON-Objekten.
- *   - Entpackt und liest ZIP-Archive und XLSX-Dateien über zlib / unz.
- *   - Parst CSV-Dateien mit robuster Erkennung von Trennzeichen, Anführungszeichen und Spalten.
- *   - Führt OAuth-Token-Erneuerung (Refresh Token) über WinHTTP durch (ohne externe Abhängigkeiten).
+ * Purpose:
+ *   - Parses responses from Google Forms API JSON objects.
+ *   - Unpacks and reads ZIP archives and XLSX files via zlib / unz.
+ *   - Parses CSV files with robust detection of separators, quotes and columns.
+ *   - Performs the OAuth token refresh (refresh token) via WinHTTP (without external dependencies).
  *
- * Hinweis: Qt- und libobs-frei; wird auch in Standalone-Tests (test-textbox-import) verwendet.
+ * Note: free of Qt and libobs; also used in standalone tests (test-textbox-import).
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -44,8 +44,8 @@ namespace textbox_import {
 
 namespace {
 
-// Text-Helfer (trim_str/utf8_casefold/...) und WinHTTP-RAII kommen aus
-// textbox-text-util.hpp (gemeinsam mit textbox-ai.cpp).
+// Text helpers (trim_str/utf8_casefold/...) and WinHTTP RAII come from
+// textbox-text-util.hpp (shared with textbox-ai.cpp).
 using textbox_text::is_ascii_space;
 using textbox_text::split_char;
 using textbox_text::trim_str;
@@ -78,7 +78,7 @@ std::string get_record_trimmed(const Record &rec, const std::string &key)
 	return trim_str(it->second);
 }
 
-// Normalisiert deutsche (DD.MM.YYYY ...) und ISO-Zeitstempel für lexikographische Sortierung (neueste zuerst).
+// Normalizes German (DD.MM.YYYY ...) and ISO timestamps for lexicographic sorting (newest first).
 std::string sortable_timestamp_key(std::string_view raw_ts)
 {
 	const std::string ts = trim_str(raw_ts);
@@ -154,7 +154,7 @@ std::string format_http_error(DWORD status)
 		return tb_text("Import.GoogleAPIError403AccessDenied");
 	if (status == 404)
 		return tb_text("Import.GoogleAPIError404FormNot");
-	// Rate-Limit und Serverfehler unterscheidbar machen.
+	// Make rate limits and server errors distinguishable.
 	if (status == 429)
 		return tb_text("Import.GoogleAPIError429RateLimit");
 	if (status >= 500)
@@ -169,8 +169,8 @@ struct HttpResponse {
 	std::string content_type;
 };
 
-// generic = Abruf einer frei eingegebenen Daten-URL (Meldungen ohne "Google-API",
-// Antwort hoechstens max_bytes gross; 0 = unbegrenzt).
+// generic = fetch of a freely entered data URL (messages without "Google API", response
+// at most max_bytes large; 0 = unlimited).
 std::optional<HttpResponse> winhttp_request(const std::string &method, const std::string &url,
 					    const std::wstring &headers, const std::string &req_body,
 					    std::string *out_error, bool require_https = false, bool generic = false,
@@ -213,8 +213,8 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 		return std::nullopt;
 	}
 
-	// Token-/OAuth-Endpunkte verlangen HTTPS — ein downgrade auf http
-	// wäre Credential-Klartext im Netz.
+	// Token/OAuth endpoints require HTTPS — a downgrade to http would put credentials on
+	// the network in plain text.
 	if (require_https && uc.nScheme != INTERNET_SCHEME_HTTPS) {
 		if (out_error)
 			*out_error = tb_text("Import.ThisRequestNeedsHTTPSCancelled");
@@ -230,7 +230,7 @@ std::optional<HttpResponse> winhttp_request(const std::string &method, const std
 				     std::to_string(GetLastError()) + ").";
 		return std::nullopt;
 	}
-	// Abbruch (Dialog zu / Dock-Shutdown) schliesst den Request sofort.
+	// Cancel (dialog closed / dock shutdown) closes the request immediately.
 	if (textbox_text::http_cancel_requested()) {
 		if (out_error)
 			*out_error = tb_text("Import.ImportCancelled");
@@ -316,7 +316,7 @@ std::string normalize_header(std::string_view raw)
 
 	for (std::size_t i = 0; i < raw.size();) {
 		const unsigned char b0 = static_cast<unsigned char>(raw[i]);
-		// U+FEFF BOM: EF BB BF -> entfernen
+		// U+FEFF BOM: EF BB BF -> remove
 		if (b0 == 0xEF && i + 2 < raw.size() && static_cast<unsigned char>(raw[i + 1]) == 0xBB &&
 		    static_cast<unsigned char>(raw[i + 2]) == 0xBF) {
 			i += 3;
@@ -348,7 +348,7 @@ std::string normalize_header(std::string_view raw)
 		++i;
 	}
 
-	// Whitespace-Ketten -> ein Leerzeichen + trimmen
+	// whitespace runs -> one space + trim
 	std::string out;
 	out.reserve(temp.size());
 	bool in_space = false;
@@ -382,16 +382,16 @@ std::optional<std::string> header_key(std::string_view raw)
 		return std::string("tag");
 	if (lower == "verantwortlich")
 		return std::string("verantwortlich");
-	// Live-Formular (API): Kopffragen heißen „Datum“ und „Uhrzeit“
+	// Live form (API): the header questions are called "Datum" and "Uhrzeit"
 	if (lower == "datum")
 		return std::string("woche");
 	if (lower == "uhrzeit")
 		return std::string("tag");
 
-	// Block-Pattern: "^Block N - <Feld>" (z. B. "Block 1 - Nr", "Block 12 – Titel")
-	// oder "^N. <Name> - <Feld>" (z. B. "1. Eröffnung - GL-Nummer").
-	// normalize_header hat alle Bindestrich-Varianten auf '-' und Whitespace-Ketten
-	// auf genau ein Leerzeichen normiert, daher ist der Trenner exakt " - ".
+	// Block pattern: "^Block N - <field>" (e.g. "Block 1 - Nr", "Block 12 – Titel") or
+	// "^N. <name> - <field>" (e.g. "1. Eröffnung - GL-Nummer"). normalize_header has
+	// normalized all dash variants to '-' and whitespace runs to exactly one space, so
+	// the separator is exactly " - ".
 	const std::size_t sep = title.find(" - ");
 	if (sep == std::string::npos || sep == 0)
 		return std::nullopt;
@@ -402,15 +402,15 @@ std::optional<std::string> header_key(std::string_view raw)
 		return std::nullopt;
 
 	int index = 0;
-	// (a) Bevorzugt: "Block N"-Match gegen PROGRAM_POINTS
+	// (a) Preferred: "Block N" match against PROGRAM_POINTS
 	for (std::size_t i = 0; i < PROGRAM_POINTS.size(); ++i) {
 		if (utf8_casefold(name) == utf8_casefold(PROGRAM_POINTS[i])) {
 			index = static_cast<int>(i) + 1;
 			break;
 		}
 	}
-	// (b) Falls kein Block-Match: Digit-Prefix "^\d{1,2}\." erkennen
-	//     (z. B. "1. Eröffnung" -> index=1)
+	// (b) If there is no block match: detect the digit prefix "^\d{1,2}\." (e.g. "1.
+	// Eröffnung" -> index=1)
 	if (index == 0 && !name.empty() && std::isdigit(static_cast<unsigned char>(name[0]))) {
 		const std::size_t dot_pos = name.find('.');
 		if (dot_pos != std::string::npos && dot_pos >= 1 && dot_pos <= 2) {
@@ -451,13 +451,13 @@ std::optional<std::string> header_key(std::string_view raw)
 std::vector<std::vector<std::string>> parse_csv(const std::string &text)
 {
 	std::string_view sv(text);
-	// Optionaler UTF-8 BOM am Dateianfang entfernen
+	// Remove an optional UTF-8 BOM at the start of the file
 	if (sv.size() >= 3 && static_cast<unsigned char>(sv[0]) == 0xEF && static_cast<unsigned char>(sv[1]) == 0xBB &&
 	    static_cast<unsigned char>(sv[2]) == 0xBF) {
 		sv.remove_prefix(3);
 	}
 
-	// Erste nicht-leere Zeile für Trennzeichen-Erkennung (wie Python text.lstrip().splitlines()[0])
+	// First non-empty line for separator detection (like Python text.lstrip().splitlines()[0])
 	std::size_t lstrip_pos = 0;
 	while (lstrip_pos < sv.size() && is_ascii_space(static_cast<unsigned char>(sv[lstrip_pos])))
 		++lstrip_pos;
@@ -615,7 +615,7 @@ ImportError parse_records(const std::vector<std::string> &header, const std::vec
 	return ImportError::None;
 }
 
-// Konvertiert einen einzelnen Record in eine TextboxService-Struktur (12 Einträge).
+// Converts a single record into a TextboxService structure (12 entries).
 TextboxService to_service(const Record &record)
 {
 	TextboxService svc;
@@ -647,7 +647,7 @@ TextboxService to_service(const Record &record)
 	return svc;
 }
 
-// Baut ein TextboxImportResult aus einer einzelnen Einreichung (inkl. service und services).
+// Builds a TextboxImportResult from a single submission (incl. service and services).
 TextboxImportResult to_import_result(const TextboxService &service)
 {
 	TextboxImportResult res;
@@ -671,7 +671,7 @@ TextboxImportResult to_import_result(const std::vector<Record> &records)
 	if (records.empty())
 		return to_import_result(Record{});
 
-	// Alle gefundenen Einreichungen sammeln und neueste zuerst nach Zeitstempel sortieren.
+	// Collect all submissions found and sort them newest first by timestamp.
 	std::vector<TextboxService> services;
 	services.reserve(records.size());
 	for (auto it = records.rbegin(); it != records.rend(); ++it) {
@@ -731,7 +731,7 @@ ImportError parse_csv_file(const std::filesystem::path &path, TextboxImportResul
 			*out_error = tb_text("Import.CouldNotReadCSVFile") + path.u8string();
 		return ImportError::File;
 	}
-	// Harte Size-Cap — sonst OOM bei pathologisch großen Dateien.
+	// Hard size cap — otherwise OOM for pathologically large files.
 	{
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
@@ -762,8 +762,8 @@ std::uint32_t read_le32(std::string_view data, std::size_t pos)
 	       (static_cast<std::uint32_t>(static_cast<unsigned char>(data[pos + 3])) << 24);
 }
 
-// M4-T1: write_le16/write_le32 + build_zip_archive wurden in die Test-Translation
-// verschoben — die Produktions-DLL exportiert keinen ZIP-Writer mehr.
+// M4-T1: write_le16/write_le32 + build_zip_archive were moved into the test translation
+// unit — the production DLL no longer exports a ZIP writer.
 
 struct ZipMember {
 	std::string name;
@@ -842,7 +842,7 @@ bool parse_zip_directory(std::string_view data, std::vector<ZipMember> &out_memb
 	return true;
 }
 
-// Hartes Decompress-Cap (64 MB) gegen Zip-Bomben pro Eintrag und über das gesamte Archiv.
+// Hard decompress cap (64 MB) against zip bombs per entry and across the whole archive.
 constexpr size_t kMaxInflateBytes = 64 * 1024 * 1024;
 
 std::optional<std::string> inflate_data_impl(std::string_view compressed, std::size_t uncompressed_hint,
@@ -944,7 +944,7 @@ std::optional<std::string> extract_zip_member(std::string_view data, const ZipMe
 	return std::nullopt;
 }
 
-// Entpackt alle ZIP-Einträge unter Einhaltung eines gemeinsamen 64-MB-Gesamtbudgets.
+// Unpacks all ZIP entries within a shared 64 MB total budget.
 bool extract_zip_entries(std::string_view data, const std::vector<ZipMember> &members,
 			 std::unordered_map<std::string, std::string> &out_entries, std::string *out_error)
 {
@@ -989,7 +989,7 @@ std::string normalize_zip_entry_name(std::string_view name)
 
 void append_utf8_codepoint(std::string &out, std::uint32_t cp)
 {
-	// UTF-16-Surrogate-Codepoints (U+D800..U+DFFF) sind in UTF-8 ungültig -> U+FFFD (EF BF BD)
+	// UTF-16 surrogate code points (U+D800..U+DFFF) are invalid in UTF-8 -> U+FFFD (EF BF BD)
 	if (cp >= 0xD800 && cp <= 0xDFFF) {
 		cp = 0xFFFD;
 	}
@@ -1123,14 +1123,14 @@ std::vector<std::string> parse_shared_strings_xml(std::string_view xml)
 
 int parse_col_index_from_ref(std::string_view r_attr)
 {
-	// Excel-Referenzen haben max. 3 Buchstaben; längere refs in präparierten
-	// XLSX laufen sonst in signed-Overflow -> riesige/negative col_idx -> bad_alloc.
+	// Excel references have at most 3 letters; longer refs in crafted XLSX files
+	// otherwise run into signed overflow -> huge/negative col_idx -> bad_alloc.
 	int col = 0;
 	bool has_letters = false;
 	int letters = 0;
 	for (char c : r_attr) {
 		if (letters >= 3)
-			return -1; // unreferenzierte/defekte Ref -> Zellblock wird verworfen
+			return -1; // unreferenced/broken ref -> the cell block is discarded
 		if (c >= 'A' && c <= 'Z') {
 			col = col * 26 + (c - 'A' + 1);
 			has_letters = true;
@@ -1144,7 +1144,7 @@ int parse_col_index_from_ref(std::string_view r_attr)
 	}
 	if (!has_letters)
 		return -1;
-	if (col > 16384) // Excel-Spaltenlimit
+	if (col > 16384) // Excel column limit
 		return 16383;
 	return col - 1;
 }
@@ -1416,7 +1416,7 @@ ImportError parse_xlsx_file(const std::filesystem::path &path, TextboxImportResu
 			*out_error = tb_text("Import.CouldNotReadXLSXFile") + path.u8string();
 		return ImportError::File;
 	}
-	// Size-Cap gegen pathologisch große Dateien (OOM).
+	// Size cap against pathologically large files (OOM).
 	{
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
@@ -1522,7 +1522,7 @@ ImportError parse_zip_file(const std::filesystem::path &path, TextboxImportResul
 			*out_error = tb_text("Import.CouldNotReadZIPFile") + path.u8string();
 		return ImportError::File;
 	}
-	// Size-Cap gegen pathologisch große Dateien (OOM).
+	// Size cap against pathologically large files (OOM).
 	{
 		std::error_code sz_ec;
 		const auto sz = std::filesystem::file_size(path, sz_ec);
@@ -1584,7 +1584,7 @@ ImportError parse_answers_file(const std::filesystem::path &path, TextboxImportR
 
 namespace {
 
-// Mehrfachantworten (Kontrollkästchen) als "a, b" — wie bisher im Block-Layout.
+// Multiple answers (checkboxes) as "a, b" — as before in the block layout.
 std::string api_answer_text(const nlohmann::json &answer)
 {
 	std::string joined;
@@ -1620,7 +1620,7 @@ std::string api_response_time(const nlohmann::json &r)
 	return {};
 }
 
-// Formular-Metadaten, die keine Programmpunkte sind (Google-Exporte deutsch/englisch).
+// Form metadata that are not program items (Google exports in German/English).
 bool is_form_meta_title(const std::string &folded)
 {
 	static constexpr std::string_view kMeta[] = {"zeitstempel",  "timestamp",      "e-mail-adresse",
@@ -1741,7 +1741,7 @@ TextboxService form_answers_to_service(const std::string &timestamp,
 	struct Group {
 		std::string key;
 		std::vector<std::string> values;
-		std::vector<std::string> names; // Feldteil des Fragetitels ("Lied - Nummer" -> "Nummer")
+		std::vector<std::string> names; // field part of the question title ("Lied - Nummer" -> "Nummer")
 	};
 	std::vector<Group> groups;
 	for (std::size_t i = 0; i < answers.size(); ++i) {
@@ -1808,7 +1808,7 @@ TextboxImportResult form_responses_to_result(std::vector<nlohmann::json> respons
 	services.reserve(responses.size());
 	for (const auto &resp : responses) {
 		if (block_layout) {
-			// Altes Formular: unverändert über die Block-Abbildung.
+			// Old form: unchanged via the block mapping.
 			services.push_back(to_service(api_response_to_record(resp, title_map)));
 			continue;
 		}
@@ -1856,7 +1856,7 @@ ImportError parse_form_export(std::string_view data, std::string_view filename, 
 		return ImportError::Format;
 	}
 
-	// Nur echte Formular-Exporte (Zeitstempel vorn); andere Tabellen bleiben generisch.
+	// Only real form exports (timestamp first); other tables stay generic.
 	const bool form_export = !table.empty() && !table.front().empty() && [&] {
 		const std::string first = utf8_casefold(normalize_header(table.front().front()));
 		return first == "zeitstempel" || first == "timestamp";
@@ -1922,7 +1922,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 		std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
 			.count();
 
-	// 1. Access-Token-Cache prüfen (nur wiederverwenden, wenn expiry_unix - 60 > now())
+	// 1. Check the access token cache (only reuse if expiry_unix - 60 > now())
 	if (!cache_path.empty()) {
 		std::error_code ec;
 		if (std::filesystem::exists(cache_path, ec)) {
@@ -1940,7 +1940,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 		}
 	}
 
-	// 2. Token-Datei NUR LESEN
+	// 2. ONLY READ the token file
 	std::error_code ec;
 	if (!std::filesystem::exists(token_path, ec)) {
 		if (out_error)
@@ -1969,7 +1969,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 	if (token_uri.empty())
 		token_uri = "https://oauth2.googleapis.com/token";
 
-	// Fallback für client_id / client_secret (NUR LESEN)
+	// Fallback for client_id / client_secret (READ ONLY)
 	if (client_id.empty() || client_secret.empty()) {
 		const std::filesystem::path fb_path = default_client_secret_path();
 		std::ifstream fb_in(fb_path, std::ios::binary);
@@ -1996,7 +1996,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 				      "&client_secret=" + url_encode(client_secret);
 
 	const std::wstring headers = L"Content-Type: application/x-www-form-urlencoded\r\n";
-	// Token-Refresh nur über HTTPS — Credential-Klartext im POST-Body.
+	// Token refresh only via HTTPS — credentials in plain text in the POST body.
 	auto resp = winhttp_request("POST", token_uri, headers, post_body, out_error, true);
 	if (!resp)
 		return std::nullopt;
@@ -2028,7 +2028,7 @@ std::optional<std::string> get_access_token(const std::filesystem::path &token_p
 	const std::string access_token = rj["access_token"].get<std::string>();
 	const long long expires_in = rj.value("expires_in", 3600LL);
 
-	// 3. Cache-Datei im Plugin-Datenverzeichnis aktualisieren
+	// 3. Update the cache file in the plugin data directory
 	if (!cache_path.empty() && !access_token.empty()) {
 		std::error_code dir_ec;
 		if (cache_path.has_parent_path())
@@ -2145,9 +2145,9 @@ std::optional<std::vector<nlohmann::json>> fetch_responses(const std::string &fo
 #endif
 }
 
-// Fallback-Route: Formular-Antworten ueber verknuepftes Google Sheets abrufen,
-// wenn die Forms-Responses-API 403 zurueckgibt (Cloud-Projekt ohne Forms-API-Zugriff).
-// Baut pro Tabellenzeile ein JSON im Shape der Forms-API fuer api_response_to_record.
+// Fallback route: fetch form responses via the linked Google Sheet when the Forms
+// responses API returns 403 (cloud project without Forms API access). Builds one JSON per
+// table row in the shape of the Forms API for api_response_to_record.
 std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::string &sheet_id,
 								     const std::string &access_token,
 								     const nlohmann::json &title_map,
@@ -2189,7 +2189,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 		return std::nullopt;
 	}
 
-	// Zeile 0 = Header-Spalten (Fragen-Titel plus 'Zeitstempel', 'Emailadresse')
+	// Row 0 = header columns (question titles plus 'Zeitstempel', 'Emailadresse')
 	const auto &header_row = values[0];
 	if (!header_row.is_array()) {
 		if (out_error)
@@ -2197,7 +2197,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 		return std::nullopt;
 	}
 
-	// Inverse Map: Frage-Titel -> questionId
+	// Inverse map: question title -> questionId
 	std::unordered_map<std::string, std::string> title_to_qid;
 	if (title_map.is_object()) {
 		for (auto it = title_map.begin(); it != title_map.end(); ++it) {
@@ -2209,7 +2209,8 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 		}
 	}
 
-	// Header parsen: pro Spalte die questionId bestimmen, Zeitstempel-Spalte merken
+	// Parse the header: determine the questionId per column, remember the timestamp
+	// column
 	std::vector<std::string> header_qids;
 	std::size_t timestamp_col = std::string::npos;
 
@@ -2230,7 +2231,7 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 			continue;
 		}
 
-		// Inverse-Lookup ueber die gefaltete Titel-Map
+		// Inverse lookup via the folded title map
 		auto it = title_to_qid.find(lower);
 		if (it != title_to_qid.end())
 			header_qids.push_back(it->second);
@@ -2238,14 +2239,14 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 			header_qids.push_back({});
 	}
 
-	// Datenzeilen in Forms-API-Responses verwandeln
+	// Turn data rows into Forms API responses
 	std::vector<nlohmann::json> all_responses;
 	for (std::size_t ri = 1; ri < values.size(); ++ri) {
 		const auto &row = values[ri];
 		if (!row.is_array())
 			continue;
 
-		// Zeile ohne Feldantworten (ausser Zeitstempel) ueberspringen
+		// Skip rows without field answers (except the timestamp)
 		bool has_content = false;
 		for (std::size_t ci = 0; ci < row.size() && ci < header_qids.size(); ++ci) {
 			if (!header_qids[ci].empty() && row[ci].is_string() &&
@@ -2259,14 +2260,14 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 
 		nlohmann::json resp_obj = nlohmann::json::object();
 
-		// Zeitstempel
+		// timestamp
 		std::string ts;
 		if (timestamp_col < row.size() && row[timestamp_col].is_string())
 			ts = trim_str(row[timestamp_col].get<std::string>());
 		if (!ts.empty())
 			resp_obj["lastSubmittedTime"] = ts;
 
-		// Antworten als fieldValues -> answers
+		// answers as fieldValues -> answers
 		nlohmann::json answers = nlohmann::json::object();
 		for (std::size_t ci = 0; ci < row.size() && ci < header_qids.size(); ++ci) {
 			if (header_qids[ci].empty())
@@ -2287,8 +2288,8 @@ std::optional<std::vector<nlohmann::json>> fetch_responses_via_sheet(const std::
 		if (has_answers)
 			resp_obj["answers"] = std::move(answers);
 
-		// Vorher wurde answers nach dem move geprüft (immer leer): Zeilen ohne Zeitstempel
-		// fielen dann trotz Antworten weg.
+		// Before, answers was checked after the move (always empty): rows without a
+		// timestamp were then dropped despite having answers.
 		if (ts.empty() && !has_answers)
 			continue;
 
@@ -2345,14 +2346,15 @@ std::optional<TextboxImportResult> import_from_api(std::string *out_error, const
 		return std::nullopt;
 	}
 
-	// Fragetitel sind die Felder; das alte Block-Layout erkennt form_responses_to_result.
+	// Question titles are the fields; form_responses_to_result detects the old block
+	// layout.
 	TextboxImportResult res = form_responses_to_result(std::move(*responses), questions);
 	if (out_error)
 		out_error->clear();
 	return res;
 }
 
-// ── Generischer Import (Datei / URL): Tabellen, JSON, Text -> Kartenzeilen ──────
+// ── Generic import (file / URL): tables, JSON, text -> card rows ──────
 
 namespace {
 
@@ -2372,7 +2374,8 @@ std::string strip_bom(std::string_view sv)
 	return std::string(sv);
 }
 
-// Endung des Namens bzw. des URL-Pfads (ohne Query/Fragment), klein, mit Punkt.
+// Extension of the name or of the URL path (without query/fragment), lower case, with the
+// dot.
 std::string name_extension(std::string_view name)
 {
 	const std::size_t cut = name.find_first_of("?#");
@@ -2398,7 +2401,7 @@ std::string json_scalar_text(const nlohmann::ordered_json &v)
 	if (v.is_number_float() || v.is_boolean())
 		return v.dump();
 	if (v.is_array()) {
-		// Liste von Einzelwerten in einer Zelle ("tags": ["a","b"]) -> "a, b"
+		// List of single values in one cell ("tags": ["a","b"]) -> "a, b"
 		std::string out;
 		for (const auto &e : v) {
 			if (e.is_structured())
@@ -2412,7 +2415,7 @@ std::string json_scalar_text(const nlohmann::ordered_json &v)
 		}
 		return out;
 	}
-	return ""; // null und verschachtelte Objekte tragen keinen Kartentext
+	return ""; // null and nested objects carry no card text
 }
 
 bool is_title_key(std::string_view key)
@@ -2427,13 +2430,14 @@ bool is_title_key(std::string_view key)
 	return false;
 }
 
-// Werte eines JSON-Eintrags samt Schlüsseln (die Schlüssel ordnen Werte beim Übernehmen
-// den gleichnamigen Kartenzeilen zu, z. B. "zeile1" -> "--zeile-1", "titel" -> "--titel").
+// Values of a JSON entry together with their keys (on apply, the keys map values to card
+// rows of the same name, e.g. "zeile1" -> "--zeile-1", "titel" -> "--titel").
 ImportEntry json_item_values(const nlohmann::ordered_json &item)
 {
 	ImportEntry e;
 	if (item.is_object()) {
-		// Titel-Feld zuerst: ohne gleichnamige Kartenzeile landet es in der ersten Zeile.
+		// Title field first: without a card row of the same name it lands in the first
+		// row.
 		const bool card_format = item.contains("zeile1") || item.contains("zeile2") || item.contains("zeile3");
 		std::string title_key;
 		if (!card_format) {
@@ -2449,8 +2453,8 @@ ImportEntry json_item_values(const nlohmann::ordered_json &item)
 		for (const auto &kv : item.items()) {
 			if (kv.key() == title_key || kv.value().is_object())
 				continue;
-			// Leere Werte behalten ihren Platz: sonst rutscht bei einem leeren
-			// zweiten Feld das dritte nach vorn und die Spalten wären je Karte verschieden.
+			// Empty values keep their place: otherwise with an empty second field the third
+			// would slide forward and the columns would differ per card.
 			e.values.push_back(json_scalar_text(kv.value()));
 			e.keys.push_back(kv.key());
 		}
@@ -2528,14 +2532,14 @@ ImportError parse_generic_json(std::string_view body, GenericImport &out, std::s
 	return ImportError::None;
 }
 
-// ASCII-Buchstabe/Ziffer oder UTF-8-Byte (Umlaute zählen als Wortzeichen).
+// ASCII letter/digit or UTF-8 byte (umlauts count as word characters).
 bool is_word_byte(char c)
 {
 	const auto u = static_cast<unsigned char>(c);
 	return u >= 0x80 || std::isalnum(u) != 0;
 }
 
-// Ab pos "<br>", "<br/>" oder "<br />" (beliebige Schreibweise)? Liefert die Länge, sonst 0.
+// "<br>", "<br/>" or "<br />" (any case) at pos? Returns the length, otherwise 0.
 std::size_t br_tag_length(std::string_view s, std::size_t pos)
 {
 	if (pos + 3 > s.size() || s[pos] != '<' || (s[pos + 1] != 'b' && s[pos + 1] != 'B') ||
@@ -2547,8 +2551,8 @@ std::size_t br_tag_length(std::string_view s, std::size_t pos)
 	return (i < s.size() && s[i] == '>') ? i - pos + 1 : 0;
 }
 
-// Eine Tabellenzeile "| a | b \| c |" in Zellen; "\|" gehört zur Zelle (Escape bleibt bis
-// strip_inline_markdown stehen).
+// A table row "| a | b \| c |" into cells; "\|" belongs to the cell (the escape stays
+// until strip_inline_markdown).
 std::vector<std::string> split_md_row(std::string_view line)
 {
 	std::vector<std::string> cells;
@@ -2565,7 +2569,7 @@ std::vector<std::string> split_md_row(std::string_view line)
 		}
 	}
 	cells.push_back(std::move(cur));
-	// Text vor dem ersten und nach dem letzten '|' gehört nicht zur Tabelle.
+	// Text before the first and after the last '|' does not belong to the table.
 	if (!cells.empty())
 		cells.erase(cells.begin());
 	if (!cells.empty() && trim_str(cells.back()).empty())
@@ -2590,8 +2594,8 @@ bool is_md_separator_row(const std::vector<std::string> &cells)
 	return any;
 }
 
-// Zelle komplett fett (**x** / __x__)? Kennzeichnet Kopfzeilen aus Word-Tabellen, die
-// MarkItDown nicht als Kopf erkennt.
+// Cell entirely bold (**x** / __x__)? Marks header rows from Word tables that MarkItDown
+// does not recognize as a header.
 bool is_bold_cell(std::string_view c)
 {
 	if (c.size() < 5)
@@ -2613,8 +2617,8 @@ bool is_bold_row(const std::vector<std::string> &cells)
 	return n >= 2;
 }
 
-// Absätze einer Zelle (MarkItDown: <br> oder mehrere Leerzeichen) mit " · " trennen,
-// Inline-Markdown entfernen.
+// Separate the paragraphs of a cell (MarkItDown: <br> or several spaces) with " · ",
+// remove inline Markdown.
 std::string clean_md_cell(std::string_view raw)
 {
 	std::string s;
@@ -2646,9 +2650,9 @@ std::string clean_md_cell(std::string_view raw)
 	return out;
 }
 
-// Ein zusammenhängender Markdown-Tabellenabschnitt -> Datenzeilen (ohne Kopf und Trennzeile).
-// merged_cells: Zeilen mit weniger Zellen stammen aus verbundenen Zellen (rowspan), die
-// MarkItDown weglässt; die fehlenden vorderen Spalten gelten dann wie in der Zeile darüber.
+// One contiguous Markdown table section -> data rows (without header and separator line).
+// merged_cells: rows with fewer cells come from merged cells (rowspan) that MarkItDown leaves
+// out; the missing leading columns then count as in the row above.
 std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::string> &lines, bool merged_cells,
 						    std::vector<std::string> *out_header = nullptr)
 {
@@ -2664,8 +2668,8 @@ std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::strin
 	std::size_t first = 1;
 	const bool empty_header =
 		std::all_of(raw.front().begin(), raw.front().end(), [](const std::string &c) { return c.empty(); });
-	// Leerer Kopf + fette erste Zeile: Word-Tabelle ohne Kopfzeilen-Markierung. Ohne
-	// Fettdruck bleibt die Zeile Daten — lieber eine Karte zu viel als eine verlorene.
+	// Empty header + bold first row: a Word table without a header row marker. Without
+	// bold the row stays data — better one card too many than a lost one.
 	if (empty_header && raw.size() > 2 && is_bold_row(raw[1]) && !is_bold_row(raw[2]))
 		first = 2;
 	if (out_header) {
@@ -2689,7 +2693,7 @@ std::vector<std::vector<std::string>> md_table_rows(const std::vector<std::strin
 	return rows;
 }
 
-// Markdown-Zeilen von Ueberschrift-/Aufzaehlungszeichen und Inline-Markdown befreien.
+// Strip heading/bullet markers and inline Markdown from Markdown lines.
 std::string clean_text_line(std::string_view raw)
 {
 	std::string line = trim_str(raw);
@@ -2712,12 +2716,12 @@ ImportError parse_generic_text(std::string_view body, GenericImport &out, bool m
 		if (!l.empty() && l.back() == '\r')
 			l.pop_back();
 	}
-	// Einträge in Dokumentreihenfolge: Textblöcke (an Leerzeilen getrennt) und
-	// Tabellenzeilen (je Zeile ein Eintrag); first = stammt aus einer Tabelle.
+	// Entries in document order: text blocks (separated at empty lines) and table rows
+	// (one entry per row); first = comes from a table.
 	struct TextEntry {
 		bool table;
 		std::vector<std::string> values;
-		std::vector<std::string> keys; // Tabellenkopf (Text: leer)
+		std::vector<std::string> keys; // table header (text: empty)
 	};
 	std::vector<TextEntry> entries;
 	std::vector<std::string> block;
@@ -2752,7 +2756,7 @@ ImportError parse_generic_text(std::string_view body, GenericImport &out, bool m
 		}
 		++non_empty;
 		std::string c = clean_text_line(t);
-		if (c.empty()) { // z. B. reine Bildzeile
+		if (c.empty()) { // e.g. an image-only line
 			flush();
 			continue;
 		}
@@ -2760,10 +2764,10 @@ ImportError parse_generic_text(std::string_view body, GenericImport &out, bool m
 	}
 	flush();
 
-	// Überwiegend Tabelle (z. B. MarkItDown-Ablaufplan): umgebender Text ist Kopf/Notiz.
+	// Mostly a table (e.g. a MarkItDown run sheet): the surrounding text is header/notes.
 	const bool table_mode = pipe_rows >= 2 && pipe_rows * 2 >= non_empty;
 	out.table = table_mode;
-	// Ein einziger Textblock mit vielen Zeilen ist eine Liste: eine Karte je Zeile.
+	// A single text block with many lines is a list: one card per line.
 	if (!table_mode && entries.size() == 1 && !entries.front().table && entries.front().values.size() > 3) {
 		for (const auto &line : entries.front().values) {
 			if (!push_values(out, {line}))
@@ -2843,7 +2847,7 @@ ImportEntry values_to_entry(const std::vector<std::string> &values, const std::v
 		for (std::size_t i = 0; i < values.size(); ++i)
 			e.keys.push_back(i < keys.size() ? trim_str(keys[i]) : std::string());
 	}
-	// Leere Werte am Ende tragen nichts (Namen bleiben passend gekürzt).
+	// Empty values at the end carry nothing (names stay shortened accordingly).
 	while (!e.values.empty() && e.values.back().empty()) {
 		e.values.pop_back();
 		if (!e.keys.empty())
@@ -2856,7 +2860,7 @@ std::string strip_inline_markdown(std::string_view s)
 {
 	struct Tok {
 		std::string text;
-		char delim = 0; // '*', '_', '`' oder 0 (Text)
+		char delim = 0; // '*', '_', '`' or 0 (text)
 		bool can_open = false;
 		bool can_close = false;
 		bool removed = false;
@@ -2874,7 +2878,7 @@ std::string strip_inline_markdown(std::string_view s)
 			i += 2;
 			continue;
 		}
-		// Bild ![alt](ziel) trägt keinen Kartentext; Link [text](ziel) -> text.
+		// An image ![alt](target) carries no card text; a link [text](target) -> text.
 		if (c == '[' || (c == '!' && i + 1 < s.size() && s[i + 1] == '[')) {
 			const std::size_t lb = c == '!' ? i + 1 : i;
 			const std::size_t rb = s.find("](", lb + 1);
@@ -2907,7 +2911,7 @@ std::string strip_inline_markdown(std::string_view s)
 			} else if (j - i <= 3) {
 				t.can_open = !next_space;
 				t.can_close = !prev_space;
-				// "datei_name_neu": Unterstriche im Wort sind Text, keine Betonung.
+				// "datei_name_neu": underscores inside a word are text, not emphasis.
 				if (c == '_') {
 					const bool prev_word = i > 0 && is_word_byte(s[i - 1]);
 					const bool next_word = j < s.size() && is_word_byte(s[j]);
@@ -2922,7 +2926,7 @@ std::string strip_inline_markdown(std::string_view s)
 		add_text(s.substr(i, 1));
 		++i;
 	}
-	// Nur gepaarte Begrenzer entfallen: ein einzelnes "*" (Fußnote) oder "5 * 3" bleibt.
+	// Only paired delimiters are dropped: a single "*" (footnote) or "5 * 3" stays.
 	std::vector<std::size_t> open;
 	for (std::size_t k = 0; k < toks.size(); ++k) {
 		Tok &t = toks[k];
@@ -2965,7 +2969,8 @@ GenericFormat detect_generic_format(std::string_view body, std::string_view cont
 		return GenericFormat::Csv;
 	if (ext == ".txt" || ext == ".md" || ext == ".markdown")
 		return GenericFormat::Text;
-	// Ohne Hinweis: am Inhalt erkennen (text/plain liefern viele Server auch fuer CSV/JSON).
+	// Without a hint: detect from the content (many servers send text/plain for CSV/JSON
+	// too)
 	const std::string text = strip_bom(body);
 	const std::string trimmed = trim_str(text);
 	if (!trimmed.empty() && (trimmed.front() == '{' || trimmed.front() == '[') &&
@@ -3055,7 +3060,7 @@ std::string file_url_to_path(std::string_view url)
 		rest = rest.substr(9);
 	if (!rest.empty() && rest.front() != '/')
 		return "//" + rest; // file://server/share/x -> UNC
-	// file:///C:/x -> C:/x (Laufwerksbuchstabe ohne fuehrenden Schraegstrich)
+	// file:///C:/x -> C:/x (drive letter without a leading slash)
 	if (rest.size() >= 3 && rest[0] == '/' && std::isalpha(static_cast<unsigned char>(rest[1])) && rest[2] == ':')
 		return rest.substr(1);
 	return rest;
@@ -3079,7 +3084,7 @@ std::vector<std::string> split_path_segments(std::string_view path)
 	return segs;
 }
 
-// Wert eines Parameters aus "a=1&b=2" (auch Fragmente wie "gid=0").
+// Value of a parameter from "a=1&b=2" (also fragments like "gid=0").
 std::string query_param(std::string_view qs, std::string_view key)
 {
 	std::size_t pos = 0;
@@ -3097,7 +3102,7 @@ std::string query_param(std::string_view qs, std::string_view key)
 	return "";
 }
 
-// Parameter key setzen/ersetzen; andere Parameter bleiben in ihrer Reihenfolge.
+// Set/replace the parameter key; other parameters keep their order.
 std::string with_query_param(std::string_view qs, std::string_view key, std::string_view value)
 {
 	std::string out;
@@ -3135,7 +3140,7 @@ bool is_header_name(std::string_view name)
 			   [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_'; });
 }
 
-// Hinweis, wenn ein Freigabelink statt Daten eine (Login-)Webseite liefert.
+// Hint when a share link returns a (login) web page instead of data.
 [[maybe_unused]] std::string share_hint(const ShareLink &link)
 {
 	if (link.service == "Google Sheets")
@@ -3294,7 +3299,7 @@ std::string read_secret_file(const std::filesystem::path &path, std::string *out
 		pos = nl + 1;
 		if (line.empty() || line[0] == '#')
 			continue;
-		// "Header: wert" bleibt ganz; "NAME=wert" (z. B. aus einer .env) -> wert.
+		// "Header: value" stays whole; "NAME=value" (e.g. from a .env) -> value.
 		const std::size_t colon = line.find(':');
 		const std::size_t eq = line.find('=');
 		if (eq != std::string::npos && (colon == std::string::npos || eq < colon) &&
@@ -3332,8 +3337,8 @@ ImportError parse_fetched(const FetchedData &data, TextboxImportResult &form, Ge
 	else if (detect_generic_format(body, data.content_type, data.name) == GenericFormat::Csv)
 		kind = ".csv";
 	if (!kind.empty()) {
-		// Formular-Tabellen (altes Block-Layout oder Zeitstempel vorn) gehen in die
-		// Einreichungs-Auswahl, wie beim Datei-Import.
+		// Form tables (old block layout or timestamp first) go into the submission
+		// selection, as in the file import.
 		const std::string pseudo = "daten" + kind;
 		std::string err;
 		ImportError r = parse_answers(body, pseudo, form, nullptr, &err);

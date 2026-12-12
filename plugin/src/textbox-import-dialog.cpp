@@ -1,8 +1,8 @@
 /*
- * textbox-import-dialog.cpp — Datenarchiv (Import-Dialog) des Docks: eine
- * Methode je Seite (Datei, URL, AI) und je Hintergrund-Job. Die Jobs laufen in
- * std::thread, pruefen nur cancel/job_cancel und reichen Ergebnisse per
- * QueuedConnection an den UI-Thread, wo QPointer auf Dock und Dialog geprueft wird.
+ * textbox-import-dialog.cpp — data archive (import dialog) of the dock: one
+ * method per page (file, URL, AI) and per background job. The jobs run in
+ * std::thread, only check cancel/job_cancel and pass results via
+ * QueuedConnection to the UI thread, where QPointers to the dock and dialog are checked.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -66,8 +66,8 @@
 using namespace tb::ui;
 
 namespace {
-// Spalten 1..n-1 auf Inhalt (gedeckelt), letzte streckt sich; ueberlange Zellen
-// werden mit "…" gekuerzt (voller Text beim Bearbeiten und im Tooltip der Zelle).
+// Columns 1..n-1 sized to content (capped), the last one stretches; overlong cells are
+// shortened with "…" (full text when editing and in the cell's tooltip).
 void fit_lines_table(QTableWidget *table)
 {
 	const int n = table->columnCount() - 1;
@@ -76,7 +76,7 @@ void fit_lines_table(QTableWidget *table)
 	std::vector<int> content, min_w;
 	const QFontMetrics hfm = table->horizontalHeader()->fontMetrics();
 	for (int c = 0; c < n; ++c) {
-		// sizeHintForColumn ist in QTableView protected, in QAbstractItemView public.
+		// sizeHintForColumn is protected in QTableView, public in QAbstractItemView.
 		content.push_back(static_cast<QAbstractItemView *>(table)->sizeHintForColumn(c));
 		const QTableWidgetItem *h = table->horizontalHeaderItem(c);
 		min_w.push_back((h ? hfm.horizontalAdvance(h->text()) : 0) + 2 * hfm.averageCharWidth() + 8);
@@ -86,8 +86,9 @@ void fit_lines_table(QTableWidget *table)
 		table->setColumnWidth(c, w[static_cast<std::size_t>(c)]);
 }
 
-// Viewport-Breite steht erst nach dem Layout fest (und aendert sich mit dem Dialog).
-// Gefiltert wird der Viewport: beim Resize der Tabelle selbst hat er noch die alte Breite.
+// The viewport width is only fixed after layout (and changes with the dialog). The
+// viewport is what gets filtered: on resize of the table itself it still has the old
+// width.
 class LinesTableFit : public QObject {
 public:
 	explicit LinesTableFit(QTableWidget *table) : QObject(table), table_(table) {}
@@ -104,20 +105,20 @@ private:
 	QTableWidget *table_;
 };
 
-// Vorschau-Tabelle für alle Importe: so viele Spalten wie Werte, Überschrift = Feldname.
+// Preview table for all imports: as many columns as values, header = field name.
 QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int min_rows_px)
 {
 	auto *table = new QTableWidget(0, 1, parent);
 	table->setObjectName(object_name);
 	table->setHorizontalHeaderLabels({tbt("Import.Value1")});
 	table->horizontalHeader()->setStretchLastSection(true);
-	// ResizeToContents liess eine lange Zelle die letzte Spalte aus dem Bild schieben.
+	// ResizeToContents let a long cell push the last column out of view.
 	table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
 	table->setWordWrap(false);
 	table->setTextElideMode(Qt::ElideRight);
 	table->viewport()->installEventFilter(new LinesTableFit(table));
 	table->verticalHeader()->setVisible(false);
-	// Zellen vor dem Übernehmen korrigierbar; übernommen wird der Tabelleninhalt.
+	// Cells can be corrected before applying; the table content is what gets applied.
 	table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |
 			       QAbstractItemView::AnyKeyPressed);
 	table->setSelectionBehavior(QAbstractItemView::SelectItems);
@@ -128,13 +129,13 @@ QTableWidget *make_lines_table(QWidget *parent, const QString &object_name, int 
 QTableWidgetItem *preview_item(const QString &text)
 {
 	auto *it = new QTableWidgetItem(text);
-	it->setToolTip(text); // gekuerzte Zellen bleiben lesbar
+	it->setToolTip(text); // shortened cells stay readable
 	return it;
 }
 
-// Spalten der Vorschau: Breite = meiste Werte eines Eintrags; Überschrift = Feldname
-// (erster Eintrag mit Namen an dieser Stelle), sonst "Wert N". Der Name steht zusätzlich
-// in Qt::UserRole, damit die Zuordnung zu gleichnamigen Kartenzeilen erhalten bleibt.
+// Preview columns: width = most values of one entry; header = field name (first entry
+// with a name at this position), otherwise "Value N". The name is also stored in
+// Qt::UserRole so the mapping to card rows of the same name is kept.
 void fill_lines_table(QTableWidget *table, const std::vector<ImportEntry> &lines)
 {
 	std::size_t cols = 1;
@@ -167,11 +168,11 @@ void fill_lines_table(QTableWidget *table, const std::vector<ImportEntry> &lines
 	fit_lines_table(table);
 }
 
-// Offenen Zell-Editor übernehmen, dann den Tabelleninhalt lesen: Bearbeitungen sind das,
-// was übernommen wird, nicht das ursprüngliche Ergebnis.
+// Commit an open cell editor, then read the table content: edits are what gets applied,
+// not the original result.
 std::vector<ImportEntry> table_lines(QTableWidget *table)
 {
-	// Wechsel des aktuellen Index schreibt einen noch offenen Editor zurück (Tastatur-Weg).
+	// Changing the current index writes back an editor that is still open (keyboard path).
 	table->setCurrentIndex(QModelIndex());
 	const int cols = table->columnCount();
 	std::vector<std::string> keys;
@@ -194,7 +195,7 @@ std::vector<ImportEntry> table_lines(QTableWidget *table)
 	return out;
 }
 
-// tb_text("Import.FromCard") + tb_text("Import.ClearRemainingCards") über dem Übernehmen-Button einer Vorschau.
+// "From card" + "Clear remaining cards" above the apply button of a preview.
 struct ApplyOptions {
 	QSpinBox *start = nullptr;
 	QCheckBox *clear_rest = nullptr;
@@ -229,7 +230,8 @@ ApplyOptions make_apply_options(QWidget *parent, QVBoxLayout *layout)
 	return o;
 }
 
-// Bereich 1..Kartenzahl+1 (letzter Wert = hinten anhängen); der gewählte Wert bleibt, soweit gültig.
+// Range 1..card count+1 (last value = append at the end); the chosen value stays as long as it is
+// valid.
 void prepare_apply_options(const ApplyOptions &o, std::size_t card_count)
 {
 	o.start->setMaximum(static_cast<int>(card_count) + 1);
@@ -240,7 +242,7 @@ ImportPlacement placement_of(const ApplyOptions &o)
 	return ImportPlacement{static_cast<std::size_t>(std::max(1, o.start->value()) - 1), o.clear_rest->isChecked()};
 }
 
-// Dock-Meldung nach dem Übernehmen; der Zusatz nur, wenn nicht ab Karte 1 importiert wurde.
+// Dock message after applying; the suffix only if the import did not start at card 1.
 QString placement_suffix(const ImportPlacement &p)
 {
 	return p.start == 0 ? QString() : tbt("Import.FromCardSuffix").arg(p.start + 1);
@@ -258,7 +260,7 @@ QString generic_summary(const textbox_import::GenericImport &gi, const QString &
 	return msg;
 }
 
-// Kartenzeilen einer Einreichung; ältere Ergebnisse ohne lines kommen aus den Blöcken.
+// Card rows of a submission; older results without lines come from the blocks.
 std::vector<ImportEntry> service_lines(const textbox_import::TextboxService &svc)
 {
 	if (!svc.lines.empty())
@@ -270,7 +272,7 @@ std::vector<ImportEntry> service_lines(const textbox_import::TextboxService &svc
 	return out;
 }
 
-// Belegte Karten einer Einreichung (mindestens ein Wert nicht leer).
+// Filled cards of a submission (at least one value not empty).
 std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
 {
 	std::size_t count = 0;
@@ -281,8 +283,8 @@ std::size_t count_service_blocks(const textbox_import::TextboxService &svc)
 	return count;
 }
 
-// Offline-Auswertung ohne AI: Tabellen-Dokumente (MarkItDown) wie beim Datei-Import
-// strukturiert lesen; sonst der Zeilen-Parser — beide ohne Markdown-Reste.
+// Offline evaluation without AI: read table documents (MarkItDown) structured as in the
+// file import; otherwise the line parser — both without Markdown leftovers.
 std::vector<textbox_ai::AiPoint> offline_document_items(const std::string &text)
 {
 	textbox_import::GenericImport gi;
@@ -299,9 +301,9 @@ std::vector<textbox_ai::AiPoint> offline_document_items(const std::string &text)
 
 } // namespace
 
-// Widgets, geteilter Zustand und Callbacks des Datenarchivs, die Seiten-Builder,
-// Verdrahtung und Worker gemeinsam brauchen. Kopien davon leben in den
-// Lambdas weiter (Zeiger, shared_ptr, std::function — keine Besitzrechte).
+// Widgets, shared state and callbacks of the data archive that page builders, wiring and
+// workers all need. Copies of them live on in the lambdas (pointers, shared_ptr,
+// std::function — no ownership).
 struct TextboxDock::ImportDialogUi {
 	QLineEdit *edit_form_id = nullptr;
 	QPushButton *api_btn = nullptr;
@@ -327,7 +329,7 @@ struct TextboxDock::ImportDialogUi {
 	QTableWidget *ai_table = nullptr;
 	QPushButton *ai_apply_btn = nullptr;
 	QLabel *error_lbl = nullptr;
-	// Allgemeine URL-Quelle und generischer Datei-Import (Vorschau vor dem Übernehmen).
+	// General URL source and generic file import (preview before applying).
 	QLineEdit *url_edit = nullptr;
 	QLineEdit *key_edit = nullptr;
 	QPushButton *url_fetch_btn = nullptr;
@@ -349,18 +351,18 @@ struct TextboxDock::ImportDialogUi {
 	std::function<QString(const textbox_import::TextboxService &)> format_service_joined;
 	std::function<void(const textbox_import::TextboxService &)> update_kopf_labels;
 	std::function<void(int)> refresh_services_view;
-	// Vorschau-Tabelle der gewählten Einreichung neu füllen (verwirft Bearbeitungen).
+	// Refill the preview table of the chosen submission (discards edits).
 	std::function<void(int)> fill_service_table;
 	std::function<void(const textbox_import::TextboxImportResult &, const QString &)> handle_success;
-	// Fehler: dialogweites Fehlerlabel + Dock-Status + Statuszeile der auslösenden Seite.
+	// Error: dialog-wide error label + dock status + status row of the triggering page.
 	std::function<void(const std::string &, QLabel *)> handle_error;
 	QPointer<QDialog> dlg_ptr;
-	QPointer<TextboxDock> self_ptr; // nur im GUI-Thread lesen
+	QPointer<TextboxDock> self_ptr; // only read in the GUI thread
 	std::shared_ptr<tb_jobs::GuiTarget> gui;
 	std::shared_ptr<std::atomic<bool>> cancel;
 	std::shared_ptr<std::atomic<bool>> job_cancel;
-	// Alle Import-Ausloeser (URL, Datei, AI-Start, AI-Uebernehmen) gemeinsam:
-	// zwei parallele Jobs schrieben sonst beide dieselbe Kartenliste um.
+	// All import triggers (URL, file, AI start, AI apply) together: otherwise two
+	// parallel jobs would both rewrite the same card list.
 	std::function<void(bool)> set_jobs_enabled;
 };
 
@@ -370,16 +372,16 @@ void TextboxDock::on_open_import_dialog()
 
 	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 	QDialog dlg(mw ? mw : this);
-	dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
+	dlg.setProperty("tbPluginDialog", true); // palette refresh: repaint on an OBS theme change
 	dlg.setObjectName(QStringLiteral("tbImportDialog"));
 	dlg.setWindowTitle(tbt("Import.Title"));
 	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 90, fontMetrics().height() * 24);
 
-	/* Querformat-Fenster mit linker Kategorie-Schiene — exakt das Muster
-	 * des OBS-Settings-Fensters (QListWidget "listWidget" links +
+	/* Landscape window with a category rail on the left — exactly the pattern
+	 * of the OBS settings window (QListWidget "listWidget" on the left +
 	 * QStackedWidget "settingsPages", currentRowChanged -> setCurrentIndex).
-	 * Jede Seite scrollt für sich: nach URL-Import wächst der Detail-Block über
-	 * die Bildschirmhöhe hinaus, Buttons blieben sonst off-screen. */
+	 * Each page scrolls on its own: after a URL import the detail block grows beyond
+	 * the screen height, buttons would otherwise stay off-screen. */
 	auto *dlg_layout = new QHBoxLayout(&dlg);
 	dlg_layout->setContentsMargins(0, 0, 0, 0);
 	dlg_layout->setSpacing(0);
@@ -392,7 +394,7 @@ void TextboxDock::on_open_import_dialog()
 	rail->setSpacing(0);
 	rail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	rail->setSelectionMode(QAbstractItemView::SingleSelection);
-	/* Icons pro Kategorie wie die OBS-Settings-Sidebar. */
+	/* Icons per category like the OBS settings sidebar. */
 	rail->setIconSize(QSize(18, 18));
 	rail->addItem(new QListWidgetItem(palette_icon("file.svg"), tbt("Import.FromFile")));
 	rail->addItem(new QListWidgetItem(palette_icon("globe.svg"), tbt("Import.FromLink")));
@@ -425,13 +427,13 @@ void TextboxDock::on_open_import_dialog()
 	build_import_file_page(dlg, page_file, ui);
 	build_import_ai_page(dlg, page_ai, ui);
 
-	// Ergebnis-/Fehler-Label unterhalb
+	// Result/error label below
 	auto *error_lbl = new QLabel(&dlg);
 	error_lbl->setObjectName(QStringLiteral("tbImportError"));
 	error_lbl->setWordWrap(true);
 	error_lbl->setVisible(false);
 	error_lbl->setContentsMargins(24, 8, 24, 16);
-	right_layout->addWidget(error_lbl); // dialogweit unter allen Seiten sichtbar
+	right_layout->addWidget(error_lbl); // dialog-wide, visible below all pages
 	{
 		int w = 1280, h = 760;
 		if (auto *scr = QGuiApplication::primaryScreen()) {
@@ -450,9 +452,9 @@ void TextboxDock::on_open_import_dialog()
 	QPointer<QDialog> dlg_ptr(&dlg);
 	QPointer<TextboxDock> self_ptr(this);
 	const auto cancel = cancel_;
-	// Abbruch-Flag der Import-Jobs dieses Dialogs: gesetzt beim Schliessen des
-	// Dialogs und im Dock-Destruktor. Bricht laufende WinHTTP-Anfragen, den
-	// markitdown-Prozess und LLM-Retries ab (Threads enden dann schnell).
+	// Cancel flag of this dialog's import jobs: set when the dialog closes and in the
+	// dock destructor. Aborts running WinHTTP requests, the markitdown process and LLM
+	// retries (threads then end quickly).
 	const auto job_cancel = std::make_shared<std::atomic<bool>>(false);
 	if (import_job_cancel_)
 		import_job_cancel_->store(true);
@@ -477,20 +479,20 @@ void TextboxDock::on_open_import_dialog()
 	wire_import_url(dlg, ui);
 	wire_import_file(dlg, ui);
 
-	/* Enter in einem Eingabefeld darf keine beliebige Aktion ausloesen: QDialog
-	 * macht sonst den ersten autoDefault-Button nach dem Fokusfeld zum Default
-	 * (z.B. tb_text("Settings.Browse")). Native Dialoge haben nur einen expliziten Default. */
+	/* Enter in an input field must not trigger an arbitrary action: otherwise QDialog
+	 * makes the first autoDefault button after the focus field the default
+	 * (e.g. "Browse"). Native dialogs only have one explicit default. */
 	for (auto *b : dlg.findChildren<QPushButton *>())
 		b->setAutoDefault(false);
 
-	/* Zuletzt gewählte Kategorie wiederherstellen/merken (obs_data, ui-state.json). */
+	/* Restore/remember the last chosen category (obs_data, ui-state.json). */
 	{
 		const int last_page = tb_load_ui_int(state_path_, "importLastPage", 0);
 		rail->setCurrentRow((last_page >= 0 && last_page < rail->count()) ? last_page : 0);
 	}
 	dlg.exec();
-	// Dialog zu: laufende Import-Jobs abbrechen (ihr Ergebnis würde ohnehin
-	// verworfen, da dlg_ptr dann null ist).
+	// Dialog closed: cancel running import jobs (their result would be discarded anyway,
+	// since dlg_ptr is null then).
 	job_cancel->store(true);
 	tb_save_ui_int(state_path_, "importLastPage", rail->currentRow());
 	if (dlg.result() == QDialog::Accepted) {
@@ -502,14 +504,14 @@ void TextboxDock::on_open_import_dialog()
 
 void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, ImportDialogUi &ui)
 {
-	// Gruppe 1: Daten von URL (+ Kopfdaten-Auswahl)
+	// Group 1: data from URL (+ header data selection)
 	auto *google_group = new QGroupBox(tbt("Import.FromLink"), &dlg);
 	auto *google_layout = new QVBoxLayout(google_group);
 	google_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	google_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 	google_group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
-	// Quelle: Link (Freigabelinks, JSON/CSV/Excel/Text) oder, erweitert, die Google-Forms-API mit OAuth.
+	// Source: link (share links, JSON/CSV/Excel/text) or, advanced, the Google Forms API with OAuth.
 	auto *lbl_source = new QLabel(tbt("Import.Source"), google_group);
 	lbl_source->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *source_combo = new QComboBox(google_group);
@@ -549,7 +551,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	url_preview_layout->addWidget(url_apply_btn);
 	url_preview_group->setVisible(false);
 
-	// Optional: Schlüsseldatei für Dienste mit API-Key (gespeichert wird nur der Pfad).
+	// Optional: key file for services with an API key (only the path is saved).
 	auto *lbl_key = new QLabel(tbt("Import.AccessKeyFileOptional"), generic_panel);
 	lbl_key->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *key_row = new QHBoxLayout();
@@ -645,7 +647,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	status_lbl->setObjectName(QStringLiteral("tbImportStatus"));
 	status_lbl->setWordWrap(true);
 
-	// Kopfdaten-Container innerhalb Gruppe 1 (erst nach erfolgreichem Laden sichtbar)
+	// Header data container inside group 1 (only visible after a successful load)
 	auto *kopf_group = new QWidget(google_group);
 	kopf_group->setObjectName(QStringLiteral("tbKopfContainer"));
 	auto *kopf_layout = new QVBoxLayout(kopf_group);
@@ -656,12 +658,12 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	lbl_service_select->setObjectName(QStringLiteral("tbFieldLabel"));
 	auto *service_combo = new QComboBox(kopf_group);
 	service_combo->setObjectName(QStringLiteral("tbServiceSelect"));
-	// Keine feste Hoehe: die OBS-Theme-Combo (Rand im QSS) ist so hoch wie die
-	// Felder und Buttons des Dialogs; 30 fest malte sie sichtbar 4 px kleiner.
+	// No fixed height: the OBS theme combo (frame in the QSS) is as high as the dialog's
+	// fields and buttons; a fixed 30 painted it visibly 4 px smaller.
 	service_combo->setAccessibleName(tbt("Import.Submission"));
-	// Sehr lange Einreichungs-Items würden sonst das Content-Widget auf
-	// mehrere tausend Pixel Breite aufblähen (QComboBox::minimumSizeHint =
-	// längstes Item). Items werden vom Combo ohnehin elidiert.
+	// Very long submission items would otherwise inflate the content widget to several
+	// thousand pixels of width (QComboBox::minimumSizeHint = longest item). The combo
+	// elides items anyway.
 	service_combo->setMinimumWidth(0);
 	service_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	service_combo->setMinimumContentsLength(16);
@@ -682,7 +684,7 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 
 	auto *kopf_edit_btn = new QPushButton(kopf_group);
 	kopf_edit_btn->setObjectName(QStringLiteral("tbBtnKopfEdit"));
-	kopf_edit_btn->setFixedSize(tb_icon_sz(this), tb_icon_sz(this)); // einheitliche Quadratgröße
+	kopf_edit_btn->setFixedSize(tb_icon_sz(this), tb_icon_sz(this)); // uniform square size
 	kopf_edit_btn->setIcon(palette_icon("rename.svg"));
 	kopf_edit_btn->setIconSize(QSize(22, 22));
 	kopf_edit_btn->setToolTip(tbt("Import.ChooseHeaderFieldsToShow"));
@@ -718,8 +720,8 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 	google_layout->addWidget(google_panel);
 	google_layout->addWidget(status_lbl);
 	google_layout->addWidget(url_preview_group);
-	// Einreichungs-/Kopfdaten-Auswahl bleibt quellenunabhängig sichtbar: auch
-	// Formular-Exporte aus dem Datei-Import landen hier.
+	// The submission/header data selection stays visible regardless of the source: form
+	// exports from the file import end up here too.
 	google_layout->addWidget(kopf_group);
 	page_url->addWidget(google_group);
 	page_url->addStretch(1);
@@ -768,14 +770,14 @@ void TextboxDock::build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, Imp
 
 void TextboxDock::build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, ImportDialogUi &ui)
 {
-	// Seite „Datei-Import“: Button vollbreit + Hinweis + Status + Vorschau (generische Dateien)
+	// "File import" page: full-width button + hint + status + preview (generic files)
 	auto *csv_btn = new QPushButton(tbt("Import.ImportFile"), &dlg);
 	csv_btn->setObjectName(QStringLiteral("tbBtnCsvImport"));
 	auto *csv_hint = new QLabel(tbt("Import.TablesCSVTSVXLSXZIPJSON"), &dlg);
 	tb_mark_hint(csv_hint);
 	csv_hint->setWordWrap(true);
-	/* Status des Datei-Imports auf der eigenen Seite; die Einreichungs-/
-	 * Kopfdaten-Auswahl danach liegt (wie beim URL-Import) unter „Daten von URL“. */
+	/* Status of the file import on its own page; the submission/
+	 * header data selection afterwards sits (as with the URL import) under "Data from URL". */
 	auto *file_status_lbl = new QLabel(&dlg);
 	file_status_lbl->setObjectName(QStringLiteral("tbImportStatus"));
 	file_status_lbl->setWordWrap(true);
@@ -806,7 +808,7 @@ void TextboxDock::build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, I
 
 void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, ImportDialogUi &ui)
 {
-	// Gruppe 3 (M5 D3): AI-Import (PDF/Dokument)
+	// Group 3 (M5 D3): AI import (PDF/document)
 	auto *ai_group = new QGroupBox(tbt("Import.AIImportPDFDocument"), &dlg);
 	ai_group->setObjectName(QStringLiteral("tbAiImportGroup"));
 	auto *ai_layout = new QVBoxLayout(ai_group);
@@ -829,7 +831,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ai_layout->addWidget(lbl_ai_file);
 	ai_layout->addLayout(ai_file_row);
 
-	// Anbieter, Basis-URL, Key und Modell kommen aus den Einstellungen (Tab „AI-Import“).
+	// Provider, base URL, key and model come from the settings ("AI import" tab).
 	const std::string provider_id = effective_ai_provider(state_.settings);
 	const textbox_ai::ProviderInfo &pinfo = textbox_ai::provider_or_default(provider_id);
 	const AiProviderSettings pset = ai_provider_settings(state_.settings, pinfo.id);
@@ -851,7 +853,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 	ai_key_edit->setAccessibleName(tbt("Import.ProviderApiKey").arg(pname));
 	ai_key_edit->setPlaceholderText(pinfo.key_required ? tbt("Import.APIKeyEmptyOfflineAnalysisLess").arg(pname)
 							   : tbt("AI.Optional"));
-	/* Ui4: kein Auge-Emoji — natives Text-Toggle (OBS-Style: Text, kein Glyph). */
+	/* Ui4: no eye emoji — native text toggle (OBS style: text, no glyph). */
 	auto *ai_key_toggle = new QPushButton(tbt("Import.ShowKey"), ai_key_box);
 	ai_key_toggle->setObjectName(QStringLiteral("tbBtnAiKeyToggle"));
 	ai_key_toggle->setToolTip(tbt("Import.ShowHideAPIKey"));
@@ -868,7 +870,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 		ai_key_toggle->setText(now_visible ? tbt("Import.ShowKey") : tbt("Import.HideKey"));
 	});
 
-	// Master-Prompt und Modell kommen aus den Einstellungen (Tab „AI-Import“).
+	// Master prompt and model come from the settings ("AI import" tab).
 	QString prompt_info;
 	if (state_.settings.ai_prompt_file.empty()) {
 		prompt_info = tbt("Import.MasterPromptNeutralDefault");
@@ -921,7 +923,7 @@ void TextboxDock::build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, Impor
 		}
 	});
 
-	// AI-Preview-Box (Tabelle + Quellen-Label + Übernehmen)
+	// AI preview box (table + source label + apply)
 	auto *ai_preview_group = new QGroupBox(tbt("Import.Preview"), ai_group);
 	auto *ai_preview_layout = new QVBoxLayout(ai_preview_group);
 	ai_preview_layout->setContentsMargins(10, 14, 10, 10);
@@ -1032,7 +1034,7 @@ void TextboxDock::make_import_service_views(ImportDialogUi &ui)
 		return parts.join(QStringLiteral(" · "));
 	};
 
-	// Aktualisiert die dynamischen Kopfdaten-Labels für die gewählte Einreichung.
+	// Updates the dynamic header data labels for the chosen submission.
 	auto update_kopf_labels = [kopf_fields_box, kopf_fields_layout,
 				   get_selected_fields_for_service](const textbox_import::TextboxService &svc) {
 		while (QLayoutItem *it = kopf_fields_layout->takeAt(0)) {
@@ -1085,8 +1087,8 @@ void TextboxDock::make_import_service_views(ImportDialogUi &ui)
 	ui.format_service_joined = format_service_joined;
 	ui.update_kopf_labels = update_kopf_labels;
 	ui.refresh_services_view = refresh_services_view;
-	// Titel aus der Nachschlagetabelle schon in der Vorschau ergänzen, damit sie
-	// sichtbar und korrigierbar sind, bevor sie auf den Karten landen.
+	// Add titles from the lookup table already in the preview, so they are visible and
+	// correctable before they land on the cards.
 	ui.fill_service_table = [this, loaded_services, service_table = ui.service_table](int idx) {
 		if (idx < 0 || static_cast<std::size_t>(idx) >= loaded_services->size())
 			return;
@@ -1116,7 +1118,7 @@ void TextboxDock::wire_import_services(QDialog &dlg, const ImportDialogUi &ui)
 			const auto all_names = collect_all_field_names();
 			QDialog edit_dlg(&dlg);
 			edit_dlg.setProperty("tbPluginDialog",
-					     true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
+					     true); // palette refresh: repaint on an OBS theme change
 			edit_dlg.setObjectName(QStringLiteral("tbKopfEditDialog"));
 			edit_dlg.setWindowTitle(tbt("Import.ChooseHeaderFields"));
 			edit_dlg.setMinimumWidth(fontMetrics().averageCharWidth() * 30);
@@ -1144,8 +1146,8 @@ void TextboxDock::wire_import_services(QDialog &dlg, const ImportDialogUi &ui)
 				checks.emplace_back(n, cb);
 			}
 
-			/* QDialogButtonBox: plattform-native Reihenfolge (Windows OK|Abbrechen,
-			 * macOS Abbrechen|OK) und OK als Default-Button (Enter bestaetigt). */
+			/* QDialogButtonBox: platform-native order (Windows OK|Cancel,
+			 * macOS Cancel|OK) and OK as the default button (Enter confirms). */
 			auto *btn_box =
 				new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &edit_dlg);
 			auto *ok_btn = btn_box->button(QDialogButtonBox::Ok);
@@ -1193,7 +1195,8 @@ void TextboxDock::wire_import_services(QDialog &dlg, const ImportDialogUi &ui)
 			const auto lines = table_lines(service_table);
 			if (!apply_import_lines(lines, placement))
 				return;
-			// Der Dialog bleibt offen (weitere Einreichung wählbar): Bereich an die neue Kartenzahl anpassen.
+			// The dialog stays open (another submission can be chosen): adjust the range to the new card
+			// count.
 			prepare_apply_options(opts, state_.cards.size());
 			const QString joined = format_service_joined(svc);
 			const QString msg =
@@ -1225,8 +1228,8 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 	const auto cancel = ui.cancel;
 	const auto fill_service_table = ui.fill_service_table;
 	const ApplyOptions service_opts = ui.service_opts;
-	// Einreichungen erst als Vorschau zeigen; übernommen wird per Button (wie bei den
-	// anderen Quellen), damit Korrekturen und „Ab Karte“ greifen.
+	// Show submissions as a preview first; applying happens via the button (as with the
+	// other sources), so corrections and "From card" take effect.
 	auto handle_success = [cancel, self_ptr, kopf_group, loaded_services, refresh_services_view, status_lbl,
 			       file_status_lbl, error_lbl, fill_service_table,
 			       service_opts](const textbox_import::TextboxImportResult &res,
@@ -1276,8 +1279,8 @@ void TextboxDock::make_import_handlers(ImportDialogUi &ui)
 		self_ptr->set_dock_status(msg, false);
 	};
 
-	// Nur die Seite des Jobs bekommt die Meldung; sonst stand ein URL-Fehler noch
-	// auf der Datei-Seite (und umgekehrt), obwohl dort nichts schiefging.
+	// Only the job's page gets the message; otherwise a URL error still showed on the
+	// file page (and vice versa), although nothing went wrong there.
 	auto handle_error = [cancel, self_ptr, error_lbl](const std::string &err_msg, QLabel *page_lbl) {
 		if (*cancel || !self_ptr)
 			return;
@@ -1317,8 +1320,9 @@ void TextboxDock::wire_import_ai(QDialog &dlg, const ImportDialogUi &ui)
 				ai_file_edit->setText(doc_file);
 			}
 
-			// Prompt-Datei bei jedem Start frisch lesen (Änderungen ohne Neustart wirksam);
-			// eine gesetzte, aber unlesbare Datei bricht ab statt still neutral zu laufen.
+			// Read the prompt file fresh on every start (changes take effect without a
+			// restart); a set but unreadable file aborts instead of silently running
+			// neutral.
 			std::string prompt_err;
 			const std::string user_prompt =
 				textbox_ai::read_prompt_file(state_.settings.ai_prompt_file, prompt_err);
@@ -1388,9 +1392,9 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
 	const ApplyOptions ai_opts = ui.ai_opts;
-	// Feldnamen für die AI aus den Zeilen der Karten (nicht fest im Code).
+	// Field names for the AI from the rows of the cards (not fixed in code).
 	const std::vector<std::string> fields = card_field_names(state_.cards);
-	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
+	// The background thread only captures the copy of cancel_ (no this).
 	std::thread([cancel, job_cancel, self_ptr, gui, set_jobs_enabled, dlg_ptr, ai_status_lbl, error_lbl,
 		     ai_preview_group, ai_source_lbl, ai_table, pending_ai_res, file_utf8, user_prompt, python_exe,
 		     referenz_path, conn, use_llm, ai_opts, fields]() {
@@ -1412,7 +1416,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 
 		textbox_ai::AiResult ai_res;
 		std::string fatal_err;
-		// Der Offline-Parser rät anhand von Zeilenmustern; das muss in der Vorschau sichtbar sein.
+		// The offline parser guesses from line patterns; that must be visible in the preview.
 		bool offline = false;
 
 		try {
@@ -1440,7 +1444,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 				} catch (const std::exception &llm_ex) {
 					if (*cancel)
 						return;
-					// Grund ins Log: sonst sieht man nur "Offline-Fallback" ohne Ursache.
+					// Reason into the log: otherwise one only sees "offline fallback"
+					// without a cause.
 					blog(LOG_INFO,
 					     "[textbox] AI import: AI failed, falling back to offline analysis (%s)",
 					     llm_ex.what());
@@ -1469,7 +1474,8 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 			if (*cancel)
 				return;
 
-			// Modelle antworten trotz JSON-Vorgabe gelegentlich mit **fett** in den Werten.
+			// Models occasionally answer with **bold** in the values despite the JSON
+			// instruction.
 			for (auto &pt : ai_res.items) {
 				for (std::string &v : pt.values)
 					v = textbox_text::trim_str(textbox_import::strip_inline_markdown(v));
@@ -1522,7 +1528,7 @@ void TextboxDock::start_import_ai_job(const ImportDialogUi &ui, const std::strin
 								   tbt("Import.EntryMany")))
 					.arg(src_tag);
 			if (offline && !pending_ai_res->notice.empty()) {
-				// Fallback nach AI-Fehler: deutlich sagen, dass die Einträge nur geraten sind.
+				// Fallback after an AI error: say clearly that the entries are only guessed.
 				ok_msg = tbt("Import.AIFailedUsedOfflineAnalysisInstead")
 						 .arg(tb::logic::count_noun(pending_ai_res->items.size(),
 									    tbt("Import.EntryOne"),
@@ -1592,13 +1598,13 @@ void TextboxDock::start_import_api_job(const ImportDialogUi &ui, const std::file
 	const auto cancel = ui.cancel;
 	const auto job_cancel = ui.job_cancel;
 	QLabel *status_lbl = ui.status_lbl;
-	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
+	// The background thread only captures the copy of cancel_ (no this).
 	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, cache_path, token_path, form_id,
 		     handle_success, handle_error, status_lbl]() {
 		ActiveJobGuard job_guard;
 		if (*cancel || *job_cancel)
 			return;
-		// WinHTTP-Anfragen brechen bei Dialog-Schliessen/Shutdown sofort ab.
+		// WinHTTP requests abort immediately on dialog close/shutdown.
 		textbox_text::HttpCancelScope http_cancel(cancel.get(), job_cancel.get());
 
 		std::string err_msg;
@@ -1626,8 +1632,8 @@ void TextboxDock::apply_after_close(QDialog &dlg, const std::vector<ImportEntry>
 {
 	if (lines.empty())
 		return;
-	// Erst schließen, dann anwenden: der Neuaufbau blockierte sonst den noch sichtbaren
-	// Dialog, und der Klick schien nichts zu bewirken.
+	// Close first, then apply: otherwise the rebuild blocked the still visible dialog,
+	// and the click seemed to do nothing.
 	dlg.accept();
 	QTimer::singleShot(0, this, [this, lines, placement, done_msg]() {
 		if (apply_import_lines(lines, placement))
@@ -1641,31 +1647,31 @@ bool TextboxDock::apply_import_lines(const std::vector<ImportEntry> &lines, cons
 		return false;
 	if (cancel_ && *cancel_)
 		return false;
-	// Ein zweites Übernehmen desselben Inhalts (Doppelklick während des Neuaufbaus) ändert
-	// nichts; es darf aber den Undo-Stand nicht überschreiben, sonst wäre der erste Import
-	// nicht mehr rückgängig zu machen.
+	// A second apply of the same content (double click during the rebuild) changes
+	// nothing; but it must not overwrite the undo state, otherwise the first import could
+	// no longer be undone.
 	TextboxState probe = state_;
 	apply_lines_to_cards(probe, lines, placement, is_standard_card);
 	if (probe.cards == state_.cards) {
 		blog(LOG_INFO, "[textbox] Import made no changes (cards already up to date)");
 		return true;
 	}
-	// Der Neuaufbau aller Karten dauert bei vielen Karten Sekunden; ohne Rückmeldung
-	// wirkte der erste Klick wirkungslos.
+	// Rebuilding all cards takes seconds with many cards; without feedback the first
+	// click seemed to have no effect.
 	QGuiApplication::setOverrideCursor(Qt::WaitCursor);
 	struct CursorGuard {
 		~CursorGuard() { QGuiApplication::restoreOverrideCursor(); }
 	} cursor_guard;
 	QElapsedTimer timer;
 	timer.start();
-	// Ein Snapshot vor dem ganzen Import: Rückgängig nimmt ihn in einem Schritt zurück,
-	// auch neu angelegte Karten.
+	// One snapshot before the whole import: undo reverts it in one step, including newly
+	// created cards.
 	capture_undo_snapshot();
 	const std::vector<TextboxCard> before = state_.cards;
 	apply_lines_to_cards(state_, lines, placement, is_standard_card);
 	save_state();
-	// Nur geaenderte und neue Karten anfassen: der Neuaufbau aller Karten-Widgets
-	// kostete bei vielen Karten Sekunden, obwohl ein Import meist wenige betrifft.
+	// Only touch changed and new cards: rebuilding all card widgets cost seconds with
+	// many cards, although an import usually affects only a few.
 	const tb::logic::CardListDiff diff = tb::logic::diff_card_list(before, state_.cards);
 	std::vector<std::size_t> touched = diff.changed;
 	touched.insert(touched.end(), diff.added.begin(), diff.added.end());
@@ -1732,7 +1738,7 @@ void TextboxDock::wire_import_url(QDialog &dlg, const ImportDialogUi &ui)
 			error_lbl->clear();
 			error_lbl->setVisible(false);
 			url_preview_group->setVisible(false);
-			// Schlüssel erst hier lesen (nie gespeichert oder geloggt).
+			// Read the key only here (never saved or logged).
 			std::string secret;
 			if (!key_path.empty()) {
 				std::string key_err;
@@ -1811,7 +1817,7 @@ void TextboxDock::start_import_url_job(const ImportDialogUi &ui, const std::stri
 				return;
 			}
 			if (is_form) {
-				// Formular-Tabelle: Einreichung wählen wie beim Datei-Import.
+				// Form table: choose a submission as in the file import.
 				handle_success(form,
 					       service.empty() ? tbt("Import.URL") : QString::fromStdString(service));
 				return;
@@ -1885,7 +1891,7 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 	const auto pending_file = ui.pending_file;
 	const std::string python_exe = state_.settings.markitdown_python;
 	const ApplyOptions file_opts = ui.file_opts;
-	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
+	// The background thread only captures the copy of cancel_ (no this).
 	std::thread([cancel, job_cancel, self_ptr, gui, dlg_ptr, set_jobs_enabled, path, source_basename,
 		     handle_success, handle_error, file_status_lbl, file_preview_group, file_table, pending_file,
 		     python_exe, file_opts]() {
@@ -1897,8 +1903,8 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 		std::transform(ext.begin(), ext.end(), ext.begin(),
 			       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
 
-		// Formular-Exporte (altes Block-Layout oder Zeitstempel-Spalte vorn) behalten ihren
-		// Einreichungs-Weg; alles andere geht generisch mit Vorschau.
+		// Form exports (old block layout or timestamp column first) keep their submission
+		// path; everything else goes the generic way with a preview.
 		textbox_import::TextboxImportResult res;
 		textbox_import::GenericImport gi;
 		std::string err_msg;
@@ -1906,7 +1912,7 @@ void TextboxDock::start_import_file_job(const ImportDialogUi &ui, const std::fil
 		bool generic = true;
 		if (ext == ".csv" || ext == ".xlsx" || ext == ".zip") {
 			err = textbox_import::parse_answers_file(path, res, nullptr, &err_msg);
-			// Kein altes Block-Layout: Export eines beliebigen Formulars (Zeitstempel vorn)?
+			// No old block layout: export of any form (timestamp first)?
 			if (err == textbox_import::ImportError::Format) {
 				err_msg.clear();
 				err = textbox_import::parse_form_export_file(path, res, nullptr, &err_msg);

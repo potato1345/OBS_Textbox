@@ -1,7 +1,7 @@
 /*
- * test-textbox-dock-logic.cpp — Unit-Tests für textbox-dock-logic (reine Dock-Logik)
- * und die Abstands-Invarianten von tb_metrics. Die Erwartungen halten das
- * Verhalten fest, das der Dock-Code vor der Extraktion hatte.
+ * test-textbox-dock-logic.cpp — unit tests for textbox-dock-logic (pure dock logic)
+ * and the spacing invariants of tb_metrics. The expectations pin down the
+ * behavior the dock code had before the extraction.
  */
 
 #include "../textbox-dock-logic.hpp"
@@ -56,7 +56,7 @@ void test_move_item()
 	std::vector<int> empty;
 	check(!move_item(empty, 0, 0), "move_item: leerer Vektor");
 
-	// Gleiche Wirkung wie die frühere erase/insert-Folge der Drag-Handler.
+	// Same effect as the former erase/insert sequence of the drag handlers.
 	bool same = true;
 	for (int from = 0; from < 5; ++from)
 		for (int to = 0; to < 5; ++to) {
@@ -73,7 +73,7 @@ void test_move_item()
 		}
 	check(same, "move_item == erase/insert für alle from/to (n=5)");
 
-	// Gekoppelte Spalten (frühere 3 Parallel-Vektoren) bleiben im Gleichschritt.
+	// Coupled columns (formerly 3 parallel vectors) stay in lockstep.
 	struct Rule {
 		int label, value, handle;
 	};
@@ -86,25 +86,25 @@ void test_move_item()
 
 void test_row_sort()
 {
-	// 3 Zeilen à 29 px, Abstand 4 (Pitch 33), erste ab y=40.
+	// 3 rows of 29 px, spacing 4 (pitch 33), first at y=40.
 	const std::vector<SortRow> rows{{40, 29}, {73, 29}, {106, 29}};
 	check(sort_clamp_offset(rows, 0, -50) == 0.0, "sort_clamp_offset: erste Zeile nicht über den Anfang");
 	check(sort_clamp_offset(rows, 0, 500) == 66.0, "sort_clamp_offset: erste Zeile höchstens an die letzte Stelle");
 	check(sort_clamp_offset(rows, 2, -500) == -66.0, "sort_clamp_offset: letzte Zeile höchstens nach oben");
 	check(sort_clamp_offset(rows, 1, 10.5) == 10.5, "sort_clamp_offset: innerhalb unverändert");
 
-	// Ruhezustand: Zielslot = eigener Index.
+	// Rest state: target slot = own index.
 	for (int d = 0; d < 3; ++d) {
 		const double top = rows[d].top;
 		check(sort_target_slot(rows, d, top, top + rows[d].h) == d, "sort_target_slot: Ruhe = eigener Slot",
 		      std::to_string(d));
 	}
-	// Zeile 0 nach unten: Unterkante überschreitet Mitte von Zeile 1 (73+14.5=87.5).
+	// Row 0 downwards: bottom edge passes the middle of row 1 (73+14.5=87.5).
 	check(sort_target_slot(rows, 0, 40 + 18.5, 40 + 18.5 + 29) == 0,
 	      "sort_target_slot: Unterkante genau auf Mitte -> noch nicht überholt");
 	check(sort_target_slot(rows, 0, 40 + 19, 40 + 19 + 29) == 1, "sort_target_slot: Mitte überschritten -> Slot 1");
 	check(sort_target_slot(rows, 0, 106, 135) == 2, "sort_target_slot: ganz unten -> letzter Slot");
-	// Zeile 2 nach oben: Oberkante unterschreitet Mitte von Zeile 1 (87.5).
+	// Row 2 upwards: top edge passes the middle of row 1 (87.5).
 	check(sort_target_slot(rows, 2, 87.5, 116.5) == 2, "sort_target_slot: Oberkante genau auf Mitte -> bleibt");
 	check(sort_target_slot(rows, 2, 87.4, 116.4) == 1, "sort_target_slot: Oberkante über Mitte -> Slot 1");
 	check(sort_target_slot(rows, 2, 40, 69) == 0, "sort_target_slot: ganz oben -> Slot 0");
@@ -120,7 +120,7 @@ void test_row_sort()
 	check(rest == std::vector<double>{0.0, 0.0, 0.0}, "sort_slot_offsets: Ruhe = kein Versatz");
 	const auto moved = sort_slot_offsets(rows, sort_order_for(3, 0, 2), 4);
 	check(moved == std::vector<double>{66.0, -33.0, -33.0}, "sort_slot_offsets: erste ans Ende");
-	// Unterschiedliche Höhen: die nachrückende Zeile übernimmt die Oberkante.
+	// Different heights: the row moving up takes over the top edge.
 	const std::vector<SortRow> mixed{{0, 10}, {14, 30}, {48, 10}};
 	const auto mm = sort_slot_offsets(mixed, sort_order_for(3, 1, 0), 4);
 	check(mm == std::vector<double>{34.0, -14.0, 0.0}, "sort_slot_offsets: gemischte Höhen");
@@ -128,7 +128,7 @@ void test_row_sort()
 
 void test_card_list_height()
 {
-	// 3 Karten, Item-Spacing 3: jede Karte + 2*3.
+	// 3 cards, item spacing 3: each card + 2*3.
 	check(card_list_min_height({100, 200, 50}, 3, 3, 3, std::nullopt) == 350 + 18 + 6,
 	      "card_list_min_height: Summe + 2*spacing*n + Padding");
 	check(card_list_min_height({100}, 3, 3, 3, 2) == 100 + 6 + 6,
@@ -142,7 +142,7 @@ void test_card_reorder()
 	using V = std::vector<std::string>;
 	const auto none = cards_to_reinsert(V{"a", "b", "c"}, V{"a", "b", "c"});
 	check(none && none->empty(), "cards_to_reinsert: gleiche Reihenfolge baut nichts neu");
-	// Such-Popup-Drag: eine Karte wandert, nur sie wird neu gebaut.
+	// Search popup drag: one card moves, only it is rebuilt.
 	const auto up = cards_to_reinsert(V{"a", "b", "c", "d"}, V{"d", "a", "b", "c"});
 	check(up && *up == std::vector<int>{0}, "cards_to_reinsert: letzte nach oben = nur diese",
 	      up ? join(*up) : "nullopt");
@@ -158,7 +158,7 @@ void test_card_reorder()
 	check(!cards_to_reinsert(V{"a", "x"}, V{"a", "b"}), "cards_to_reinsert: fremde ID -> Neuaufbau");
 	check(!cards_to_reinsert(V{"a", "a"}, V{"a", "b"}), "cards_to_reinsert: doppelte ID angezeigt -> Neuaufbau");
 	check(!cards_to_reinsert(V{"a", "b"}, V{"a", "a"}), "cards_to_reinsert: doppelte ID gewuenscht -> Neuaufbau");
-	// Ergebnis anwenden muss genau wanted ergeben (wie TextboxDock::apply_card_order).
+	// Applying the result must give exactly wanted (like TextboxDock::apply_card_order).
 	const V shown{"e", "a", "d", "b", "c", "f"};
 	const V wanted{"a", "b", "c", "d", "e", "f"};
 	const auto mv = cards_to_reinsert(shown, wanted);
@@ -190,14 +190,15 @@ void test_wheel()
 	check(capped_step(60, 412) == 60 && capped_step(-60, 412) == -60, "capped_step: kleiner Schritt unverändert");
 	check(capped_step(5000, 412) == 412 && capped_step(-5000, 412) == -412, "capped_step: höchstens ein Pitch");
 	check(capped_step(0, 412) == 0, "capped_step: 0 bleibt 0 (kein Schritt in falsche Richtung)");
-	// Hochaufloesendes Rad, Teil-Raste nach unten: Ziel waechst (frueher 1 px nach oben).
+	// High-resolution wheel, partial notch downwards: target grows (formerly 1 px
+	// upwards).
 	check(wheel_target(500, capped_step(wheel_step(-15, 0.0), 412), 0, 2000) > 500,
 	      "wheel_target: Teil-Raste nach unten scrollt nach unten");
 	check(wheel_target(500, 60, 0, 2000) == 440 && wheel_target(500, -60, 0, 2000) == 560,
 	      "wheel_target: Rad hoch = kleinerer Wert");
 	check(wheel_target(30, 60, 0, 2000) == 0 && wheel_target(1990, -60, 0, 2000) == 2000,
 	      "wheel_target: auf Bereich begrenzt");
-	// Kumulierter Burst: jeder Tick setzt am laufenden Ziel an.
+	// Accumulated burst: each tick starts from the running target.
 	int target = 1000;
 	for (int i = 0; i < 5; ++i)
 		target = wheel_target(target, capped_step(wheel_step(-120, 0.0), 412), 0, 5000);
@@ -228,7 +229,8 @@ void test_search()
 	check(card_search_label("box2", QStringLiteral("Übermorgen ÄÖÜ")) == QStringLiteral("box2 · Übermorgen ÄÖÜ"),
 	      "card_search_label: Umlaute");
 	{
-		// 19 Zeichen + Emoji an Stelle 20: das Surrogatpaar bleibt ganz (left(20) halbierte es).
+		// 19 characters + emoji at position 20: the surrogate pair stays whole (left(20) split
+		// it).
 		const QString emoji = QString::fromUtf8("\xF0\x9F\x98\x80"); // U+1F600
 		const QString t = QString(19, QLatin1Char('a')) + emoji + QStringLiteral("bcd");
 		const QString got = card_search_label("box3", t);
@@ -242,7 +244,7 @@ void test_search()
 		const QString many = emoji.repeated(25);
 		check(card_search_label("box4", many) == QStringLiteral("box4 · ") + emoji.repeated(20),
 		      "card_search_label: 20 Emoji = 20 Zeichen (40 UTF-16-Einheiten)");
-		// e + kombinierender Akut = ein sichtbares Zeichen
+		// e + combining acute = one visible character
 		const QString e_acute = QStringLiteral("e") + QChar(0x0301);
 		check(card_search_label("box5", e_acute.repeated(25)) ==
 			      QStringLiteral("box5 · ") + e_acute.repeated(20),
@@ -280,7 +282,7 @@ void test_template_id()
 void test_split_rules()
 {
 	const auto sanitize = [](const std::string &n) {
-		// Wie sanitize_css_var_name im Kern: nur "--" + Name gilt.
+		// Like sanitize_css_var_name at its core: only "--" + name counts.
 		return n.size() > 2 && n.rfind("--", 0) == 0 ? n : std::string();
 	};
 	const std::vector<TextboxStyleRule> raw{{"--a", "1", "text"},
@@ -304,7 +306,7 @@ void test_split_rules()
 void test_metrics()
 {
 	namespace m = tb::ui::tb_metrics;
-	// Split-Handle: 1-px-Linie bei kSplitLineInset im kSplitW-Widget, Rest transparent.
+	// Split handle: 1 px line at kSplitLineInset in the kSplitW widget, rest transparent.
 	const int left_visible = (m::kRuleColGap - m::kSplitLineInset) + m::kSplitLineInset;
 	const int right_visible =
 		(m::kRuleColGap - (m::kSplitW - 1 - m::kSplitLineInset)) + (m::kSplitW - 1 - m::kSplitLineInset);
@@ -329,7 +331,7 @@ void test_metrics()
 
 void test_legacy_settings_tab()
 {
-	// Alte 6er-Reihenfolge: Index 3 war „Farbprofile“ (entfernt), danach Profile/Backup.
+	// Old order of 6: index 3 was "Color profiles" (removed), then Profiles/Backup.
 	check(legacy_settings_tab(0) == "tbSettingsPageGeneral" && legacy_settings_tab(2) == "tbSettingsPageAi",
 	      "legacy_settings_tab: unveränderte Tabs vor der Lücke");
 	check(legacy_settings_tab(3).empty(), "legacy_settings_tab: entfernter Tab Farbprofile -> leer");
@@ -380,7 +382,7 @@ void test_diff_card_list()
 
 void test_preview_column_widths()
 {
-	// Viewport 600: Deckel 210; Kopf-Minimum 60.
+	// Viewport 600: cap 210; header minimum 60.
 	auto w = preview_column_widths({100, 900}, {60, 60}, 600);
 	check(w.size() == 2 && w[0] == 100 && w[1] == 210, "preview_column_widths: Inhalt bzw. Deckel", join(w));
 	w = preview_column_widths({10, 20}, {60, 70}, 600);

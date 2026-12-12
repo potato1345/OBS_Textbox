@@ -1,6 +1,6 @@
 /*
- * textbox-search-popup.hpp — Karten-Suche des Docks: Such-Combo, eigenes
- * Popup (statt des QComboBox-Containers) und Sortier-Liste mit Drag-Reorder.
+ * textbox-search-popup.hpp — card search of the dock: search combo, own
+ * popup (instead of the QComboBox container) and sort list with drag reorder.
  */
 
 #pragma once
@@ -32,27 +32,26 @@ class PopupNativePressFilter;
 #endif
 } // namespace tb::ui
 
-// SearchReorderView global (nicht im anon-namespace) — SearchPopup/SearchCombo
-// in textbox-dock.hpp referenzieren den Typ; anon-namespace + forward-decl = C2872.
-// SearchReorderView — Drag-Reorder im Karten-Suche-Popup.
-// Jede Zeile hat rechts ein Drag-Handle (zwei horizontale Striche). Drag startet
-// NUR, wenn mousePressEvent in der Handle-Spalte (x >= rect.right() - 34) liegt.
-// Klick außerhalb = normale Auswahl.
+// SearchReorderView is global (not in the anonymous namespace) — SearchPopup/SearchCombo
+// in textbox-dock.hpp reference the type; anonymous namespace + forward declaration =
+// C2872. SearchReorderView — drag reorder in the card search popup. Each row has a drag
+// handle on the right (two horizontal bars). A drag ONLY starts if mousePressEvent lies
+// in the handle column (x >= rect.right() - 34). A click outside = normal selection.
 class SearchReorderView : public QListView {
 public:
 	explicit SearchReorderView(QWidget *parent = nullptr);
-	// Abstand der Zeilen zur Popup-Kante wie im nativen Combo-Popup.
+	// Distance of the rows to the popup edge as in the native combo popup.
 	void apply_native_margins();
 
 	std::function<void(const std::string &, int)> reorder_cb; // (id, target_row)
-	std::function<void()> end_cb;                             // Release nach aktivem Drag → save + Rebuild
-	std::function<void(int)> select_cb;                       // Klick auf nicht-Handle-Zeile → Auswahl
-	std::function<void()> hide_popup_cb;                      // Callback zum Schließen des Popups
-	// Zeilenmasse eines nativen Combo-Popups (Hoehe, Text-Einzug, Seitenabstand).
+	std::function<void()> end_cb;                             // release after an active drag → save + rebuild
+	std::function<void(int)> select_cb;                       // click on a non-handle row → selection
+	std::function<void()> hide_popup_cb;                      // callback to close the popup
+	// Row metrics of a native combo popup (height, text indent, side distance).
 	std::function<tb::ui::NativeRowMetrics()> native_row_cb;
-	bool drag_pending = false; // Drag fand statt, Save noch offen
-	qreal drag_cursor_y_ = 0;  // Cursor-Y im View während des Drags (Ghost-Folge)
-	QElapsedTimer anim_timer_; // Ease-Animation der mitrutschenden Zeilen
+	bool drag_pending = false; // a drag happened, save still pending
+	qreal drag_cursor_y_ = 0;  // cursor Y in the view during the drag (ghost follows)
+	QElapsedTimer anim_timer_; // ease animation of the rows sliding along
 	int anim_lo_ = -1, anim_hi_ = -1, anim_dir_ = 0;
 
 protected:
@@ -65,52 +64,51 @@ protected:
 	void hideEvent(QHideEvent *event) override;
 	void leaveEvent(QEvent *event) override;
 
-	// Smooth Scroll — Wheel bewegt genau eine sichtbare Zeile,
-	// springt nicht über ausgeblendete (Suchfilter) Zeilen hinweg.
-	// Gibt true zurück wenn gescrollt + accept, sonst false.
+	// Smooth scroll — the wheel moves exactly one visible row, does not jump over hidden
+	// (search filter) rows. Returns true if scrolled + accepted, otherwise false.
 	bool scroll_one_row_wheel(QWheelEvent *e);
 	void wheelEvent(QWheelEvent *e) override;
 
 private:
-	// Einziger Abbau des Drag-Zustands (Release, verlorenes Release, Popup
-	// versteckt): blieb ein Teil stehen, malte paintEvent die gezogene Zeile
-	// weiter am Cursor (Ghost) und der naechste Klick galt als Drop.
+	// The only teardown of the drag state (release, lost release, popup hidden): if a
+	// part stayed, paintEvent kept painting the dragged row at the cursor (ghost) and the
+	// next click counted as a drop.
 	void end_drag();
 	bool in_drag() const { return drag_row_ >= 0 || drag_active_ || drag_pending; }
-	// Markierte Zeile wie in nativen Drop-down-Listen: die Zeile unter dem Cursor.
+	// Selected row as in native drop-down lists: the row under the cursor.
 	void set_hover_row(int row);
 
 	int drag_row_ = -1;
 	int hover_row_ = -1;
-	int wheel_pixel_accum_ = 0; // Touchpad-pixelDelta bis zur naechsten Zeile
+	int wheel_pixel_accum_ = 0; // touchpad pixelDelta up to the next row
 	QPoint drag_press_pos_;
 	bool drag_active_ = false;
 };
 
 /**
- * SearchPopup — plugin-eigener Qt::Popup-Ersatz für das Karten-Suche-Popup.
- * Ersetzt das QComboBox-interne QComboBoxPrivateContainer, das in Qt 6.11
- * Mouse-Hover- und Wheel-Events verschluckt.
+ * SearchPopup — the plugin's own Qt::Popup replacement for the card search popup.
+ * Replaces the QComboBox-internal QComboBoxPrivateContainer, which in Qt 6.11
+ * swallows mouse hover and wheel events.
  */
 class SearchPopup : public QWidget {
 	Q_OBJECT
 public:
 	explicit SearchPopup(QWidget *parent = nullptr);
-	// Meldet die Outside-Klick-Filter ab, falls das Popup sichtbar zerstoert
-	// wird (dann laeuft kein hideEvent mehr -> sonst bliebe der Native-Filter
-	// an qApp haengen und zeigte auf freigegebenen Speicher).
+	// Unregisters the outside click filters if the popup is destroyed while visible (then
+	// no hideEvent runs any more -> otherwise the native filter would stay attached to
+	// qApp and point to freed memory).
 	~SearchPopup() override;
 	void setView(SearchReorderView *view);
 	SearchReorderView *view() const { return view_; }
-	// Combo, die das Popup oeffnet: ein Klick darauf schaltet das Popup nur um
-	// (schliessen + Klick verwerfen), jeder andere Outside-Klick erreicht sein Ziel.
+	// Combo that opens the popup: a click on it only toggles the popup (close + discard
+	// the click), every other outside click reaches its target.
 	void setAnchor(QWidget *anchor) { anchor_ = anchor; }
 	bool anchorContains(const QPoint &global_pos) const;
 
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
-	void hideEvent(QHideEvent *event) override; // Outside-Klick-Filter abmelden
-	void showEvent(QShowEvent *event) override; // Outside-Klick-Filter + Topmost
+	void hideEvent(QHideEvent *event) override; // unregister the outside click filters
+	void showEvent(QShowEvent *event) override; // outside click filters + topmost
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
@@ -118,8 +116,8 @@ protected:
 private:
 	SearchReorderView *view_ = nullptr;
 	QPointer<QWidget> anchor_;
-	// Outside-Klick-Filter gehoeren dem Popup (Kind-Objekt bzw. unique_ptr):
-	// installiert nur, solange es sichtbar ist.
+	// The outside click filters belong to the popup (child object or unique_ptr):
+	// installed only while it is visible.
 	tb::ui::PopupOutsideFilter *outside_filter_ = nullptr;
 #ifdef Q_OS_WIN
 	std::unique_ptr<tb::ui::PopupNativePressFilter> native_press_;
@@ -127,8 +125,8 @@ private:
 };
 
 /**
- * SearchCombo — QComboBox-Subklasse, die showPopup/hidePopup überschreibt,
- * um einen plugin-eigenen SearchPopup statt des QComboBox-Popup-Containers zu öffnen.
+ * SearchCombo — QComboBox subclass that overrides showPopup/hidePopup
+ * to open the plugin's own SearchPopup instead of the QComboBox popup container.
  */
 class SearchCombo : public QComboBox {
 	Q_OBJECT
@@ -136,14 +134,14 @@ public:
 	explicit SearchCombo(QWidget *parent = nullptr);
 	void setSearchPopup(SearchPopup *popup);
 
-	// Qt-Basis: showPopup/hidePopup sind öffentliche Slots — Override öffentlich,
-	// damit textEdited-Lambda + hide_popup_cb sie aufrufen können (sonst MSVC C2248).
+	// Qt base: showPopup/hidePopup are public slots — the override is public so the
+	// textEdited lambda + hide_popup_cb can call them (otherwise MSVC C2248).
 	void showPopup() override;
 	void hidePopup() override;
 
 protected:
-	// Esc im Suchfeld: Der Tastaturfokus bleibt beim Tippen im Feld (das Popup
-	// wird nie aktiviert), SearchPopup::keyPressEvent sieht die Taste also nicht.
+	// Esc in the search field: the keyboard focus stays in the field while typing (the
+	// popup is never activated), so SearchPopup::keyPressEvent does not see the key.
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:

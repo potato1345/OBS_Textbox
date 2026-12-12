@@ -1,13 +1,13 @@
 /*
- * textbox-html.cpp — Implementierung der HTML/CSS-Erzeugung für OBS-Browserquellen (v3).
+ * textbox-html.cpp — implementation of the HTML/CSS generation for OBS browser sources (v3).
  *
- * Zweck:
- *   - Baut das vollständige DOM und CSS für jede Textbox-Karte zusammen.
- *   - Erzeugt CEF-kompatible Animationselemente (<img> für GIFs/Bilder via Data-URI, <video> für Clips).
- *   - Verwaltet CSS-Variablen (--zeile-1..3, --anim-file, --box-bg, etc.) für Live-Injektion.
- *   - Aktualisiert Browserquellen über obs_source_update.
+ * Purpose:
+ *   - Assembles the complete DOM and CSS for each Textbox card.
+ *   - Creates CEF-compatible animation elements (<img> for GIFs/images via data URI, <video> for clips).
+ *   - Manages CSS variables (--zeile-1..3, --anim-file, --box-bg, etc.) for live injection.
+ *   - Updates browser sources via obs_source_update.
  *
- * Hinweis: Wird mit TEXTBOX_TEST_NO_OBS auch in Standalone-Tests kompiliert.
+ * Note: also compiled into standalone tests with TEXTBOX_TEST_NO_OBS.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -59,16 +59,16 @@ constexpr const char *kRepoTextboxPath = TEXTBOX_DEV_REPO_PATH;
 constexpr const char *kRepoTextboxPath = "";
 #endif
 
-// Regenbogen-Magie liegt im HTML (plugin/data/index.html + Templates +
-// Fallback-Template) und wird über --tb-rainbow / --triangle-background
-// gesteuert; das Plugin injiziert nur Variablen.
+// The rainbow magic lives in the HTML (plugin/data/index.html + templates + fallback
+// template) and is controlled via --tb-rainbow / --triangle-background; the plugin only
+// injects variables.
 
 } // namespace
 
 std::string build_repo_listener_script()
 {
 	std::string s = "<script>\n"
-			"// Textbox-Plugin: Live-Updates ohne Reload (javascript_event → CustomEvent)\n"
+			"// Textbox plugin: live updates without reload (javascript_event → CustomEvent)\n"
 			"(function () {\n"
 			"    function setVar(name, value) {\n"
 			"        document.documentElement.style.setProperty(name, value);\n"
@@ -116,8 +116,8 @@ std::string build_repo_listener_script()
 			"        if (d.box_x != null) setVar(\"--box-x\", String(d.box_x) + \"px\");\n"
 			"        if (d.box_y != null) setVar(\"--box-y\", String(d.box_y) + \"px\");\n"
 			"        if (d.box_scale != null) setVar(\"--box-scale\", String(d.box_scale));\n"
-			"        // Die 150-ms updateLines()-Poll der Seite wendet die Variablen an\n"
-			"        // (Zeilen ein/ausblenden, Anim-Wrapper).\n"
+			"        // The page's 150 ms updateLines() poll applies the variables\n"
+			"        // (show/hide rows, anim wrapper).\n"
 			"    });\n"
 			"})();\n"
 			"</script>\n";
@@ -126,7 +126,7 @@ std::string build_repo_listener_script()
 
 namespace {
 
-// Escaped HTML-Sonderzeichen (& < > " ').
+// Escapes HTML special characters (& < > " ').
 std::string escape_html(const std::string &input)
 {
 	std::string out;
@@ -156,11 +156,11 @@ std::string escape_html(const std::string &input)
 	return out;
 }
 
-// Escaped einen String für CSS-Variablen in einem <style>-Block:
-// Rückwärtsschrägstrich, doppelte Anführungszeichen und < > & escapen (Steuerzeichen ignorieren).
+// Escapes a string for CSS variables in a <style> block: escape backslash, double quotes and < >
+// & (control characters are ignored).
 /**
- * Zeilen-Labels sind CSS-Variablen-Namen: Label mit "--" Präfix (sanisiert auf
- * [A-Za-z0-9_-]) wird als Variablenname verwendet; sonst Fallback "--zeile-N".
+ * Row labels are CSS variable names: a label with a "--" prefix (sanitized to
+ * [A-Za-z0-9_-]) is used as the variable name; otherwise fallback "--zeile-N".
  */
 std::string row_var_name(const std::string &label, std::size_t index)
 {
@@ -201,8 +201,8 @@ std::string escape_css_string(const std::string &input)
 		case '&':
 			out += "\\26 ";
 			break;
-		// Backtick/Term-Schützer escapen — sonst können in CSS-Strings
-		// Template-Literal-artige Inhalte stehen.
+		// Escape backticks/term guards — otherwise CSS strings could contain
+		// template-literal-like content.
 		case '`':
 			out += "\\60 ";
 			break;
@@ -217,7 +217,7 @@ std::string escape_css_string(const std::string &input)
 	return out;
 }
 
-// Formatiert "#RRGGBB" + Opacity (0..255) als "rgba(r,g,b,a)".
+// Formats "#RRGGBB" + opacity (0..255) as "rgba(r,g,b,a)".
 std::string format_rgba(const std::string &hex, uint32_t fallback_rgb, int opacity)
 {
 	const uint32_t rgb = parse_hex_color(hex, fallback_rgb);
@@ -242,13 +242,13 @@ std::string format_rgba(const std::string &hex, uint32_t fallback_rgb, int opaci
 
 } // namespace
 
-// Zahlen-Token fuer CSS/HTML: ganze Werte ohne Nachkomma ("6" statt "6.000000"),
-// Bruchwerte mit bis zu 3 Nachkommastellen und ohne trailing Nullen ("2.5").
-// Noetig, weil anim_scale/box_scale double sind: std::to_string
-// liefert "6.000000" und bricht damit die exakte Token-Substitution.
+// Number token for CSS/HTML: whole values without decimals ("6" instead of "6.000000"),
+// fractions with up to 3 decimal places and without trailing zeros ("2.5"). Needed
+// because anim_scale/box_scale are double: std::to_string returns "6.000000" and so
+// breaks the exact token substitution.
 std::string format_num(double v)
 {
-	// inf/nan (nur aus kaputtem State) waeren kein gueltiges CSS-Token.
+	// inf/nan (only from a broken state) would not be a valid CSS token.
 	if (!std::isfinite(v))
 		return "0";
 	if (v == std::floor(v) && std::abs(v) < 1e15)
@@ -259,8 +259,8 @@ std::string format_num(double v)
 	std::string s = oss.str();
 	while (s.find('.') != std::string::npos && s.back() == '0')
 		s.pop_back();
-	// Ganze Werte >= 1e15 und Werte, die auf 0 Nachkommastellen runden, enden
-	// sonst auf "." ("1000000000000000.", "0.") — kein gueltiges Zahlen-Token.
+	// Whole values >= 1e15 and values that round to 0 decimal places would otherwise end
+	// in "." ("1000000000000000.", "0.") — not a valid number token.
 	if (!s.empty() && s.back() == '.')
 		s.pop_back();
 	if (s == "-0")
@@ -270,10 +270,10 @@ std::string format_num(double v)
 
 namespace {
 
-// CSS-Var-Name aus frei eingegebenem Text: behält [A-Za-z0-9-], prefixt '--'. "" wenn leer.
+// CSS var name from freely entered text: keeps [A-Za-z0-9-], prefixes '--'. "" if empty.
 
-// Liest eine Datei im Binärmodus und gibt den Inhalt als UTF-8-String zurück.
-// Leerer String bei fehlender/leerer/unlesbarer Datei.
+// Reads a file in binary mode and returns the content as a UTF-8 string. Empty string for
+// a missing/empty/unreadable file.
 std::string read_utf8_file(const char *utf8_path)
 {
 	std::error_code ec;
@@ -311,24 +311,24 @@ bool is_abs_win_path(const std::string &s)
 		return false;
 	if (std::filesystem::path(std::filesystem::u8path(s)).is_absolute())
 		return true;
-	// Auch UNC-Pfade ("\\...") und POSIX-Absolutpfade ("/...") plattformübergreifend als absolut behandeln.
+	// Also treat UNC paths ("\\...") and POSIX absolute paths ("/...") as absolute on all platforms.
 	if (s[0] == '/')
 		return true;
 	if (s.size() >= 2 && s[0] == '\\' && s[1] == '\\')
 		return true;
-	// Windows-Laufwerkspfad ("C:\..." / "C:/...") — auf Nicht-Windows-Plattformen
-	// ist path::is_absolute() hier false, trotzdem als absolut erkennen (portable Tests).
+	// Windows drive path ("C:\..." / "C:/...") — on non-Windows platforms
+	// path::is_absolute() is false here, recognize it as absolute anyway (portable
+	// tests).
 	if (s.size() >= 3 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) && s[1] == ':' &&
 	    (s[2] == '\\' || s[2] == '/'))
 		return true;
 	return false;
 }
 
-// Löst den Pfad zu index.html (Standard-Vorlage „classic") auf:
-// 1. settings.textbox_path (Settings-Override, falls gesetzt und Datei existiert)
-// 2. obs_module_file("index.html") (OBS Plugin-Data-Verzeichnis, falls vorhanden)
-// 3. kRepoTextboxPath (Dev-Fallback auf diesem PC)
-// anon-Impl; exportierter Wrapper am Namespace-Ende (für Dock "Vorlage aus index.html kopieren").
+// Resolves the path to index.html (standard template "classic"): 1. settings.textbox_path
+// (settings override, if set and the file exists) 2. obs_module_file("index.html") (OBS plugin
+// data directory, if present) 3. kRepoTextboxPath (dev fallback on this PC). Anonymous impl;
+// exported wrapper at the end of the namespace (for the dock's "copy template from index.html").
 std::string resolve_textbox_path_impl(const TextboxSettings &settings)
 {
 	std::error_code ec;
@@ -371,13 +371,13 @@ std::string path_to_file_url(const std::string &path_utf8)
 			out += '/';
 		} else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
 			   c == '_' || c == '.' || c == '~' || c == ':' || c == '/') {
-			// Unreserved (plus ':' für Laufwerksbuchstaben und '/' als Separator) bleibt roh.
-			// Bewusst ASCII-exakt statt std::isalnum: auf macOS ist isalnum() im
-			// UTF-8-Locale für High-Bytes wahr und würde Umlaute roh lassen.
+			// Unreserved characters (plus ':' for drive letters and '/' as separator) stay
+			// raw. Deliberately ASCII-exact instead of std::isalnum: on macOS isalnum() is
+			// true for high bytes in a UTF-8 locale and would leave umlauts raw.
 			out += static_cast<char>(c);
 		} else {
-			// M5-1: alles andere (Spaces, Umlaute/Non-ASCII-Bytes, …) prozent-encodiert,
-			// sonst weigert sich CEF, die Datei zu laden.
+			// M5-1: everything else (spaces, umlauts/non-ASCII bytes, …) percent-encoded,
+			// otherwise CEF refuses to load the file.
 			out += '%';
 			out += hexd[(c >> 4) & 0xF];
 			out += hexd[c & 0xF];
@@ -386,7 +386,7 @@ std::string path_to_file_url(const std::string &path_utf8)
 	return out;
 }
 
-// Base64-URI für CEF-kompatible Data-URIs (Bilder ≤16 MB).
+// Base64 URI for CEF-compatible data URIs (images ≤16 MB).
 std::string base64_encode(const std::string &data)
 {
 	static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -405,7 +405,7 @@ std::string base64_encode(const std::string &data)
 	return out;
 }
 
-// Liest eine Datei (max. max_bytes) als rohe Bytes; ok=false bei Fehler.
+// Reads a file (max. max_bytes) as raw bytes; ok=false on error.
 bool read_file_bytes(const std::string &path, std::size_t max_bytes, std::string &out)
 {
 	std::ifstream f(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
@@ -421,7 +421,7 @@ bool read_file_bytes(const std::string &path, std::size_t max_bytes, std::string
 	return true;
 }
 
-// Kleingeschriebene Dateiendung (ohne Punkt) aus einem Pfad extrahieren; "" wenn keine.
+// Extract the lower-case file extension (without the dot) from a path; "" if none.
 std::string ext_lowercase(const std::string &p)
 {
 	const std::size_t dot = p.find_last_of('.');
@@ -434,19 +434,20 @@ std::string ext_lowercase(const std::string &p)
 	return e;
 }
 
-// true, wenn die Endung einem Bildformat entspricht (gif/png/jpg/jpeg/webp/bmp).
+// true if the extension is an image format (gif/png/jpg/jpeg/webp/bmp).
 bool is_image_ext(const std::string &e)
 {
 	return e == "gif" || e == "png" || e == "jpg" || e == "jpeg" || e == "webp" || e == "bmp";
 }
 
-// true, wenn die Endung einem Videoformat entspricht (webm/mp4/mov).
+// true if the extension is a video format (webm/mp4/mov).
 bool is_video_ext(const std::string &e)
 {
 	return e == "webm" || e == "mp4" || e == "mov";
 }
 
-// MIME-Typ für eine Bild-Endung (image/gif, image/png, …); sonst application/octet-stream.
+// MIME type for an image extension (image/gif, image/png, …); otherwise
+// application/octet-stream.
 std::string mime_for_ext(const std::string &e)
 {
 	if (e == "gif")
@@ -462,8 +463,8 @@ std::string mime_for_ext(const std::string &e)
 	return "application/octet-stream";
 }
 
-// Nur [A-Za-z0-9._-], sonst '_' — für Video-Kopien neben der Card-HTML (ASCII,
-// damit der file://-URL nie Non-ASCII enthält).
+// Only [A-Za-z0-9._-], otherwise '_' — for video copies next to the card HTML (ASCII, so
+// the file:// URL never contains non-ASCII).
 std::string sanitize_basename(const std::string &name)
 {
 	std::string out;
@@ -475,7 +476,7 @@ std::string sanitize_basename(const std::string &name)
 	return out.empty() ? "anim" : out;
 }
 
-// true, wenn `p` (absolut) strikt innerhalb des Verzeichnisses `dir` liegt.
+// true if `p` (absolute) lies strictly inside the directory `dir`.
 bool path_inside_dir(const std::string &p, const std::string &dir)
 {
 	std::error_code ec1, ec2;
@@ -495,7 +496,7 @@ bool path_inside_dir(const std::string &p, const std::string &dir)
 
 } // namespace
 
-// Exportierter Wrapper (Header-Deklaration): classic-Vorlagen-Pfad für Dock & interne Aufrufer.
+// Exported wrapper (header declaration): classic template path for the dock & internal callers.
 std::string resolve_textbox_path(const TextboxSettings &settings)
 {
 	return resolve_textbox_path_impl(settings);
@@ -516,10 +517,9 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 		return raw;
 	}
 
-	// Lokalen Pfad auflösen: absolut, oder relativ zu den mitgelieferten
-	// Beispiel-Animationen. Eigene Dateien setzt jede Karte über ihre Regel
-	// --anim-file (Datei-Auswahl liefert absolute Pfade); einen globalen
-	// Animations-Ordner gibt es nicht mehr.
+	// Resolve a local path: absolute, or relative to the shipped example animations. Each
+	// card sets its own files via its --anim-file rule (the file picker returns absolute
+	// paths); there is no global animations folder any more.
 	(void)settings;
 	std::string resolved;
 	if (is_abs_win_path(raw)) {
@@ -531,7 +531,7 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 		std::error_code sec;
 		const std::filesystem::path shipped_dir = std::filesystem::u8path(shipped);
 		const std::filesystem::path shipped_cand = shipped_dir / std::filesystem::u8path(raw);
-		// Pfad-Guard: relative Pfade müssen im Animations-Ordner des Plugins bleiben.
+		// Path guard: relative paths must stay inside the plugin's animations folder.
 		if (!path_inside_dir(shipped_cand.u8string(), shipped_dir.u8string()))
 			return "";
 		if (std::filesystem::exists(shipped_cand, sec) && !sec) {
@@ -545,10 +545,10 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 
 	const std::string ext = ext_lowercase(resolved);
 
-	// M5.1 (CEF-File-Access): Die Card-HTML lädt per file://; CEF 127 weigert sich,
-	// Sub-Ressourcen aus ANDEREN Verzeichnisbäumen zu laden ("Not allowed to load
-	// local resource"). Bilder daher als base64-data-URI inline (immer ladbar,
-	// keine Kopie, bleibt frisch bei jedem push_update),
+	// M5.1 (CEF file access): the card HTML loads via file://; CEF 127 refuses to load
+	// sub-resources from OTHER directory trees ("Not allowed to load local resource"). So
+	// images are inlined as a base64 data URI (always loadable, no copy, stays fresh on
+	// every push_update),
 	if (is_image_ext(ext)) {
 		static std::mutex s_cache_mtx;
 		static std::map<std::string,
@@ -560,8 +560,8 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 		std::pair<std::filesystem::file_time_type, std::size_t> key_meta{};
 		bool cacheable = false;
 		{
-			// Stat und Cache-Look unter demselben Mutex (kein TOCTOU
-			// zwischen last_write_time und Lookup).
+			// Stat and cache lookup under the same mutex (no TOCTOU between
+			// last_write_time and the lookup).
 			std::lock_guard<std::mutex> lk(s_cache_mtx);
 			const auto mtime = std::filesystem::last_write_time(img_path, ec);
 			if (!ec) {
@@ -588,12 +588,12 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 				return uri;
 			}
 		}
-		// Lesefehler → "" (file-URL kann CEF nicht laden → Caller überspringt die Regel).
+		// Read error → "" (CEF cannot load a file URL → the caller skips the rule).
 		return "";
 	}
 
-	// Videos (webm/mp4/mov) sind zu groß für data-URIs → Kopie NEBEN die Card-HTML
-	// (selbes Verzeichnis = selbst bei striktester CEF-Policy erlaubt) + file-URL.
+	// Videos (webm/mp4/mov) are too large for data URIs → copy NEXT TO the card HTML
+	// (same directory = allowed even under the strictest CEF policy) + file URL.
 	if (is_video_ext(ext)) {
 		if (!std::filesystem::exists(std::filesystem::u8path(resolved)))
 			return "";
@@ -604,8 +604,8 @@ std::string normalize_anim_src(const std::string &raw, const TextboxSettings &se
 			const std::filesystem::path dest =
 				std::filesystem::u8path(copy_dir) /
 				std::filesystem::u8path(sanitize_basename(src.filename().u8string()));
-			// Kopie nur bei Änderung — sonst liefe copy_file bei JEDEM
-			// push_update (pro getipptem Zeichen).
+			// Copy only on change — otherwise copy_file would run on EVERY push_update
+			// (per typed character).
 			const std::filesystem::file_time_type src_mtime = std::filesystem::last_write_time(src, ec);
 			if (!ec) {
 				std::error_code ec2;
@@ -652,8 +652,8 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 	oss << "  --anim-file: \"" << escape_css_string(norm_anim) << "\";\n"
 	    << "  --show-anim: " << show_anim
 	    << ";\n"
-	    // format_num wie im Template-/Push-Pfad: ostream schriebe "1e+15" bzw.
-	    // "0.333333" — ersteres ist kein gueltiges CSS-Zahlen-Token.
+	    // format_num as in the template/push path: ostream would write "1e+15" or
+	    // "0.333333" — the former is not a valid CSS number token.
 	    << "  --anim-scale: " << format_num(card.anim_scale) << ";\n"
 	    << "  --anim-x: " << format_num(card.anim_x) << "px;\n"
 	    << "  --anim-y: " << format_num(card.anim_y) << "px;\n"
@@ -665,29 +665,29 @@ std::string build_inject_css(const TextboxCard &card, const TextboxSettings &set
 	    << "  --triangle-color-b: " << tri_col_b << ";\n"
 	    << "  --text-color: " << text_col << ";\n"
 	    << "  --box-opacity: " << box_opacity << ";\n";
-	// Regenbogen als CSS-Variable — die Magie (Pseudo-Elemente,
-	// Animation) lebt im HTML; das Plugin liefert nur --tb-rainbow und
-	// schaltet im Regenbogenmodus den statischen Triangle-Hintergrund aus.
+	// Rainbow as a CSS variable — the magic (pseudo-elements, animation) lives in the
+	// HTML; the plugin only provides --tb-rainbow and turns off the static triangle
+	// background in rainbow mode.
 	oss << "  --tb-rainbow: " << (card.rainbow_corners ? 1 : 0) << ";\n";
 	if (card.rainbow_corners)
 		oss << "  --triangle-background: none;\n";
-	// Generelle CSS-Regeln (--name: value); ungültige Namen/Values werden gedroppt.
-	// Emissions-Reihenfolge: User-Regeln NACH den festen --anim-* Zeilen,
-	// damit User-Werte für --anim-show/--show-anim/--anim-file etc. Vorrang haben.
+	// General CSS rules (--name: value); invalid names/values are dropped. Emission
+	// order: user rules AFTER the fixed --anim-* lines, so user values for
+	// --anim-show/--show-anim/--anim-file etc. take precedence.
 	for (const auto &rule : card.style) {
-		// Alias: aelterliche Seed-Zeilen heissen --anim-show; die Templates
-		// lesen --show-anim. Normalisierung hier haelt alte State-Dateuren kompatibel.
+		// Alias: older seed rows are called --anim-show; the templates read --show-anim.
+		// Normalizing here keeps old state files compatible.
 		const std::string alias_name = rule.name == "--anim-show" ? "--show-anim" : rule.name;
 		const std::string var_name = sanitize_css_var_name(alias_name);
 		if (var_name.empty())
 			continue;
-		// file-Typen (anim_file) via normalize_anim_src auflösen: Qt WebEngine
-		// kann absolute Windows-Pfade aus file://-HTML nicht laden. normalize_anim_src
-		// liefert data-URI (Bilder) oder relative file-URL (Video) — beides ladbar.
-		// Existiert die Datei nicht (Rückgabe ""), wird die Regel ganz übersprungen.
-		// data-URIs enthalten ';' — sanitize_css_value würde das ';' im MIME-Typ
-		// ("data:image/gif;base64,...") entfernen, daher file-Werte gequotet und
-		// mit escape_css_string statt sanitize_css_value ausgeben.
+		// Resolve file types (anim_file) via normalize_anim_src: Qt WebEngine cannot load
+		// absolute Windows paths from file:// HTML. normalize_anim_src returns a data URI
+		// (images) or a relative file URL (video) — both loadable. If the file does not
+		// exist (return value ""), the rule is skipped entirely. Data URIs contain ';' —
+		// sanitize_css_value would remove the ';' in the MIME type
+		// ("data:image/gif;base64,..."), so file values are quoted and written with
+		// escape_css_string instead of sanitize_css_value.
 		if (rule.type == "file" || rule.name == "--anim-file" || alias_name == "--anim-file") {
 			const std::string norm = normalize_anim_src(rule.value, settings, copy_dir);
 			if (norm.empty())
@@ -730,10 +730,9 @@ std::string render_card_html(const TextboxCard &card, const std::string &repo_ht
 	return out;
 }
 
-// Karten-ID wird als Dateiname unter cards/ verwendet. IDs aus
-// geladenen State-/Backup-JSON sind unvalidiert — ohne Reinigung könnte
-// ein Wert wie "../../evil" Dateien außerhalb des Cards-Ordners schreiben.
-// Erlaubt ist dasselbe Muster wie im UI-Rename: [A-Za-z0-9_-], max 32.
+// The card ID is used as a file name under cards/. IDs from loaded state/backup JSON are
+// unvalidated — without cleaning, a value like "../../evil" could write files outside the
+// cards folder. Allowed is the same pattern as in the UI rename: [A-Za-z0-9_-], max 32.
 std::string sanitize_card_id(const std::string &id)
 {
 	std::string out;
@@ -797,8 +796,8 @@ bool is_card_html_path(const std::string &file, const std::string &dir)
 		if (parent == d)
 			return true;
 	}
-	// Config-Ordner kann verschoben sein (portable/anderes Profil): eigene Quellen
-	// dort trotzdem als Plugin-Quellen erkennen, sonst blieben sie beim Löschen liegen.
+	// The config folder may have moved (portable/other profile): still recognize our own
+	// sources there as plugin sources, otherwise they would be left behind on delete.
 	const std::string suffix = "/textbox-studio/cards";
 	return parent.size() >= suffix.size() &&
 	       parent.compare(parent.size() - suffix.size(), suffix.size(), suffix) == 0;
@@ -864,8 +863,8 @@ std::string templates_dir()
 	return out;
 }
 
-// true, wenn das Token-Vorkommen in einer gequoteten String derselben Zeile
-// steht (CSS-Kontext: --zeile-1: "{{zeile1}}"); sonst HTML-Kontext.
+// true if the token occurrence is inside a quoted string on the same line (CSS context:
+// --zeile-1: "{{zeile1}}"); otherwise HTML context.
 static bool token_in_quoted_string(const std::string &text, std::size_t pos)
 {
 	const std::size_t line_start = text.rfind('\n', pos);
@@ -896,7 +895,7 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 	const std::string box_op = std::to_string(std::clamp(card.box_opacity, 0, 255));
 	const std::string corner_op_a = std::to_string(std::clamp(card.corner_opacity_a, 0, 255));
 	const std::string corner_op_b = std::to_string(std::clamp(card.corner_opacity_b, 0, 255));
-	// Template-Token: standard.html erwartet class="rainbow"/"0" (CSS body.rainbow).
+	// Template token: standard.html expects class="rainbow"/"0" (CSS body.rainbow).
 	const std::string rainbow = card.rainbow_corners ? "rainbow" : "0";
 	const std::string anim_src = (template_html.find("{{anim_src}}") != std::string::npos)
 					     ? normalize_anim_src(card.anim_file, settings, copy_dir)
@@ -911,8 +910,8 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 	const std::string clear_str = clear ? "1" : "0";
 
 	const std::pair<const char *, std::string> tokens[] = {
-		// Werte werden im Substitutionsloop kontextabhaengig escaped
-		// (CSS-String vs. HTML) — hier bleiben sie roh.
+		// Values are escaped context-dependently in the substitution loop (CSS string vs.
+		// HTML) — here they stay raw.
 		{"{{zeile1}}", clear ? std::string() : card.zeile1},
 		{"{{zeile2}}", clear ? std::string() : card.zeile2},
 		{"{{zeile3}}", clear ? std::string() : card.zeile3},
@@ -943,32 +942,32 @@ std::string substitute_tokens(const TextboxCard &card, const std::string &templa
 		const std::string &val = kv.second;
 		std::size_t pos = 0;
 		while ((pos = out.find(key, pos)) != std::string::npos) {
-			// User-Text (auch aus Google-Formularen) kontextabhaengig
-			// escaped: innerhalb gequoteter CSS-Strings CSS-sicher, sonst
-			// HTML-sicher. Sonst verlaesst ein Quote die CSS-String
-			// (CSS-Injection) oder '<' bricht HTML (Script im Browser-Source).
+			// User text (also from Google Forms) is escaped context-dependently: inside
+			// quoted CSS strings CSS-safe, otherwise HTML-safe. Otherwise a quote leaves
+			// the CSS string (CSS injection) or '<' breaks the HTML (script in the
+			// browser source).
 			const std::string esc = token_in_quoted_string(out, pos) ? escape_css_string(val)
 										 : escape_html(val);
 			out.replace(pos, key.size(), esc);
 			pos += esc.size();
 		}
 	}
-	// Dynamische Zeilen-Tokens {{zeile-1}}..{{zeile-8}} + {{zeile-count}}.
+	// Dynamic row tokens {{zeile-1}}..{{zeile-8}} + {{zeile-count}}.
 	const auto rows = effective_rows(card);
 	for (std::size_t i = 0; i < kMaxCardRows; ++i) {
 		const std::string key = "{{zeile-" + std::to_string(i + 1) + "}}";
 		const std::string val = (i < rows.size() && !clear) ? rows[i].value : std::string();
 		std::size_t pos = 0;
 		while ((pos = out.find(key, pos)) != std::string::npos) {
-			// Kontextabhaengiges Escape wie oben.
+			// Context-dependent escaping as above.
 			const std::string esc = token_in_quoted_string(out, pos) ? escape_css_string(val)
 										 : escape_html(val);
 			out.replace(pos, key.size(), esc);
 			pos += esc.size();
 		}
 	}
-	// Zeilen nach Namen: {{feld:titel}} = Wert der Zeile "--titel" (Schreibweise egal),
-	// unabhängig von Position und Anzahl der Zeilen; ohne solche Zeile leer.
+	// Rows by name: {{feld:titel}} = value of the row "--titel" (case-insensitive),
+	// independent of the position and number of rows; empty without such a row.
 	{
 		const std::string prefix = "{{feld:";
 		std::size_t pos = 0;
@@ -1013,9 +1012,9 @@ std::string builtin_templates_dir()
 #endif
 	return "";
 #else
-	// OBS liefert hier oft NULL für obs_module_file (Data-Pfad-Ableitung hängt von der
-	// Installation ab). Analog zu resolve_textbox_path: erst Plugin-Data-Verzeichnis
-	// (falls vorhanden), dann Repo-Fallback neben dem Dev-Textbox-Pfad.
+	// OBS often returns NULL for obs_module_file here (the data path derivation depends
+	// on the installation). Like resolve_textbox_path: first the plugin data directory
+	// (if present), then the repo fallback next to the dev textbox path.
 	char *mod_file = obs_module_file("templates/standard.html");
 	const std::string base = mod_file ? mod_file : "";
 	bfree(mod_file);
@@ -1075,17 +1074,17 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 	if (template_id.empty())
 		return "";
 
-	// template_id ist ein Vorlagen-Pfad (User-Eingabe). Kandidaten:
-	// 1) Pfad as-is (absolut oder relativ), 2) Legacy-ID-Schema <dir>/<id>.html
-	// (user-Dir zuerst, überschreibt builtin), 3) <dir>/<id> für Namen mit
-	// ".html"-Endung. Fehlender Pfad -> "" (write_card fällt auf classic).
+	// template_id is a template path (user input). Candidates: 1) path as-is (absolute or
+	// relative), 2) legacy ID scheme <dir>/<id>.html (user dir first, overrides builtin),
+	// 3) <dir>/<id> for names with an ".html" extension. Missing path -> "" (write_card
+	// falls back to classic).
 	const std::string user_dir = templates_dir();
 	const std::string builtin_dir = builtin_templates_dir();
 	const bool ends_html = template_id.size() >= 5 && template_id.compare(template_id.size() - 5, 5, ".html") == 0;
 	std::vector<std::string> candidates;
-	// Relative Template-IDs werden zu harmlosen Namen normalisiert
-	// (kein '/', '\\', keine Traversal); absolute Pfade bleiben erlaubt
-	// (vom Nutzer via GUI-Dateipicker gewählt).
+	// Relative template IDs are normalized to harmless names (no '/', '\\', no
+	// traversal); absolute paths stay allowed (chosen by the user via the GUI file
+	// picker).
 	if (std::filesystem::u8path(template_id).is_absolute())
 		candidates.push_back(template_id);
 	std::string tid_safe;
@@ -1106,14 +1105,13 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 		const std::string tpl_html = read_utf8_file(tpl_path.c_str());
 		if (!tpl_html.empty()) {
 			std::string out = substitute_tokens(card, tpl_html, clear, settings, copy_dir);
-			// Templates bekommen sonst nur Token-baked Werte — generelle
-			// CSS-Regeln (--name) und Zeilen-Custom-Variablen fehlten im
-			// geschriebenen HTML und wirkten erst nach einem Live-Push. Derselbe
-			// :root-Inject-Block wie im Classic-Pfad, direkt hinter dem
-			// Template-Style (letzte Definition gewinnt).
+			// Otherwise templates only get token-baked values — general CSS rules
+			// (--name) and row custom variables were missing in the written HTML and only
+			// took effect after a live push. The same :root inject block as in the
+			// classic path, directly after the template style (the last definition wins).
 			if (!clear) {
-				// Insertion vor </head>; minimalistische Templates ohne
-				// </head> bekommen den Block vor </body>.
+				// Insert before </head>; minimal templates without </head> get the block
+				// before </body>.
 				std::size_t insert_pos = out.rfind("</head>");
 				if (insert_pos == std::string::npos)
 					insert_pos = out.rfind("</body>");
@@ -1121,8 +1119,8 @@ std::string render_template_html(const TextboxCard &card, const std::string &tem
 					const std::string style_block = "<style>\n" +
 									build_inject_css(card, settings, copy_dir) +
 									"\n</style>\n";
-					// Rainbow kommt als Variable aus build_inject_css;
-					// Template-Magie (Klassen/Pseudo-Elemente) liegt im HTML.
+					// Rainbow comes as a variable from build_inject_css; the template
+					// magic (classes/pseudo-elements) lives in the HTML.
 					out.insert(insert_pos, style_block);
 				}
 			}
@@ -1161,8 +1159,8 @@ std::vector<std::string> list_template_ids()
 
 std::string css_with_reload_nonce(const std::string &css, int nonce)
 {
-	// Alte Nonce-Kommentare (auch mehrfach hintereinander aus aelteren Versionen)
-	// entfernen, damit hoechstens einer im CSS steht.
+	// Remove old nonce comments (also several in a row from older versions) so that at
+	// most one is in the CSS.
 	static const std::regex re(R"(/\*\s*tb_reload\b[^*]*\*/)");
 	std::string out = std::regex_replace(css, re, "");
 	out += "/* tb_reload " + std::to_string(nonce) + " */";
@@ -1177,13 +1175,13 @@ bool reload_browser_source(obs_source_t *source)
 	(void)source;
 	return false;
 #else
-	// Thread-Safety: nur vom Main-Thread aufrufen (OBS-API nicht thread-safe).
+	// Thread safety: only call from the main thread (the OBS API is not thread-safe).
 #ifndef TEXTBOX_TEST_NO_OBS
 	Q_ASSERT(QThread::currentThread() == qApp->thread());
 #endif
 
-	// Browser-Source hat die Proc "reload" (argumentlos); proc_handler_call aus
-	// callback/proc.h ruft sie mit leerem calldata auf. false, wenn Proc fehlt.
+	// The browser source has the proc "reload" (no arguments); proc_handler_call from
+	// callback/proc.h calls it with empty calldata. false if the proc is missing.
 	proc_handler_t *ph = obs_source_get_proc_handler(source);
 	if (ph) {
 		calldata_t cd;
@@ -1191,18 +1189,18 @@ bool reload_browser_source(obs_source_t *source)
 		const bool ok = proc_handler_call(ph, "reload", &cd);
 		calldata_free(&cd);
 		if (ok)
-			return true; // obs-browser-alt / custom reload-Proc gefunden
+			return true; // obs-browser-alt / custom reload proc found
 	}
 
-	// obs-browser hat keinen reload-Proc; CSS-Nonce erzwingt obs_source_update,
-	// das den Browser neu erstellt.
+	// obs-browser has no reload proc; the CSS nonce forces obs_source_update, which
+	// recreates the browser.
 	OBSDataAutoRelease sd = obs_source_get_settings(source);
 	if (!sd)
 		return false;
 	static std::atomic<int> nonce{0};
-	// Der Zähler startet pro OBS-Lauf neu: ergäbe sich exakt das gespeicherte CSS
-	// (z. B. "tb_reload 1" aus dem letzten Lauf), würde obs-browser das Update als
-	// unverändert verwerfen -> Nonce weiterzählen, bis sich das CSS unterscheidet.
+	// The counter restarts per OBS run: if the result were exactly the saved CSS (e.g.
+	// "tb_reload 1" from the last run), obs-browser would discard the update as unchanged
+	// -> keep counting the nonce until the CSS differs.
 	const std::string old_css = obs_data_get_string(sd, "css");
 	std::string css = css_with_reload_nonce(old_css, ++nonce);
 	while (css == old_css)
@@ -1215,8 +1213,8 @@ bool reload_browser_source(obs_source_t *source)
 
 namespace {
 
-// <head>: :root-Variablen der Karte (Startwerte vor dem ersten Live-Push) plus
-// das feste Layout-CSS.
+// <head>: :root variables of the card (start values before the first live push) plus the
+// fixed layout CSS.
 std::string card_html_head(const TextboxCard &card)
 {
 	const std::string tri_a_rgba = format_rgba(card.corner_color_a.empty() ? "#fce647" : card.corner_color_a,
@@ -1300,7 +1298,7 @@ std::string card_html_head(const TextboxCard &card)
 		"\tbackground-repeat: no-repeat;\n"
 		"	transition: opacity 0.3s ease;\n"
 		"}\n"
-		"/* IMP-U: Regenbogen-Ecken als Pseudo-Elemente; sichtbar via --tb-rainbow */\n"
+		"/* IMP-U: rainbow corners as pseudo-elements; visible via --tb-rainbow */\n"
 		"#box::before, #box::after {\n"
 		"	content: \"\";\n"
 		"	position: absolute;\n"
@@ -1341,8 +1339,8 @@ std::string card_html_head(const TextboxCard &card)
 		"	line-height: 1.25;\n"
 		"	box-sizing: border-box;\n"
 		"}\n"
-		// Zeilen brechen an Wortgrenzen um; overflow-wrap fängt Einzelwörter ab,
-		// die breiter als die Box sind (sonst ragten sie über den Quellenrand).
+		// Rows wrap at word boundaries; overflow-wrap catches single words that are wider
+		// than the box (otherwise they stuck out past the source edge).
 		".tb-row {\n"
 		"	font-size: 44px;\n"
 		"	width: 100%;\n"
@@ -1370,7 +1368,7 @@ std::string card_html_head(const TextboxCard &card)
 	return html;
 }
 
-// <body> bis vor das Skript: Box, Animations-Container und die Textzeilen.
+// <body> up to the script: box, animation container and the text rows.
 std::string card_html_body(const TextboxCard &card)
 {
 	const int box_alpha = std::clamp(card.box_opacity, 0, 255);
@@ -1396,7 +1394,7 @@ std::string card_html_body(const TextboxCard &card)
 		"\t<div id=\"lines\" style=\"" +
 		lines_style + "\">\n";
 
-	// Zeilen dynamisch: Anzahl = effective_rows(card) (1..8); letzte Zeile größer.
+	// Dynamic rows: count = effective_rows(card) (1..8); the last row is larger.
 	const auto rows = effective_rows(card);
 	for (std::size_t i = 0; i < rows.size(); ++i) {
 		std::string div = "		<div id=\"l" + std::to_string(i + 1) + "\"";
@@ -1414,8 +1412,8 @@ std::string card_html_body(const TextboxCard &card)
 	return html;
 }
 
-// Live-Update-Skript: übernimmt die textbox_card_update-Events aus push_update
-// ohne Reload der Browser-Quelle.
+// Live update script: takes over the textbox_card_update events from push_update without
+// reloading the browser source.
 constexpr const char *kCardScript =
 	"<script>\n"
 	"var currentAnimFile = \"\";\n"
@@ -1547,14 +1545,14 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 	if (dir.empty())
 		return false;
 
-	// ID vor Dateinamen-Bildung reinigen (Traversierung aus
-	// geladenem/Importiertem JSON verhindern).
+	// Clean the ID before building the file name (prevent traversal from loaded/imported
+	// JSON).
 	const std::string safe_id = sanitize_card_id(card.id);
 	if (safe_id.empty())
 		return false;
 
-	// "Leeren" ist persistent: geleerte Karten schreiben eine leere Disk-HTML
-	// (wie update_everywhere(clear=true)), bis erneut gesendet/bearbeitet wird.
+	// "Clear" is persistent: cleared cards write an empty disk HTML (like
+	// update_everywhere(clear=true)) until sent/edited again.
 	TextboxCard blank;
 	if (card.cleared) {
 		blank = card;
@@ -1591,7 +1589,7 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 
 	std::ofstream file(std::filesystem::u8path(full_path), std::ios::binary | std::ios::trunc);
 	if (!file.is_open()) {
-		path_out.clear(); // Writer erwartet leeren Pfad bei Misserfolg.
+		path_out.clear(); // The writer expects an empty path on failure.
 		return false;
 	}
 
@@ -1604,7 +1602,7 @@ bool write_card(const TextboxCard &card, std::string &path_out, const TextboxSet
 	return true;
 }
 
-// Analyisert die zuletzt per push_update gesendeten JSON-Daten (für Tests).
+// Parses the JSON data last sent via push_update (for tests).
 std::string last_push_update_json()
 {
 	return g_last_push_update_json;
@@ -1615,7 +1613,7 @@ void push_update(obs_source_t *src, const TextboxCard &card, bool clear, const T
 {
 	if (!src)
 		return;
-	// Persistentes "Leeren": geleerte Karten pushen leer, bis erneut gesendet wird.
+	// Persistent "clear": cleared cards push empty until sent again.
 	clear = clear || card.cleared;
 
 	const std::string box_bg =
@@ -1705,7 +1703,8 @@ std::string sanitize_css_var_name(const std::string &raw)
 	return "--" + core;
 }
 
-// CSS-Value aus frei eingegebenem Text: dropt Struktur-/Injection-Zeichen (; { } < CR LF).
+// CSS value from freely entered text: drops structure/injection characters (; { } < CR
+// LF).
 std::string sanitize_css_value(const std::string &raw)
 {
 	std::string out;
@@ -1714,8 +1713,8 @@ std::string sanitize_css_value(const std::string &raw)
 			continue;
 		out.push_back(ch);
 	}
-	// Funktions-/Schema-Werte ablehnen — url()/expression() wären CSS-
-	// Data-Exfiltration (url() kann externe Requests auslösen).
+	// Reject function/scheme values — url()/expression() would be CSS data exfiltration
+	// (url() can trigger external requests).
 	std::string low = out;
 	for (auto &ch : low)
 		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));

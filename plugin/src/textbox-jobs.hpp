@@ -1,6 +1,6 @@
 /*
- * textbox-jobs.hpp — Zaehler laufender Hintergrund-Jobs. obs_module_unload wartet,
- * bis er 0 ist, damit kein Worker-Thread das entladene Modul ueberlebt.
+ * textbox-jobs.hpp — counter of running background jobs. obs_module_unload waits
+ * until it is 0, so no worker thread outlives the unloaded module.
  */
 
 #pragma once
@@ -14,25 +14,25 @@
 
 namespace tb_jobs {
 
-// Ziel fuer Ergebnisse aus Worker-Threads. Worker duerfen keinen QPointer lesen
-// (nicht thread-sicher gegen die Zerstoerung im GUI-Thread: Pruefen und Posten
-// waren ein TOCTOU-Fenster). post() und detach() schliessen sich ueber den Mutex
-// aus: nach detach() postet niemand mehr, und bereits gepostete Events verwirft
-// ~QObject des Ziels.
+// Target for results from worker threads. Workers must not read a QPointer (not
+// thread-safe against destruction in the GUI thread: checking and posting were a TOCTOU
+// window). post() and detach() exclude each other via the mutex: after detach() nobody
+// posts any more, and ~QObject of the target discards events already posted.
 class GuiTarget {
 public:
 	explicit GuiTarget(QObject *obj) : obj_(obj) {}
 	GuiTarget(const GuiTarget &) = delete;
 	GuiTarget &operator=(const GuiTarget &) = delete;
 
-	// Im Destruktor des Ziels aufrufen, bevor ~QObject laeuft.
+	// Call in the target's destructor before ~QObject runs.
 	void detach()
 	{
 		std::lock_guard<std::mutex> lk(m_);
 		obj_ = nullptr;
 	}
 
-	// Fuehrt fn im GUI-Thread aus, solange das Ziel lebt; false = schon abgemeldet.
+	// Runs fn in the GUI thread as long as the target lives; false = already
+	// unregistered.
 	template<typename F> bool post(F &&fn)
 	{
 		std::lock_guard<std::mutex> lk(m_);
@@ -47,16 +47,16 @@ private:
 	QObject *obj_;
 };
 
-// Anzahl laufender Hintergrund-Jobs (definiert in textbox-jobs.cpp).
+// Number of running background jobs (defined in textbox-jobs.cpp).
 extern std::atomic<int> g_active;
 
-// Wartet beim Entladen begrenzt (30 s), bis alle Jobs beendet sind: sie
-// referenzieren Plugin-Code, der mit der DLL verschwindet.
+// On unload, waits a bounded time (30 s) until all jobs have finished: they reference
+// plugin code that disappears with the DLL.
 void wait_for_active_jobs();
 
 } // namespace tb_jobs
 
-// RAII-Wächter zum Zählen laufender Hintergrund-Threads für den sauberen Modul-Shutdown.
+// RAII guard that counts running background threads for a clean module shutdown.
 struct ActiveJobGuard {
 	ActiveJobGuard() { ++tb_jobs::g_active; }
 	~ActiveJobGuard() { --tb_jobs::g_active; }

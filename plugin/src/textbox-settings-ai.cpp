@@ -1,7 +1,7 @@
 /*
- * textbox-settings-ai.cpp — Tab „AI-Import“ des Einstellungen-Fensters:
- * Anbieter, Basis-URL, API-Key-Datei, Modell (mit „Modelle laden“) und
- * „Verbindung testen“, dazu Master-Prompt, MarkItDown-Python und Nachschlagetabelle (Referenz-Index).
+ * textbox-settings-ai.cpp — "AI import" tab of the settings window:
+ * provider, base URL, API key file, model (with "Load models") and
+ * "Test connection", plus master prompt, MarkItDown Python and lookup table (reference index).
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -48,8 +48,8 @@ using namespace tb::ui;
 
 namespace {
 
-// Rolle mit Zusatztext (Name, Preis) eines Modell-Eintrags: nur in der Liste
-// gezeigt, das Eingabefeld behält die reine Modell-ID.
+// Role with extra text (name, price) of a model entry: only shown in the list, the input
+// field keeps the plain model ID.
 constexpr int kModelExtraRole = Qt::UserRole + 1;
 
 const QString &auto_free_label()
@@ -72,15 +72,15 @@ protected:
 	}
 };
 
-// Entwürfe aller Anbieter, solange das Fenster offen ist: ein Wechsel des
-// Anbieters verwirft keine Eingaben, gespeichert wird erst mit „Speichern“.
+// Drafts of all providers while the window is open: switching the provider discards no
+// input, saving only happens with "Save".
 struct AiTabState {
 	std::string current;
 	std::map<std::string, AiProviderSettings> per;
 	std::map<std::string, std::vector<textbox_ai::ModelInfo>> loaded;
 	std::shared_ptr<std::atomic<bool>> job_cancel = std::make_shared<std::atomic<bool>>(false);
-	// Ein Aufruf zur Zeit. Die Buttons bleiben aktiv: ein deaktivierter Button gäbe
-	// den Fokus an das nächste Feld ab (Master-Prompt, Text markiert).
+	// One call at a time. The buttons stay enabled: a disabled button would hand the
+	// focus to the next field (master prompt, text selected).
 	bool busy = false;
 };
 
@@ -104,7 +104,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	for (const auto &p : textbox_ai::providers())
 		st->per[p.id] = ai_provider_settings(state_.settings, p.id);
 	st->current = textbox_ai::provider_or_default(effective_ai_provider(state_.settings)).id;
-	// Laufende „Modelle laden“/„Verbindung testen“ enden mit dem Fenster.
+	// Running "Load models"/"Test connection" end with the window.
 	connect(&dlg, &QDialog::finished, &dlg, [st]() { *st->job_cancel = true; });
 
 	auto make_label = [](const QString &text, QWidget *parent) {
@@ -121,7 +121,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		btn->setAccessibleName(tbt("AI.Choose").arg(acc_name));
 		return btn;
 	};
-	// Abschnitt, der je nach Anbieter ein- oder ausgeblendet wird.
+	// Section that is shown or hidden depending on the provider.
 	auto make_section = [](QWidget *parent, QVBoxLayout *into) {
 		auto *w = new QWidget(parent);
 		auto *l = new QVBoxLayout(w);
@@ -131,7 +131,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		return std::pair<QWidget *, QVBoxLayout *>{w, l};
 	};
 
-	// ---- Gruppe „AI-Anbieter“ ----
+	// ---- "AI provider" group ----
 	auto *prov_group = new QGroupBox(tbt("AI.AIProvider"), &dlg);
 	prov_group->setObjectName(QStringLiteral("tbAiProviderGroup"));
 	auto *prov_layout = new QVBoxLayout(prov_group);
@@ -146,7 +146,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		provider_combo->addItem(QString::fromUtf8(p.display_name), QString::fromUtf8(p.id));
 	prov_layout->addWidget(provider_combo);
 
-	// Einzeln statt als structured binding: Lambdas fangen url_box ein (C++17).
+	// Individually instead of a structured binding: lambdas capture url_box (C++17).
 	const auto url_section = make_section(prov_group, prov_layout);
 	auto *url_box = url_section.first;
 	auto *url_layout = url_section.second;
@@ -160,7 +160,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 	url_hint->setWordWrap(true);
 	url_layout->addWidget(url_hint);
 
-	// Einzeln statt als structured binding: Lambdas fangen key_box ein (C++17).
+	// Individually instead of a structured binding: lambdas capture key_box (C++17).
 	const auto key_section = make_section(prov_group, prov_layout);
 	auto *key_box = key_section.first;
 	auto *key_layout = key_section.second;
@@ -223,7 +223,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 
 	page_ai->addWidget(prov_group);
 
-	// ---- Anbieter-Logik ----
+	// ---- Provider logic ----
 	auto current_info = [st]() -> const textbox_ai::ProviderInfo & {
 		return textbox_ai::provider_or_default(st->current);
 	};
@@ -237,7 +237,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		const auto &info = current_info();
 		AiProviderSettings ps;
 		const std::string url = edit_url->text().trimmed().toUtf8().toStdString();
-		// Standard-URL nicht festschreiben: so greift ein späterer neuer Standard.
+		// Do not pin the default URL: so a later new default takes effect.
 		ps.base_url = textbox_ai::effective_base_url(info, url) == info.default_base_url ? "" : url;
 		ps.key_path = edit_key_path->text().trimmed().toUtf8().toStdString();
 		ps.model = model_value();
@@ -381,8 +381,8 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 			edit_key_path->setText(chosen);
 	});
 
-	// Hintergrund-Aufrufe: Key wird erst im Worker gelesen, Ergebnis per
-	// GuiTarget zurück; nach Fenster-Schluss (job_cancel) wird nichts mehr angezeigt.
+	// Background calls: the key is only read in the worker, the result comes back via
+	// GuiTarget; after the window closes (job_cancel) nothing is shown any more.
 	auto run_job = [this, &dlg, st, store_fields, ai_status, fill_model_combo, model_value](bool test) {
 		if (st->busy)
 			return;
@@ -439,10 +439,11 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 				st->busy = false;
 				if (ok && !test)
 					st->loaded[pid] = std::move(models);
-				// Antwort zu einem inzwischen abgewählten Anbieter nicht anzeigen.
+				// Do not show a response for a provider that has been deselected in the
+				// meantime.
 				if (pid != st->current)
 					return;
-				// Liste neu füllen, die Eingabe bleibt stehen.
+				// Refill the list, the input stays.
 				if (ok && !test)
 					fill_model_combo(model_value());
 				ai_status->setVisible(true);
@@ -455,7 +456,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 
 	ui.commit_ai = [st, store_fields](TextboxSettings &s) {
 		store_fields();
-		// OpenRouter bleibt als leerer Wert gespeichert: alte Zustände bleiben byte-gleich.
+		// OpenRouter stays stored as an empty value: old states stay byte-identical.
 		s.ai_provider = st->current == textbox_ai::kDefaultProviderId ? "" : st->current;
 		for (const auto &[id, ps] : st->per)
 			set_ai_provider_settings(s, id, ps);
@@ -467,7 +468,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		if (provider_combo->currentIndex() == idx) {
 			load_fields();
 		} else {
-			// currentIndexChanged speichert sonst die alten Felder in den Entwurf zurück.
+			// Otherwise currentIndexChanged saves the old fields back into the draft.
 			const QSignalBlocker block(provider_combo);
 			provider_combo->setCurrentIndex(idx);
 			st->current = textbox_ai::kDefaultProviderId;
@@ -475,7 +476,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 		}
 	};
 
-	// ---- Gruppe „AI-Import“ (Dokument und Anweisung) ----
+	// ---- "AI import" group (document and instructions) ----
 	auto *m5_group = new QGroupBox(tbt("AI.AIImport"), &dlg);
 	auto *m5_layout = new QVBoxLayout(m5_group);
 	m5_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
@@ -515,7 +516,7 @@ void TextboxDock::build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, cons
 					   tbt("AI.MarkItDownPythonPath"));
 
 	QPushButton *browse_referenz_btn = nullptr;
-	// Neutral benannt (nicht nur Liednummern); der State-Schlüssel referenz_path bleibt.
+	// Neutrally named (not just song numbers); the state key referenz_path stays.
 	auto *edit_referenz_path = make_path_row(m5_layout, tbt("AI.LookupTableLabel"), state_.settings.referenz_path,
 						 def_settings.referenz_path, browse_referenz_btn,
 						 tbt("AI.LookupTable"));

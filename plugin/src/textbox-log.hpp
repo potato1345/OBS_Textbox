@@ -1,22 +1,22 @@
 /*
- * textbox-log.hpp — zentrale Debug-Log-Helfer des Textbox-OBS-Plugins (v3, plugin/).
+ * textbox-log.hpp — central debug log helpers of the Textbox OBS plugin (v3, plugin/).
  *
- * Zweck:
- *   - tb_log(msg): ausführliche Diagnosezeilen (pro Feld, pro HTTP-Header o. ä.).
- *     Wird NUR ausgegeben, wenn die Umgebungsvariable TEXTBOX_DEBUG=1 gesetzt ist.
- *   - Normale Lifecycle-Ereignisse (Plugin load/unload, Dock registriert, State
- *     geladen/gespeichert, Import, Szene-Push, Quellen-Migration) loggen die
- *     aufrufenden Dateien UNBEDINGT direkt per blog(LOG_INFO, "[textbox] ...").
+ * Purpose:
+ *   - tb_log(msg): verbose diagnostic lines (per field, per HTTP header or similar).
+ *     Only written when the environment variable TEXTBOX_DEBUG=1 is set.
+ *   - Normal lifecycle events (plugin load/unload, dock registered, state
+ *     loaded/saved, import, scene push, source migration) are ALWAYS logged
+ *     directly by the calling files via blog(LOG_INFO, "[textbox] ...").
  *
- * Zusammenspiel / Einschränkungen:
- *   - Benötigt libobs (blog). Darf deshalb NUR in Übersetzungseinheiten verwendet
- *     werden, die ausschließlich ins Plugin-Modul gelinkt werden (plugin-main.cpp,
+ * Interplay / limitations:
+ *   - Requires libobs (blog). It may therefore ONLY be used in translation units
+ *     that are linked exclusively into the plugin module (plugin-main.cpp,
  *     textbox-dock.cpp, textbox-scene.cpp).
- *   - Die Qt-/OBS-freien Test-Targets (textbox-tests, -import-, -ai-, -textfmt-,
- *     -icons-, -render-tests) linken kein libobs; die dort kompilierten
- *     Dateien (textbox-state/import/ai/html/render.cpp sowie alle Header) dürfen
- *     diesen Header NICHT einbinden.
- *   - Der Header ist header-only und muss nicht in CMakeLists.txt eingetragen werden.
+ *   - The Qt/OBS-free test targets (textbox-tests, -import-, -ai-, -textfmt-,
+ *     -icons-, -render-tests) do not link libobs; the files compiled there
+ *     (textbox-state/import/ai/html/render.cpp and all headers) must NOT
+ *     include this header.
+ *   - The header is header-only and does not need to be listed in CMakeLists.txt.
  */
 
 #pragma once
@@ -28,17 +28,17 @@
 #include <string>
 
 /*
- * Liefert true, wenn TEXTBOX_DEBUG=1 in der Umgebung gesetzt ist.
- * Die Variable wird beim ersten Aufruf gelesen und danach gecacht (Function-local
- * static → thread-sichere Initialisierung seit C++11). Änderungen an der Umgebung
- * zur Laufzeit werden bewusst ignoriert; OBS muss mit gesetzter Variable starten.
+ * Returns true if TEXTBOX_DEBUG=1 is set in the environment.
+ * The variable is read on the first call and cached afterwards (function-local
+ * static → thread-safe initialization since C++11). Changes to the environment
+ * at runtime are deliberately ignored; OBS must be started with the variable set.
  */
 inline bool TextboxDebugEnabled()
 {
 	static const bool enabled = [] {
 #ifdef _MSC_VER
-		// MSVC markiert getenv als unsicher (C4996, mit /WX ein Fehler) →
-		// _dupenv_s ist das sichere getenv-Äquivalent; Puffer muss freigegeben werden.
+		// MSVC marks getenv as unsafe (C4996, an error with /WX) → _dupenv_s is the safe
+		// getenv equivalent; the buffer must be freed.
 		char *value = nullptr;
 		size_t len = 0;
 		bool on = _dupenv_s(&value, &len, "TEXTBOX_DEBUG") == 0 && value != nullptr &&
@@ -54,10 +54,10 @@ inline bool TextboxDebugEnabled()
 }
 
 /*
- * Verbose-Debugzeile mit Präfix "[textbox]" ins OBS-Log — nur bei TEXTBOX_DEBUG=1.
- * Ohne gesetzte Variable ist der Aufruf ein reiner Bool-Check (kein Seiteneffekt).
- * Hinweis: den String am Aufrufort möglichst billig bauen, da er auch bei
- * deaktiviertem Debug konstruiert wird.
+ * Verbose debug line with the prefix "[textbox]" in the OBS log — only with TEXTBOX_DEBUG=1.
+ * Without the variable set the call is just a bool check (no side effect).
+ * Note: build the string at the call site as cheaply as possible, since it is
+ * constructed even when debug is disabled.
  */
 inline void tb_log(const std::string &msg)
 {

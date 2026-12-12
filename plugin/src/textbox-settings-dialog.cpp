@@ -1,7 +1,7 @@
 /*
- * textbox-settings-dialog.cpp — Einstellungen-Fenster des Docks: ein Builder je
- * Tab (Allgemein, Vorlagen, AI-Import, Profile, Backup),
- * dazu die Aktionen dieser Tabs (Vorlagen-Ordner, Backup/Restore).
+ * textbox-settings-dialog.cpp — settings window of the dock: one builder per
+ * tab (Import, Templates, Profiles, Backup),
+ * plus the actions of these tabs (templates folder, backup/restore).
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -60,13 +60,13 @@ void TextboxDock::on_open_settings_dialog()
 
 	QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 	QDialog dlg(mw ? mw : this);
-	dlg.setProperty("tbPluginDialog", true); // Palette-Refresh: bei OBS-Design-Wechsel neu zeichnen
+	dlg.setProperty("tbPluginDialog", true); // palette refresh: repaint on an OBS theme change
 	dlg.setObjectName(QStringLiteral("tbSettingsDialog"));
 	dlg.setWindowTitle(tbt("Settings.Title"));
 	dlg.setMinimumSize(fontMetrics().averageCharWidth() * 72, fontMetrics().height() * 24);
-	/* Ein Haupt-Fenster mit Tabs oben (Muster: Advanced Scene Switcher,
-	 * QTabWidget "tabWidget"); Größe wie der freigegebene Figma-Frame, aber nie
-	 * größer als der Bildschirm. */
+	/* One main window with tabs at the top (pattern: Advanced Scene Switcher,
+	 * QTabWidget "tabWidget"); size like the approved Figma frame, but never
+	 * larger than the screen. */
 	{
 		int w = 1000, h = 680;
 		if (auto *scr = QGuiApplication::primaryScreen()) {
@@ -89,7 +89,7 @@ void TextboxDock::on_open_settings_dialog()
 	tabs->tabBar()->setUsesScrollButtons(true);
 	root->addWidget(tabs, 1);
 
-	/* Jede Tab-Seite in einer eigenen Scroll-Area (wie die OBS-Settings-Seiten). */
+	/* Each tab page in its own scroll area (like the OBS settings pages). */
 	auto add_tab_page = [tabs](const QString &title, const QString &obj_name) -> QVBoxLayout * {
 		QVBoxLayout *page_layout = nullptr;
 		auto *page = tb_make_dialog_page(obj_name, tb_dialog_metrics::kSettingsPageMargins, page_layout);
@@ -109,13 +109,13 @@ void TextboxDock::on_open_settings_dialog()
 	build_settings_general_tab(dlg, page_ai, ui);
 	build_settings_templates_tab(dlg, page_templates);
 
-	/* Dialogweite Statuszeile über dem Footer: Meldungen aller Tabs. */
+	/* Dialog-wide status row above the footer: messages of all tabs. */
 	auto *status_lbl = new QLabel(&dlg);
 	status_lbl->setObjectName(QStringLiteral("tbSettingsStatus"));
 	status_lbl->setWordWrap(true);
 	root->addWidget(status_lbl);
 
-	// Tab „Profile“: Schnell-Profile
+	// "Profiles" tab: quick profiles
 	page_profiles->addWidget(build_quick_profiles_panel(status_lbl));
 	page_profiles->addStretch(1);
 
@@ -123,15 +123,15 @@ void TextboxDock::on_open_settings_dialog()
 
 	QPushButton *save_btn = build_settings_footer(dlg, root, ui, def_settings);
 
-	/* tb_text("Settings.Save") explizit als Default (Enter bestaetigt) statt des ersten
-	 * autoDefault-Buttons nach dem Fokusfeld (z.B. tb_text("Settings.Browse")). */
+	/* "Save" explicitly as the default (Enter confirms) instead of the first
+	 * autoDefault button after the focus field (e.g. "Browse"). */
 	for (auto *b : dlg.findChildren<QPushButton *>())
 		b->setAutoDefault(b == save_btn);
 	save_btn->setDefault(true);
 
-	/* Zuletzt geöffneten Tab wiederherstellen/merken (ASW: SetCurrentTab /
-	 * SaveLastOpenedTab), persistiert als obs_data in ui-state.json. Gespeichert
-	 * wird der Objektname: ein Index verrutscht, sobald ein Tab wegfällt. */
+	/* Restore/remember the last opened tab (ASW: SetCurrentTab /
+	 * SaveLastOpenedTab), persisted as obs_data in ui-state.json. The object name
+	 * is stored: an index shifts as soon as a tab goes away. */
 	{
 		std::string last = tb_load_ui_string(state_path_, "settingsLastTabName");
 		if (last.empty())
@@ -174,7 +174,7 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 	auto *edit_token = new QLineEdit(QString::fromUtf8(cur_token.c_str()), oauth_group);
 	edit_token->setPlaceholderText(QString::fromUtf8(textbox_import::default_token_path_str()));
 	edit_token->setAccessibleName(tbt("Settings.OAuthTokenPath"));
-	/* Ui4: quadratischer Browse-Button (OBS-Properties-Idiom), Ordner-Icon. */
+	/* Ui4: square browse button (OBS properties idiom), folder icon. */
 	auto *browse_btn = new IconSquareButton(tb_icon_sz(this), oauth_group);
 	browse_btn->setObjectName(QStringLiteral("tbBtn"));
 	browse_btn->setIcon(palette_icon("folder.svg"));
@@ -201,7 +201,7 @@ void TextboxDock::build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_gen
 
 void TextboxDock::build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_templates)
 {
-	// Gruppe: Karten-Vorlagen (Templates)
+	// Group: card templates
 	auto *tpl_group = new QGroupBox(tbt("Settings.CardTemplates"), &dlg);
 	auto *tpl_group_layout = new QVBoxLayout(tpl_group);
 	tpl_group_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
@@ -232,7 +232,7 @@ void TextboxDock::build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_t
 
 void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl)
 {
-	// Tab „Backup“: Backup erstellen / wiederherstellen
+	// "Backup" tab: create / restore a backup
 	auto *backup_group = new QGroupBox(tbt("Settings.Backup"), &dlg);
 	backup_group->setObjectName(QStringLiteral("tbBackupGroup"));
 	auto *backup_layout = new QVBoxLayout(backup_group);
@@ -260,9 +260,9 @@ void TextboxDock::build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_back
 		on_backup_state();
 		status_lbl->setText(tbt("Settings.WritingBackupTheResultAppearsIn"));
 	});
-	/* Restore ersetzt den gesamten Zustand inkl. Einstellungen: Fenster ohne
-	 * Speichern schließen, sonst würde „Speichern“ die wiederhergestellten
-	 * Einstellungen mit den hier noch angezeigten alten Werten überschreiben. */
+	/* Restore replaces the whole state incl. settings: close the window without
+	 * saving, otherwise "Save" would overwrite the restored
+	 * settings with the old values still shown here. */
 	connect(restore_btn, &QPushButton::clicked, &dlg, [this, &dlg]() {
 		const QString file_name = QFileDialog::getOpenFileName(&dlg, tbt("Settings.RestoreJSONBackup"),
 								       QString(), tbt("Settings.JSONBackupJson"),
@@ -318,7 +318,7 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 	});
 
 	connect(browse_prompt_btn, &QPushButton::clicked, &dlg, [&dlg, edit_prompt_path]() {
-		// Ohne gesetzte Datei im mitgelieferten Beispielordner starten.
+		// Without a set file, start in the shipped examples folder.
 		QString start = edit_prompt_path->text();
 		if (start.trimmed().isEmpty()) {
 			const std::string anim = textbox_html::shipped_animations_dir();
@@ -376,8 +376,8 @@ QPushButton *TextboxDock::build_settings_footer(QDialog &dlg, QVBoxLayout *root,
 
 QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 {
-	/* Schnell-Profile als Panel im Tab „Profile“ des Einstellungen-Fensters
-	 * (Controls, objectNames und accessibleNames bewusst stabil). */
+	/* Quick profiles as a panel in the "Profiles" tab of the settings window
+	 * (controls, objectNames and accessibleNames deliberately stable). */
 	auto *panel = new QWidget();
 	panel->setObjectName(QStringLiteral("tbQuickProfilesPanel"));
 	auto *root = new QVBoxLayout(panel);
@@ -390,7 +390,7 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 		return tbt("Settings.Profile").arg(next_num).arg(date_str);
 	};
 
-	// Gruppe 1: Aktuellen Stand als Schnell-Profil speichern
+	// Group 1: save the current state as a quick profile
 	auto *save_group = new QGroupBox(tbt("Settings.SaveCurrentCards"), panel);
 	auto *save_layout = new QVBoxLayout(save_group);
 	save_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
@@ -413,14 +413,14 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 	save_layout->addLayout(save_row);
 	root->addWidget(save_group);
 
-	// Gruppe 2: Gespeicherte Schnell-Profile verwalten
+	// Group 2: manage saved quick profiles
 	auto *list_group = new QGroupBox(tbt("Settings.SavedQuickProfiles"), panel);
 	auto *list_layout = new QVBoxLayout(list_group);
 	list_layout->setContentsMargins(tb_dialog_metrics::kGroupMargins);
 	list_layout->setSpacing(tb_dialog_metrics::kGroupSpacing);
 
 	auto *combo = new QComboBox(list_group);
-	// Keine feste Hoehe: Theme-Hoehe wie Felder/Buttons des Dialogs (siehe Import).
+	// No fixed height: theme height like the dialog's fields/buttons (see import).
 	combo->setAccessibleName(tbt("Settings.QuickProfileSelection"));
 
 	auto *action_row = new QHBoxLayout();
@@ -454,20 +454,18 @@ QWidget *TextboxDock::build_quick_profiles_panel(QLabel *status_lbl)
 
 	refresh_combo();
 
-	connect(save_btn, &QPushButton::clicked, panel,
-		[this, name_edit, status_lbl, refresh_combo, make_default_name]() {
-			const QString qname = name_edit->text().trimmed();
-			const std::string name_utf8 =
-				(qname.isEmpty() ? make_default_name() : qname).toUtf8().toStdString();
-			state_.save_quick_profile(name_utf8);
-			save_state();
-			refresh_combo();
-			name_edit->setText(make_default_name());
-			refresh_top_row(); // Top-Combo kennt das neue Profil sofort, nicht erst beim Dialog-Schließen
-			const QString msg = tbt("Settings.QuickProfileSaved").arg(QString::fromUtf8(name_utf8.c_str()));
-			status_lbl->setText(msg);
-			set_dock_status(msg, false);
-		});
+	connect(save_btn, &QPushButton::clicked, panel, [this, name_edit, status_lbl, refresh_combo, make_default_name]() {
+		const QString qname = name_edit->text().trimmed();
+		const std::string name_utf8 = (qname.isEmpty() ? make_default_name() : qname).toUtf8().toStdString();
+		state_.save_quick_profile(name_utf8);
+		save_state();
+		refresh_combo();
+		name_edit->setText(make_default_name());
+		refresh_top_row(); // the top combo knows the new profile immediately, not only when the dialog closes
+		const QString msg = tbt("Settings.QuickProfileSaved").arg(QString::fromUtf8(name_utf8.c_str()));
+		status_lbl->setText(msg);
+		set_dock_status(msg, false);
+	});
 
 	connect(apply_btn, &QPushButton::clicked, panel, [this, combo, status_lbl]() {
 		const int idx = combo->currentIndex();
@@ -511,10 +509,10 @@ void TextboxDock::on_backup_state()
 	const std::string out_path = file_name.toUtf8().toStdString();
 	const TextboxState snap = state_;
 	const auto cancel = cancel_;
-	QPointer<TextboxDock> self_ptr(this); // nur im GUI-Thread lesen
+	QPointer<TextboxDock> self_ptr(this); // only read in the GUI thread
 	const auto gui = gui_target_;
 
-	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
+	// The background thread only captures the copy of cancel_ (no this).
 	std::thread([cancel, self_ptr, gui, snap, out_path, file_name]() {
 		ActiveJobGuard job_guard;
 		if (*cancel)
@@ -542,10 +540,10 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 
 	const std::string in_path = file_name.toUtf8().toStdString();
 	const auto cancel = cancel_;
-	QPointer<TextboxDock> self_ptr(this); // nur im GUI-Thread lesen
+	QPointer<TextboxDock> self_ptr(this); // only read in the GUI thread
 	const auto gui = gui_target_;
 
-	// Hintergrund-Thread erfasst nur die Kopie von cancel_ (kein this).
+	// The background thread only captures the copy of cancel_ (no this).
 	std::thread([cancel, self_ptr, gui, in_path, file_name]() {
 		ActiveJobGuard job_guard;
 		if (*cancel)
@@ -568,8 +566,8 @@ void TextboxDock::restore_state_from_file(const QString &file_name)
 			for (const auto &c : self_ptr->state_.cards)
 				prev_ids.push_back(c.id);
 
-			// Undo stellt den kompletten Vorher-Stand her (Karten, Einstellungen,
-			// Schnell- und Farbprofile) — Restore ersetzt sie alle.
+			// Undo restores the complete before state (cards, settings, quick and color
+			// profiles) — restore replaces all of them.
 			TextboxUndoData prev = self_ptr->state_.undo_data();
 			self_ptr->state_ = std::move(restored);
 			self_ptr->state_.undo_capture_from(std::move(prev));
@@ -592,8 +590,8 @@ void TextboxDock::on_open_templates_folder()
 		return;
 	}
 
-	// Beispiele seeden, wenn der user-Ordner noch leer ist (kopiert aus dem
-	// builtin-Data-Verzeichnis; Überschreiben existierender Dateien = NO-OP).
+	// Seed the examples if the user folder is still empty (copied from the builtin data
+	// directory; overwriting existing files = NO-OP).
 	const std::string builtin = textbox_html::builtin_templates_dir();
 	if (!builtin.empty()) {
 		std::error_code ec;

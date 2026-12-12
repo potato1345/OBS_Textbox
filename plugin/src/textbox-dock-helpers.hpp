@@ -1,6 +1,6 @@
 /*
- * textbox-dock-helpers.hpp — kleine, zustandslose Helfer, die mehrere Teile des
- * Docks gemeinsam nutzen (Dock, Kartenzeile, Dialoge, Szenen-Sync).
+ * textbox-dock-helpers.hpp — small stateless helpers shared by several parts of the
+ * dock (dock, card row, dialogs, scene sync).
  */
 
 #pragma once
@@ -25,47 +25,47 @@ class QWidget;
 
 namespace tb::ui {
 
-// Anzahl der Standardkarten bei fehlender oder beschädigter State-Datei.
+// Number of default cards when the state file is missing or damaged.
 constexpr int kDefaultCardCount = 12;
 
-// UI-Zustand der Dialoge (zuletzt geöffneter Tab / Schienen-Eintrag) in ui-state.json.
+// UI state of the dialogs (last opened tab / rail entry) in ui-state.json.
 int tb_load_ui_int(const std::string &state_path, const char *key, int def_val);
 void tb_save_ui_int(const std::string &state_path, const char *key, int val);
 std::string tb_load_ui_string(const std::string &state_path, const char *key);
 void tb_save_ui_string(const std::string &state_path, const char *key, const std::string &val);
 
-// Hinweis-Label (objectName tbHint) gedämpft. Dialoge erhalten kein Plugin-QSS und das
-// OBS-QSS setzt QWidget { color }, daher die Farbe am Label selbst (Palette-Rolle hint_text).
+// Hint label (objectName tbHint) muted. Dialogs get no plugin QSS and the OBS QSS sets
+// QWidget { color }, hence the color on the label itself (palette role hint_text).
 void tb_mark_hint(QLabel *label);
 
-// Rahmenfarbe fuer Karten-Gruppen (aus der OBS-Palette).
+// Frame color for card groups (from the OBS palette).
 QString tb_group_border_color();
 
-// template_id im Vorlagen-Ordner auf den einfachen Namen kürzen.
+// Shorten a template_id in the templates folder to the simple name.
 QString normalize_template_id(const QString &raw);
 
-// Label der Karten-Suche ("id · titel"), reine Logik in textbox-dock-logic.
+// Label of the card search ("id · title"), pure logic in textbox-dock-logic.
 using tb::logic::card_search_label;
 
-// Optionen aller Datei-Picker (nativer Windows-Dialog).
+// Options of all file pickers (native Windows dialog).
 QFileDialog::Options dialog_options();
 
-// Einklappbare Abschnittsüberschrift.
+// Collapsible section heading.
 QToolButton *make_section_toolbtn(const QString &text, QWidget *parent);
 
-// Referenz-Index (Markdown-Tabelle) für die Titel-Anreicherung beim Import.
+// Lookup index (Markdown table) for title enrichment on import.
 std::map<std::string, std::pair<std::string, std::string>> load_reference_table(const std::string &referenz_path);
 
-// Standardkarte boxN mit den Standard-Kartenfarben.
+// Default card boxN with the default card colors.
 TextboxCard make_default_card(std::size_t i);
 
-// zeile1 der Karte i entspricht einem Standard-Eintrag.
+// zeile1 of card i matches a default entry.
 bool is_standard_card(const TextboxCard &c, std::size_t i);
 
-// AI-/Import-Punkte als zeile1..3 fuer apply_points_to_cards.
+// AI/import points as zeile1..3 for apply_points_to_cards.
 std::vector<ImportEntry> ai_points_to_lines(const std::vector<textbox_ai::AiPoint> &points);
 
-// Kartendaten live in vorhandene Browser-Quellen pushen (textbox-dock-scene.cpp).
+// Push card data live into existing browser sources (textbox-dock-scene.cpp).
 void push_card_live(const TextboxCard &card, const TextboxSettings &settings);
 
 } // namespace tb::ui

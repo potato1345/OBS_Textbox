@@ -1,13 +1,13 @@
 /*
- * textbox-state.hpp — Datenmodelle und Zustandshaltung des Textbox-Plugins (v3).
+ * textbox-state.hpp — data models and state handling of the Textbox plugin (v3).
  *
- * Zweck:
- *   - Definiert TextboxCard (Zustand einer Textbox/Karte inkl. Texten, Farben, Animation).
- *   - Definiert TextboxSettings (Google Forms ID, Token-Pfad, OpenRouter-Key, Dateipfade).
- *   - Definiert TextboxQuickProfile (gespeichertes Set von Karten).
- *   - Implementiert die TextboxState-Klasse zur Serialisierung/Deserialisierung in JSON.
+ * Purpose:
+ *   - Defines TextboxCard (state of a textbox/card incl. texts, colors, animation).
+ *   - Defines TextboxSettings (Google Forms ID, token path, OpenRouter key, file paths).
+ *   - Defines TextboxQuickProfile (saved set of cards).
+ *   - Implements the TextboxState class for serialization/deserialization to JSON.
  *
- * Hinweis: Qt- und libobs-frei; wird auch in Standalone-Tests (test-textbox-state) verwendet.
+ * Note: free of Qt and libobs; also used in standalone tests (test-textbox-state).
  */
 
 #pragma once
@@ -22,21 +22,21 @@
 #include <string>
 #include <vector>
 
-/** Standardbreite einer nativ gerenderten Textbox-Karte in Pixeln. */
+/** Default width of a natively rendered Textbox card in pixels. */
 inline constexpr int kTextboxCardWidth = 800;
 
-/** Standardhöhe einer nativ gerenderten Textbox-Karte in Pixeln. */
+/** Default height of a natively rendered Textbox card in pixels. */
 inline constexpr int kTextboxCardHeight = 400;
 
 /**
- * Zustand einer einzelnen Textbox-Karte bzw. Textbox.
+ * State of a single Textbox card or textbox.
  */
 struct TextboxCard {
 	std::string id;                       // z. B. "box1"
-	std::string zeile1;                   // Zeile 1
-	std::string zeile2;                   // Zeile 2
-	std::string zeile3;                   // Zeile 3
-	std::string profile = "Karte Dunkel"; // Alt-Feld: Farben stehen in den Feldern/CSS-Regeln der Karte
+	std::string zeile1;                   // row 1
+	std::string zeile2;                   // row 2
+	std::string zeile3;                   // row 3
+	std::string profile = "Karte Dunkel"; // old field: colors live in the card's fields/CSS rules
 	std::string text_color = "#000000";
 	int text_opacity = 255;
 	std::string box_color = "#ffffff";
@@ -46,19 +46,19 @@ struct TextboxCard {
 	int corner_opacity_a = 255; // 0..255
 	int corner_opacity_b = 255; // 0..255
 	bool rainbow_corners = false;
-	std::string anim_file = ""; // Dateiname, absoluter Pfad oder URL (roher Wert, wie eingegeben)
+	std::string anim_file = ""; // file name, absolute path or URL (raw value, as entered)
 	bool show_anim = false;
-	double anim_scale = 3.0;             // 1,2,3,4,6,8,10,12 (v2-Optionen); auch Bruchwerte per CSS-Regel
+	double anim_scale = 3.0;             // 1,2,3,4,6,8,10,12 (v2 options); fractional values via CSS rule too
 	int anim_x = 0;                      // -1200..1200 px
 	int anim_y = 0;                      // -1200..1200 px
 	int box_x = 0;                       // -1200..1200 px (Box-Verschiebung horizontal)
 	int box_y = 0;                       // -1200..1200 px (Box-Verschiebung vertikal)
-	double box_scale = 1.0;              // 1,2,3,4,6,8,10,12 (Box-Skalierung; Bruchwerte via CSS-Regel)
+	double box_scale = 1.0;              // 1,2,3,4,6,8,10,12 (box scale; fractional values via CSS rule)
 	std::string template_id = "";        // "" = classic (CSS-Injektion in index.html)
-	std::vector<TextboxRow> rows;        // dynamische Zeilen (max kMaxCardRows); leer = Legacy zeile1..3
-	std::vector<TextboxStyleRule> style; // generelle CSS-Regeln (--name: value)
-	// "Leeren": Browser-Quelle bleibt leer, bis erneut "Zu Szene" gesendet oder die
-	// Karte bearbeitet wird (optional im JSON, Default false — alte Dateien laden unveraendert).
+	std::vector<TextboxRow> rows;        // dynamic rows (max kMaxCardRows); empty = legacy zeile1..3
+	std::vector<TextboxStyleRule> style; // general CSS rules (--name: value)
+	// "Clear": the browser source stays empty until "To scene" is sent again or the card is
+	// edited (optional in the JSON, default false — old files load unchanged).
 	bool cleared = false;
 
 	bool operator==(const TextboxCard &other) const
@@ -76,48 +76,48 @@ struct TextboxCard {
 	}
 };
 /**
- * Karten-Zeilen: rows wenn gesetzt, sonst Legacy-Fallback aus zeile1..3 mit
- * Standard-Labels (immer genau 3 Zeilen). Immer nicht-empty für Render/UI.
+ * Card rows: rows if set, otherwise the legacy fallback from zeile1..3 with
+ * default labels (always exactly 3 rows). Always non-empty for render/UI.
  */
 std::vector<TextboxRow> effective_rows(const TextboxCard &card);
 
-// Titel fuer die Karten-Suche: Wert der Zeile mit dem Label "--zeile-3" — nach
-// dem Umsortieren steht sie nicht mehr an Position 3 (zeile3 spiegelt die
-// Position). Ohne so benannte Zeile: die dritte Zeile, sonst leer.
+// Title for the card search: value of the row with the label "--zeile-3" — after
+// reordering it is no longer at position 3 (zeile3 mirrors the position). Without a row
+// named like that: the third row, otherwise empty.
 std::string card_search_title(const TextboxCard &card);
 
-// Zwei bewusst getrennte "Karte hat Text"-Prüfungen; sie weichen ab, sobald rows
-// gesetzt sind und zeile1..3 noch anderen (Alt-)Text tragen.
-// Laut effective_rows (rows, sonst zeile1..3): Szenen-Abgleich nach Undo/Restore.
+// Two deliberately separate "card has text" checks; they differ as soon as rows are set
+// and zeile1..3 still carry other (old) text. According to effective_rows (rows,
+// otherwise zeile1..3): scene reconciliation after undo/restore.
 bool card_rows_have_text(const TextboxCard &card);
-// Irgendein Textfeld belegt (zeile1..3 ODER rows): Duplizieren und Umbenennen.
+// Any text field filled (zeile1..3 OR rows): duplicate and rename.
 bool card_any_text_field(const TextboxCard &card);
 
-// Bewertung eines Ladevorgangs (Dateizugriffe bleiben im Dock).
+// Assessment of a load (file access stays in the dock).
 struct LoadVerdict {
-	bool suspect = false;    // beschädigt: .corrupt-Kopie anlegen, .bak versuchen
-	bool skip_prune = false; // Orphan-Prune auslassen (Kartenliste nicht verlässlich)
+	bool suspect = false;    // damaged: create a .corrupt copy, try .bak
+	bool skip_prune = false; // skip the orphan prune (card list not reliable)
 };
-// read_raw liest den Dateiinhalt und wird nur aufgerufen, wenn eine nicht-leere
-// Datei fehlerfrei, aber ohne Karten geladen wurde.
+// read_raw reads the file content and is only called if a non-empty file loaded without
+// errors but without cards.
 LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t file_size, bool cards_empty,
 			const std::function<std::string()> &read_raw);
 
-// Ermittelt den Standardpfad für google_token.json über %LOCALAPPDATA%/textbox-studio/google_token.json
-// mit Fallback auf den bestehenden Entwickler-Pfad.
+// Determines the default path for google_token.json via %LOCALAPPDATA%/textbox-studio/google_token.json
+// with a fallback to the existing developer path.
 std::string default_google_token_path();
 
-// Ermittelt den Standardpfad der optionalen Referenztabelle (obs_module_file-Auflösung falls
-// vorhanden, sonst leer).
+// Determines the default path of the optional lookup table (obs_module_file resolution if
+// available, otherwise empty).
 std::string default_referenz_path();
 void textbox_set_module_referenz_path(const std::string &path);
 
-// Einstellungen eines AI-Anbieters. Der Key selbst wird nie gespeichert, nur der
-// Pfad zur Key-Datei.
+// Settings of an AI provider. The key itself is never saved, only the path to the key
+// file.
 struct AiProviderSettings {
-	std::string base_url; // leer = Standard-URL des Anbieters
+	std::string base_url; // empty = provider default URL
 	std::string key_path;
-	std::string model; // leer = Standard-Modell des Anbieters
+	std::string model; // empty = provider default model
 
 	bool empty() const { return base_url.empty() && key_path.empty() && model.empty(); }
 	bool operator==(const AiProviderSettings &other) const
@@ -129,27 +129,27 @@ struct AiProviderSettings {
 struct TextboxSettings {
 	std::string google_form_id = "";
 	std::string token_path = default_google_token_path();
-	// Keine benutzerspezifischen Absolutpfade als Defaults — auf anderen
-	// Rechnern wären sie defekt und leakten die Benutzerstruktur. Persistierte
-	// Werte aus textbox-state.json bleiben unverändert übernommen.
+	// No user-specific absolute paths as defaults — on other machines they would be
+	// broken and leak the user's folder structure. Values persisted in textbox-state.json
+	// are taken over unchanged.
 	std::string openrouter_key_path = "";
 	std::string markitdown_python = "";
 	std::string referenz_path = default_referenz_path();
-	std::string textbox_path = ""; // leer = obs_module_file("index.html") -> Dev-Fallback kRepoTextboxPath
-	// Altlast: früher im Import-Dialog editierter Prompt; wird beim Laden in eine
-	// Prompt-Datei überführt (migrate_legacy_ai_prompt) und danach nicht mehr genutzt.
+	std::string textbox_path = ""; // empty = obs_module_file("index.html") -> dev fallback kRepoTextboxPath
+	// Legacy: prompt formerly edited in the import dialog; migrated into a prompt file on
+	// load (migrate_legacy_ai_prompt) and not used afterwards.
 	std::string ai_system_prompt = "";
-	std::string ai_prompt_file = "";   // Master-Prompt-Datei; leer = neutrale Standardanweisung
-	std::string openrouter_model = ""; // leer = Standard-Modell (DeepSeek), "auto-free" = kostenlose
-	// AI-Anbieter: leer = "openrouter". Für OpenRouter gelten weiter
-	// openrouter_key_path/openrouter_model (alte Zustände laden unverändert);
-	// ai_providers hält die übrigen Anbieter und die OpenRouter-Basis-URL.
+	std::string ai_prompt_file = "";   // master prompt file; empty = neutral default instructions
+	std::string openrouter_model = ""; // empty = default model (DeepSeek), "auto-free" = free ones
+	// AI provider: empty = "openrouter". For OpenRouter,
+	// openrouter_key_path/openrouter_model still apply (old states load unchanged);
+	// ai_providers holds the other providers and the OpenRouter base URL.
 	std::string ai_provider = "";
 	std::map<std::string, AiProviderSettings> ai_providers;
-	std::string data_url = "";            // Quelle "Daten von URL" (http/https/file)
-	std::string url_source = "";          // "url" oder "google"; leer = aus Altdaten ableiten
-	std::string data_url_key_file = "";   // optionale Schlüsseldatei für Daten-URLs (nur der Pfad)
-	std::vector<std::string> kopf_fields; // leer = alle verfügbaren Felder anzeigen
+	std::string data_url = "";            // source "Data from URL" (http/https/file)
+	std::string url_source = "";          // "url" or "google"; empty = derive from old data
+	std::string data_url_key_file = "";   // optional key file for data URLs (path only)
+	std::vector<std::string> kopf_fields; // empty = show all available fields
 
 	bool operator==(const TextboxSettings &other) const
 	{
@@ -164,23 +164,23 @@ struct TextboxSettings {
 	}
 };
 
-// Effektive URL-Quelle: gespeicherte Wahl, sonst "google", wenn nur eine Formular-ID
-// existiert (Bestandsnutzer), sonst die allgemeine URL-Quelle.
+// Effective URL source: the saved choice, otherwise "google" if only a form ID exists
+// (existing users), otherwise the general URL source.
 std::string effective_url_source(const TextboxSettings &s);
-// Google-Forms-Felder in den Einstellungen nur, wenn die Quelle genutzt wird oder schon
-// eine Form-ID eingetragen ist (sonst verwirren sie bei rein generischen Importen).
+// Google Forms fields in the settings only if the source is used or a form ID is already
+// entered (otherwise they confuse with purely generic imports).
 bool google_forms_in_use(const TextboxSettings &s);
 
-// Gewählter AI-Anbieter, leer -> "openrouter".
+// Chosen AI provider, empty -> "openrouter".
 std::string effective_ai_provider(const TextboxSettings &s);
-// Einstellungen eines Anbieters; "openrouter" liest Key-Pfad/Modell aus den alten Feldern.
+// Settings of a provider; "openrouter" reads the key path/model from the old fields.
 AiProviderSettings ai_provider_settings(const TextboxSettings &s, const std::string &provider_id);
-// Gegenstück: "openrouter" schreibt in die alten Felder, leere Einträge entfallen.
+// Counterpart: "openrouter" writes into the old fields, empty entries are dropped.
 void set_ai_provider_settings(TextboxSettings &s, const std::string &provider_id, const AiProviderSettings &v);
 
-// Überführt einen alten ai_system_prompt in <config_dir>/master-prompt.txt, sofern noch keine
-// Prompt-Datei gesetzt ist. true = Einstellungen geändert (danach speichern). Schlägt das
-// Schreiben fehl, bleibt der alte Text unangetastet, damit nichts verloren geht.
+// Migrates an old ai_system_prompt into <config_dir>/master-prompt.txt if no prompt file is
+// set yet. true = settings changed (save afterwards). If writing fails, the old text stays
+// untouched so nothing is lost.
 bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir, std::string &written_path);
 
 struct TextboxQuickProfile {
@@ -190,8 +190,8 @@ struct TextboxQuickProfile {
 	bool operator==(const TextboxQuickProfile &other) const { return name == other.name && cards == other.cards; }
 };
 
-// Undo-relevanter Teil des Zustands (alles Persistierte außer next_id:
-// Karten-IDs werden nie wiederverwendet, next_id läuft daher nie zurück).
+// Undo-relevant part of the state (everything persisted except next_id: card IDs are
+// never reused, so next_id never goes back).
 struct TextboxUndoData {
 	std::vector<TextboxCard> cards;
 	std::string active_profile;
@@ -206,11 +206,10 @@ struct TextboxUndoData {
 	}
 };
 
-// Szenen-Item einer Karten-Quelle, wie es zuletzt in der Szenensammlung lag
-// (Transform, Crop, Sichtbarkeit, Ebene). Grundlage fuer das Wiederanlegen einer
-// Quelle, die beim Laden fehlt.
+// Scene item of a card source as it last lay in the scene collection (transform, crop,
+// visibility, layer). Basis for recreating a source that is missing on load.
 struct TextboxScenePlacement {
-	std::string scene; // Szene oder Gruppe
+	std::string scene; // scene or group
 	double pos_x = 0.0;
 	double pos_y = 0.0;
 	double rot = 0.0;
@@ -240,63 +239,62 @@ struct TextboxScenePlacement {
 	}
 };
 
-// Karten-ID -> Szenensammlung -> Platzierungen. Pro Sammlung, weil eine Quelle in
-// einer anderen Sammlung nie gefehlt hat, sondern dort nie platziert war.
+// Card ID -> scene collection -> placements. Per collection, because a source in another
+// collection was never missing there, it was just never placed.
 using TextboxSceneRecords = std::map<std::string, std::map<std::string, std::vector<TextboxScenePlacement>>>;
 
 class TextboxState {
 public:
 	std::vector<TextboxCard> cards;
-	int next_id = 1;            // Id-Zähler; Ids "box1","box2",... werden NIEMALS wiederverwendet
-	std::string active_profile; // Name des zuletzt angewandten Schnell-Profils
+	int next_id = 1;            // ID counter; IDs "box1","box2",... are NEVER reused
+	std::string active_profile; // name of the most recently applied quick profile
 	TextboxSettings settings;
 	std::vector<TextboxQuickProfile> quick_profiles;
-	// Wo die Karten-Quellen zuletzt lagen (nur geschrieben, wenn nicht leer).
-	// Bewusst nicht Teil von Undo: es beschreibt die Szenensammlung, nicht die Karten.
+	// Where the card sources last lay (only written if not empty). Deliberately not part
+	// of undo: it describes the scene collection, not the cards.
 	TextboxSceneRecords scene_records;
-	// Karten-ID -> noch unbenannte CSS-Regelzeilen (frisch per "+"). Nicht in card.style
-	// (kein ungueltiges CSS) und nie im JSON, aber Teil von Undo: sonst holte ein Undo
-	// den Kartenstand zurueck, waehrend die Zeile im Dock einfach stehen blieb.
+	// Card ID -> still unnamed CSS rule rows (freshly added via "+"). Not in card.style
+	// (no invalid CSS) and never in the JSON, but part of undo: otherwise an undo brought
+	// back the card state while the row simply stayed in the dock.
 	std::map<std::string, std::vector<TextboxStyleRule>> pending_style;
-	// Einstufiges Undo für destruktive Aktionen im Dock (Karten löschen/leeren/
-	// umbenennen/duplizieren, Regelzeilen +/-, Import, Schnell-Profil, Restore). undo_pre_ ist der
-	// Stand VOR der Aktion, undo_post_ der Stand direkt danach (beim ersten
-	// Speichern nach undo_capture() festgehalten). Weicht der aktuelle Stand
-	// später von undo_post_ ab (unabhängige Bearbeitung), verfällt das Undo —
-	// sonst würde es diese Bearbeitung stillschweigend mit zurückdrehen.
-	TextboxUndoData undo_data() const; // aktueller undo-relevanter Stand
-	void undo_capture();               // Vorher-Stand sichern, Undo aktivieren
-	// Wie undo_capture, aber mit einem schon vorher gesicherten Vorher-Stand
-	// (Restore ersetzt den Zustand, bevor das Undo aktiviert werden kann).
+	// Single-step undo for destructive actions in the dock (delete/clear/rename/duplicate cards,
+	// rule rows +/-, import, quick profile, restore). undo_pre_ is the state BEFORE the action,
+	// undo_post_ the state directly after it (recorded on the first save after undo_capture()). If
+	// the current state later deviates from undo_post_ (unrelated edit), the undo expires —
+	// otherwise it would silently revert that edit as well.
+	TextboxUndoData undo_data() const; // current undo-relevant state
+	void undo_capture();               // save the before state, enable undo
+	// Like undo_capture, but with a before state saved earlier (restore replaces the
+	// state before the undo can be enabled).
 	void undo_capture_from(TextboxUndoData pre);
 	bool undo_available() const { return undo_available_; }
 	bool undo_post_recorded() const { return undo_post_recorded_; }
 	const TextboxUndoData &undo_pre() const { return undo_pre_; }
-	void undo_record_post();         // Nachher-Stand festhalten (einmal je Aktion)
-	bool undo_valid() const;         // Undo verfügbar und seit der Aktion unverändert
-	bool undo_invalidate_if_stale(); // true = Undo war verfügbar und ist jetzt verfallen
+	void undo_record_post();         // record the after state (once per action)
+	bool undo_valid() const;         // undo available and unchanged since the action
+	bool undo_invalidate_if_stale(); // true = undo was available and has now expired
 	void undo_clear();
-	bool undo_apply(); // stellt undo_pre_ her; next_id wird nie zurückgesetzt
-	// Bei jedem Speichern: das erste nach undo_capture() hält den Nachher-Stand
-	// fest, jedes spätere prüft auf Verfall. true = Undo ist eben verfallen.
+	bool undo_apply(); // restores undo_pre_; next_id is never reset
+	// On every save: the first one after undo_capture() records the after state, every
+	// later one checks for expiry. true = undo just expired.
 	bool undo_note_save();
 
 	void reset();
-	std::string load(const std::string &path); // "" = ok; sonst Fehlerbeschreibung
-	// Atomar (tmp + rename). Nach erfolgreichem Ersetzen wird der vorherige,
-	// gültige Dateiinhalt als <path>.bak abgelegt (rotiert: immer genau eine
-	// Vorversion). "" = ok; sonst Fehlerbeschreibung (Datei bleibt unverändert).
+	std::string load(const std::string &path); // "" = ok; otherwise an error description
+	// Atomic (tmp + rename). After a successful replace, the previous valid file content
+	// is stored as <path>.bak (rotated: always exactly one previous version). "" = ok;
+	// otherwise an error description (the file stays unchanged).
 	std::string save(const std::string &path) const;
-	std::string restore_backup(const std::string &path); // "" = ok; bei Fehler bleibt State unverändert
+	std::string restore_backup(const std::string &path); // "" = ok; on error the state stays unchanged
 
 	std::string serialize_json() const;
 	std::string deserialize_json(const std::string &json_str);
 
 	const TextboxCard *find(const std::string &id) const;
 
-	// Hebt next_id über jede numerische "boxN"-ID der Karten (z. B. nach Umbenennen).
+	// Raises next_id above every numeric "boxN" ID of the cards (e.g. after a rename).
 	void sync_next_id();
-	TextboxCard &add_card(); // vergibt immer eine ID, die keine bestehende Karte trägt
+	TextboxCard &add_card(); // always assigns an ID that no existing card has
 	bool remove_card(const std::string &id);
 
 	void save_quick_profile(const std::string &name);
@@ -318,66 +316,64 @@ private:
 	bool undo_post_recorded_ = false;
 };
 
-// Wohin ein Import geschrieben wird: ab Karte start (0-basiert, Karten davor bleiben
-// unberuehrt). clear_rest leert die Karten hinter dem importierten Bereich; aus ist der
-// Standard, damit ein Teil-Import nicht den Rest des Ablaufs loescht.
+// Where an import is written: from card start (0-based, cards before it stay untouched).
+// clear_rest clears the cards after the imported range; off is the default, so a partial
+// import does not delete the rest of the run sheet.
 struct ImportPlacement {
 	std::size_t start = 0;
 	bool clear_rest = false;
 };
 
-// Werte eines Import-Eintrags auf die Zeilen einer Karte verteilen. Der Aufbau der Karte
-// (Zeilen-Namen, Anzahl, Vorlage, CSS-Regeln) bleibt unverändert:
-//   1. Werte mit Namen gehen in die Zeile gleichen Namens ("Titel" -> "--titel"),
-//   2. die übrigen der Reihe nach in die freien Zeilen (ein leerer Wert hält seinen Platz),
-//   3. was nicht mehr passt, wird mit " · " an die letzte Zeile angehängt.
-// Nicht belegte Zeilen werden geleert. Karten ohne eigene Zeilen behalten zeile1..3.
+// Distribute the values of an import entry over the rows of a card. The card's structure
+// (row names, count, template, CSS rules) stays unchanged:
+//   1. values with names go into the row of the same name ("Titel" -> "--titel"),
+//   2. the rest in order into the free rows (an empty value keeps its place),
+//   3. whatever no longer fits is appended to the last row with " · ".
+// Unused rows are cleared. Cards without their own rows keep zeile1..3.
 void fill_card_from_entry(TextboxCard &card, const ImportEntry &entry);
 
-// Leere Karte mit dem Aufbau von tpl (Zeilen-Namen, Vorlage, CSS-Regeln, Farben, Animation),
-// ohne Text; die ID setzt der Aufrufer.
+// Empty card with the structure of tpl (row names, template, CSS rules, colors, animation),
+// without text; the caller sets the ID.
 TextboxCard card_structure_copy(const TextboxCard &tpl);
 
-// Import-/AI-Ergebnis auf die Karten anwenden — eine Regel fuer alle Wege:
-// Karte start+i bekommt entries[i] (fill_card_from_entry; "Leeren" aufgehoben). Fehlende
-// Karten werden angelegt (IDs aus next_id) und übernehmen den Aufbau der letzten vorhandenen
-// Karte. Mit clear_rest werden die Karten dahinter geleert (Zeilen-Namen bleiben), ihre
-// zeile1 bleibt nur, wenn keep_zeile1(karte, index) zutrifft. start > Kartenzahl haengt an.
+// Apply an import/AI result to the cards — one rule for all paths: card start+i gets
+// entries[i] (fill_card_from_entry; "Clear" cancelled). Missing cards are created (IDs from
+// next_id) and take over the structure of the last existing card. With clear_rest the cards
+// after it are cleared (row names stay); their zeile1 only stays if keep_zeile1(card, index)
+// applies. start > card count appends.
 void apply_lines_to_cards(TextboxState &state, const std::vector<ImportEntry> &entries,
 			  const ImportPlacement &placement,
 			  const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
 
-// Frueheres Verhalten: ab Karte 1, ueberzaehlige Karten geleert.
+// Former behavior: from card 1, surplus cards cleared.
 void apply_points_to_cards(TextboxState &state, const std::vector<ImportEntry> &entries,
 			   const std::function<bool(const TextboxCard &, std::size_t)> &keep_zeile1);
 
-// Zeilen-Namen der Karten (ohne "--", Reihenfolge des ersten Auftretens), z. B. als
-// Feldliste für die AI. Ohne Karten: die drei Standard-Zeilen.
+// Row names of the cards (without "--", in order of first appearance), e.g. as the field
+// list for the AI. Without cards: the three default rows.
 std::vector<std::string> card_field_names(const std::vector<TextboxCard> &cards);
 
-// Szenen-Records. Regel: eine Karten-Quelle wird beim Laden einer Sammlung nur dort
-// wieder angelegt, wo sie laut Record lag und jetzt fehlt. Der Record folgt dem
-// tatsaechlichen Stand, solange die Sammlung geladen ist (Speichern der Sammlung,
-// Entfernen eines Items): entfernt der Nutzer ein Item selbst, verschwindet es aus
-// dem Record und kommt nicht wieder. Fehlt es dagegen erst beim Laden (Sammlung
-// ausserhalb von OBS geaendert, Absturz, Fremd-Werkzeug), steht es noch im Record.
-// Loeschen der Karte oder Entfernen ueber das Plugin verwirft den Record; "Leeren"
-// entfernt nichts und laesst ihn stehen.
+// Scene records. Rule: when a collection loads, a card source is only recreated where the
+// record says it was and where it is now missing. The record follows the actual state
+// while the collection is loaded (saving the collection, removing an item): if the user
+// removes an item themselves, it disappears from the record and does not come back. If it
+// is only missing on load (collection changed outside OBS, crash, third-party tool), it
+// is still in the record. Deleting the card or removing it via the plugin discards the
+// record; "Clear" removes nothing and leaves it in place.
 
-// Setzt den Record der Karte fuer eine Sammlung; leere Liste = Eintrag entfernen.
-// true = geaendert.
+// Sets the card's record for a collection; empty list = remove the entry. true = changed.
 bool scene_record_set(TextboxState &state, const std::string &card_id, const std::string &collection,
 		      const std::vector<TextboxScenePlacement> &placements);
-// Alle Records der Karte verwerfen (Karte geloescht, Quelle ueber das Plugin entfernt).
+// Discard all records of the card (card deleted, source removed via the plugin).
 bool scene_record_forget(TextboxState &state, const std::string &card_id);
-// Records gehen mit der Karte mit (ID-Umbenennung); ein vorhandener Ziel-Record wird ersetzt.
+// Records move along with the card (ID rename); an existing target record is replaced.
 bool scene_record_rename_card(TextboxState &state, const std::string &old_id, const std::string &new_id);
-// Sammlung in OBS umbenannt.
+// Collection renamed in OBS.
 bool scene_record_rename_collection(TextboxState &state, const std::string &old_name, const std::string &new_name);
-// Records von Karten verwerfen, die es nicht mehr gibt.
+// Discard records of cards that no longer exist.
 bool scene_records_prune(TextboxState &state);
-// Record-Platzierungen, die wieder anzulegen sind: Szene existiert noch und die
-// Karten-Quelle liegt dort nicht. Ohne Record nichts.
+// Record placements to recreate: the scene still exists and the card source is not in it.
+// Nothing without a record.
 std::vector<TextboxScenePlacement>
 scene_placements_to_recreate(const std::vector<TextboxScenePlacement> &recorded,
 			     const std::function<bool(const std::string &)> &scene_exists,

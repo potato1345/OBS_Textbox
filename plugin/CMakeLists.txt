@@ -16,7 +16,7 @@ add_library(${CMAKE_PROJECT_NAME} MODULE)
 find_package(libobs REQUIRED)
 find_package(nlohmann_json REQUIRED)
 if(WIN32)
-  # Windows: statische zlib aus obs-deps
+  # Windows: static zlib from obs-deps
   set(ZLIB_USE_STATIC_LIBS ON)
 endif()
 find_package(ZLIB REQUIRED)
@@ -35,8 +35,8 @@ if(ENABLE_FRONTEND_API)
 endif()
 
 if(APPLE)
-  # libobs.framework-Header nutzen Double-Quote-Includes; Xcode-Default macht
-  # das mit -Werror zum Fehler. OBS-Template unterdrückt diese Warnung.
+  # libobs.framework headers use double-quote includes; the Xcode default turns
+  # that into an error with -Werror. The OBS template suppresses this warning.
   add_compile_options(-Wno-quoted-include-in-framework-header -Wno-comma)
 endif()
 
@@ -110,8 +110,8 @@ target_sources(
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
 
-# Overlay-Template in das OBS-Plugin-Data-Verzeichnis mitinstallieren
-# (analog target_install_resources -> ${CMAKE_PROJECT_NAME}/data für obs_module_file()).
+# Install the overlay template into the OBS plugin data directory
+# (like target_install_resources -> ${CMAKE_PROJECT_NAME}/data for obs_module_file()).
 install(
   FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/data/index.html"
@@ -120,8 +120,8 @@ install(
   OPTIONAL
 )
 
-# Vorlagen ins Data-Verzeichnis ("Vorlagen-Ordner"); ausgeliefert wird nur die
-# Standard-Vorlage.
+# Templates go into the data directory ("templates folder"); only the
+# standard template is shipped.
 install(
   DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/templates/"
   DESTINATION "${CMAKE_PROJECT_NAME}/data/templates"
@@ -130,7 +130,7 @@ install(
   FILES_MATCHING PATTERN "*.html"
 )
 
-# Eigener Ordner für die mit dem Plugin ausgelieferten Animationen.
+# Separate folder for the animations shipped with the plugin.
 install(
   DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/animations/"
   DESTINATION "${CMAKE_PROJECT_NAME}/data/animations"
@@ -139,7 +139,7 @@ install(
   FILES_MATCHING PATTERN "*.webp" PATTERN "*.gif" PATTERN "*.png" PATTERN "*.md"
 )
 
-# Beispiel-Prompts für den AI-Import (nur Vorlagen, nicht automatisch aktiv).
+# Example prompts for the AI import (templates only, not active automatically).
 install(
   DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/examples/"
   DESTINATION "${CMAKE_PROJECT_NAME}/data/examples"
@@ -321,10 +321,10 @@ if(ENABLE_QT)
   endif()
 endif()
 
-# Warnstufe 4 für Plugin und Tests. /W3 kommt als Verzeichnis-Option aus
-# compilerconfig und wird pro Target entfernt, sonst meldet cl D9025. OBS-, Qt-
-# und nlohmann-Header werden per <...>-Include eingebunden und bleiben auf W0:
-# deren Warnungen sind nicht in unserem Code zu beheben.
+# Warning level 4 for plugin and tests. /W3 comes as a directory option from
+# compilerconfig and is removed per target, otherwise cl reports D9025. OBS, Qt
+# and nlohmann headers are included via <...> and stay at W0: their warnings
+# cannot be fixed in our code.
 if(MSVC)
   foreach(
     _tb_target

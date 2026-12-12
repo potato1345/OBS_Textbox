@@ -1,10 +1,10 @@
 /*
- * plugin-main.cpp — Haupteinstiegspunkt für das Textbox OBS Studio Plugin (v3).
+ * plugin-main.cpp — main entry point of the Textbox OBS Studio plugin (v3).
  *
- * Zweck:
- *   - Registriert das OBS-Modul (OBS_DECLARE_MODULE, obs_module_load, obs_module_unload).
- *   - Erzeugt und bindet das benutzerdefinierte QDockWidget (TextboxDock) über die
- *     OBS-Frontend-API ein. Das Dock erbt das OBS-Theme nativ (wie das PTZ-Dock).
+ * Purpose:
+ *   - Registers the OBS module (OBS_DECLARE_MODULE, obs_module_load, obs_module_unload).
+ *   - Creates the custom QDockWidget (TextboxDock) and adds it via the
+ *     OBS frontend API. The dock inherits the OBS theme natively (like the PTZ dock).
  */
 
 #include <obs-module.h>
@@ -21,10 +21,10 @@
 #endif
 
 /*
-OBS_DECLARE_MODULE: erzwingt die von libobs verlangten C-Exporte
-(obs_module_set_pointer, obs_module_ver, obs_module_load mit extern "C").
-Ohne diesen Makro findet OBS die DLL zwar, ueberspringt sie aber
-stille (fehlende Exporte).
+OBS_DECLARE_MODULE: provides the C exports libobs requires
+(obs_module_set_pointer, obs_module_ver, obs_module_load with extern "C").
+Without this macro OBS finds the DLL but skips it
+silently (missing exports).
 */
 OBS_DECLARE_MODULE()
 /* UI texts from data/locale/<OBS language>.ini, en-US as fallback. */
@@ -36,24 +36,24 @@ OBS_MODULE_USE_DEFAULT_LOCALE("textbox-studio", "en-US")
 #include <QPointer>
 #include <string>
 
-/* QPointer: wird automatisch null, wenn OBS das Main-Window (Eltern des Docks)
- * zerstört. OBSApp::~OBSApp zerstört das Fenster VOR obs_shutdown ->
- * obs_module_unload; ein rohes delete wäre dann ein Double-Free (AV in
- * qt6widgets, Crash beim Fenster-Schließen). */
+/* QPointer: becomes null automatically when OBS destroys the main window (the dock's
+ * parent). OBSApp::~OBSApp destroys the window BEFORE obs_shutdown ->
+ * obs_module_unload; a raw delete would then be a double free (AV in
+ * qt6widgets, crash when closing the window). */
 static QPointer<TextboxDock> g_textbox_dock;
 #endif /* ENABLE_QT */
 
-/* true solange textbox_frontend_event registriert ist. Abgemeldet wird bei
- * OBS_FRONTEND_EVENT_EXIT (danach setzt OBS die Frontend-API auf null; ein
- * späteres remove in obs_module_unload loggte "Tried to call
+/* true while textbox_frontend_event is registered. It is unregistered on
+ * OBS_FRONTEND_EVENT_EXIT (afterwards OBS sets the frontend API to null; a
+ * later remove in obs_module_unload logged "Tried to call
  * obs_frontend_remove_event_callback with no callbacks!"). */
 static bool g_frontend_cb_added = false;
 #ifdef ENABLE_QT
 
-/* Shutdown-Callback: räumt NUR Plugin-eigene Timer/Callbacks auf.
- * Browser-Sources (Typ browser_source) sind eingebaut und können ohne
- * Plugin weiterlaufen — sie beim Shutdown zu löschen wäre Data-Loss
- * (User-Szene-Quellen gingen bei jedem OBS-Beenden verloren). */
+/* Shutdown callback: cleans up ONLY the plugin's own timers/callbacks.
+ * Browser sources (type browser_source) are built in and keep working without
+ * the plugin — deleting them on shutdown would be data loss
+ * (the user's scene sources would be lost on every OBS exit). */
 static void textbox_frontend_event(obs_frontend_event event, void *)
 {
 	switch (event) {
@@ -61,14 +61,14 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
 		blog(LOG_INFO, "[textbox] Shutdown event received; stopping timers and callbacks");
 		break;
 	case OBS_FRONTEND_EVENT_EXIT:
-		/* OBS iteriert die Callbacks rückwärts — Selbst-Abmelden hier ist sicher. */
+		/* OBS iterates the callbacks backwards — unregistering itself here is safe. */
 		if (g_frontend_cb_added) {
 			g_frontend_cb_added = false;
 			obs_frontend_remove_event_callback(textbox_frontend_event, nullptr);
 		}
 		break;
 	case OBS_FRONTEND_EVENT_THEME_CHANGED:
-		/* Zusaetzlich zum qApp-Palette-Filter; beides wird im Dock gebuendelt. */
+		/* In addition to the qApp palette filter; both are bundled in the dock. */
 		if (g_textbox_dock)
 			g_textbox_dock->schedule_palette_refresh();
 		break;
@@ -81,18 +81,18 @@ static void textbox_frontend_event(obs_frontend_event event, void *)
 #endif /* ENABLE_FRONTEND_API */
 
 /**
- * Initialisiert das Plugin beim Laden durch OBS Studio.
- * Registriert Quellen und Dock-Widgets.
+ * Initializes the plugin when OBS Studio loads it.
+ * Registers sources and dock widgets.
  *
- * @returns true bei erfolgreicher Initialisierung.
+ * @returns true on successful initialization.
  */
 bool obs_module_load(void)
 {
 	blog(LOG_INFO, "[textbox] Plugin loaded (version %s)", PLUGIN_VERSION);
 	tb_set_text_lookup(obs_module_text);
 
-	// Optionale Referenztabelle im Plugin-Data-Verzeichnis via obs_module_file auflösen
-	// (nur wenn der Nutzer dort eine referenz.md ablegt; sonst bleibt der Pfad leer).
+	// Resolve the optional lookup table in the plugin data directory via obs_module_file
+	// (only if the user puts a referenz.md there; otherwise the path stays empty).
 	char *mod_referenz = obs_module_file("referenz.md");
 	if (mod_referenz) {
 		textbox_set_module_referenz_path(mod_referenz);
@@ -105,10 +105,10 @@ bool obs_module_load(void)
 		std::string state_path = cfg_path ? cfg_path : "";
 		bfree(cfg_path);
 
-		/* Parent = Main-Window: Widget gehört zur OBS-Windows-Hierarchie.
-		 * Wie obs-ptz (ptz-controls.cpp): obs_frontend_add_dock_by_id, damit
-		 * OBS das Widget in sein gestyltes DockWidget huellt (Hintergrund und
-		 * Ecken kommen aus dem in OBS gewaehlten Design). */
+		/* Parent = main window: the widget belongs to the OBS window hierarchy.
+		 * Like obs-ptz (ptz-controls.cpp): obs_frontend_add_dock_by_id, so that
+		 * OBS wraps the widget in its styled DockWidget (background and
+		 * corners come from the theme chosen in OBS). */
 		QWidget *mw = static_cast<QWidget *>(obs_frontend_get_main_window());
 		auto *dock_widget = new TextboxDock(state_path, mw);
 
@@ -116,14 +116,14 @@ bool obs_module_load(void)
 			blog(LOG_ERROR, "[textbox] failed to add dock via obs_frontend_add_dock_by_id");
 		else {
 			g_textbox_dock = dock_widget;
-			/* Erster Palette-Durchlauf beim Start (danach live per
+			/* First palette pass at startup (afterwards live via
 			 * ApplicationPaletteChange / OBS_FRONTEND_EVENT_THEME_CHANGED). */
 			dock_widget->schedule_palette_refresh();
 		}
 
 		blog(LOG_INFO, "[textbox] Dock registered");
 	}
-	// Design-Wechsel + Shutdown-Event-Callback
+	// theme change + shutdown event callback
 	obs_frontend_add_event_callback(textbox_frontend_event, nullptr);
 	g_frontend_cb_added = true;
 #endif
@@ -132,32 +132,32 @@ bool obs_module_load(void)
 }
 
 /**
- * Bereinigt Ressourcen beim Entladen des Plugins durch OBS Studio.
+ * Releases resources when OBS Studio unloads the plugin.
  */
 void obs_module_unload(void)
 {
 #if defined(ENABLE_FRONTEND_API) && defined(ENABLE_QT)
-	/* Normalfall: schon bei OBS_FRONTEND_EVENT_EXIT abgemeldet. */
+	/* Normal case: already unregistered on OBS_FRONTEND_EVENT_EXIT. */
 	if (g_frontend_cb_added) {
 		g_frontend_cb_added = false;
 		obs_frontend_remove_event_callback(textbox_frontend_event, nullptr);
 	}
 #endif
 #ifdef ENABLE_FRONTEND_API
-	/* Karten-Sources werden beim Entladen bewusst NICHT entfernt: Browser-Sources
-	 * sind eingebaut und bleiben in der Szene erhalten (kein Datenverlust beim
-	 * Entladen). */
+	/* Card sources are deliberately NOT removed on unload: browser sources
+	 * are built in and stay in the scene (no data loss on
+	 * unload). */
 #ifdef ENABLE_QT
 	g_textbox_dock = nullptr; /* QPointer — OBS-owned, no manual delete */
 #endif
 #endif
-	// Auf aktive Hintergrund-Jobs warten, bevor die DLL entladen wird.
+	// Wait for active background jobs before the DLL is unloaded.
 	tb_jobs::wait_for_active_jobs();
 #ifdef ENABLE_QT
 	/*
-	libobs (32.2.2, in .deps/include/obs-source.h und obs.h verifiziert)
-	deklariert kein obs_unregister_source; registrierte Source-Typen werden
-	analog zu image-source.c und obs-text.cpp durch obs_shutdown() freigegeben.
+	libobs (32.2.2, verified in .deps/include/obs-source.h and obs.h)
+	declares no obs_unregister_source; registered source types are freed by
+	obs_shutdown(), as with image-source.c and obs-text.cpp.
 	*/
 #endif
 	blog(LOG_INFO, "[textbox] Plugin unloaded");

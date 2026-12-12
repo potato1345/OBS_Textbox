@@ -33,7 +33,7 @@ void tb_style_completer_popup(QCompleter *c, QComboBox *native_ref)
 		return;
 	QString qss = tb_palette::popup_qss();
 	if (native_ref) {
-		// Nativer Abstand = Rahmen + padding; popup_qss bringt 1 px Rahmen mit.
+		// Native spacing = frame + padding; popup_qss brings a 1 px frame.
 		const NativeRowMetrics m = tb_native_row_metrics(native_ref);
 		qss += QStringLiteral("QAbstractItemView { padding: %1px %2px; }")
 			       .arg(qMax(0, m.inner_y - 1))
@@ -80,8 +80,8 @@ NativeRowMetrics tb_native_row_metrics(QComboBox *ref)
 	QAbstractItemView *v = ref ? ref->view() : nullptr;
 	if (!v || ref->count() == 0)
 		return m;
-	// Ungezeigt ist die Liste noch nicht gepolisht: ohne Polish fehlen die
-	// Theme-Abstaende (QSS-padding der Liste und der Zeilen).
+	// While not shown the list is not polished yet: without polish the theme spacing is
+	// missing (QSS padding of the list and of the rows).
 	v->ensurePolished();
 	m.height = v->sizeHintForRow(0);
 	QStyleOptionViewItem opt;
@@ -91,11 +91,11 @@ NativeRowMetrics tb_native_row_metrics(QComboBox *ref)
 	opt.features |= QStyleOptionViewItem::HasDisplay;
 	opt.text = ref->itemText(0);
 	const QRect text_rect = v->style()->subElementRect(QStyle::SE_ItemViewItemText, &opt, v);
-	// Der Combo-Delegate (QItemDelegate) setzt den Text zusaetzlich um seinen
-	// Textrand (Fokusrahmen + 1) ein.
+	// The combo delegate (QItemDelegate) additionally insets the text by its text margin
+	// (focus frame + 1).
 	const int text_margin = v->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, v) + 1;
 	m.text_inset = qMax(0, text_rect.left() - opt.rect.left()) + text_margin;
-	// Rahmen + QSS-padding der Liste: Qt legt den Viewport um beide ein.
+	// Frame + QSS padding of the list: Qt insets the viewport by both.
 	if (v->viewport()) {
 		m.inner_x = v->viewport()->x();
 		m.inner_y = v->viewport()->y();
@@ -141,7 +141,7 @@ void BarAlignedCombo::showPopup()
 		return;
 	QRect g = popup->geometry();
 	g.moveLeft(bar.left());
-	// Nur auf Bar-Breite ziehen, wenn der Inhalt nicht breiter ist (kein Abschneiden).
+	// Only stretch to bar width if the content is not wider (no clipping).
 	if (g.width() <= bar.width() + 2)
 		g.setWidth(bar.width());
 	popup->setGeometry(g);

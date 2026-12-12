@@ -1,6 +1,6 @@
 /*
- * textbox-palette.cpp — QSS-Builder und Icon-Einfaerbung aus der OBS-Palette
- * (Rollen siehe textbox-palette.hpp).
+ * textbox-palette.cpp — QSS builder and icon tinting from the OBS palette
+ * (roles see textbox-palette.hpp).
  */
 
 #include "textbox-palette.hpp"
@@ -26,9 +26,9 @@ QString band_qss(const QPalette &p)
 
 QString popup_qss(const QString &scope, const QPalette &p)
 {
-	// Keine ::item-Regeln: Zeilenhoehe, Innenabstand und Markierung kommen aus dem
-	// OBS-Theme, damit die Listen wie native OBS-Drop-downs aussehen (jedes Design,
-	// jede Dichte). Nur Flaeche, Rahmen und Text in den Dock-Rollen.
+	// No ::item rules: row height, padding and selection come from the OBS theme, so the
+	// lists look like native OBS drop-downs (any theme, any density). Only area, frame
+	// and text in the dock roles.
 	const QString v = scope + QStringLiteral("QAbstractItemView");
 	return QStringLiteral("%1 { background-color: %2; color: %3; border: 1px solid %4; outline: 0px; }")
 		.arg(v, css(card_bg(p)), css(item_fg(p)), css(chip_border(p)));
@@ -36,9 +36,9 @@ QString popup_qss(const QString &scope, const QPalette &p)
 
 QString search_popup_qss(const QPalette &p)
 {
-	// Die Zeilen malt SearchReorderView selbst; die Markierung zeichnet dabei der
-	// Style mit der ::item:selected-Regel des Themes, deshalb hier keine ::item-Regel.
-	// padding 0: den Abstand zur Kante setzt die Liste aus dem nativen Combo-Popup.
+	// SearchReorderView paints the rows itself; the style draws the selection with the
+	// theme's ::item:selected rule, hence no ::item rule here. padding 0: the list sets
+	// the distance to the edge from the native combo popup.
 	return QStringLiteral(
 		       "QWidget#tbSearchPopup { background-color: %1; border: 1px solid %2; }"
 		       "QWidget#tbSearchPopup QListView"
@@ -48,8 +48,8 @@ QString search_popup_qss(const QPalette &p)
 
 QString dock_qss(int btn_sz, const QPalette &p)
 {
-	/* Regel: keine Hover-/Click-/Selektions-Farbe. Alle Zustaende
-	 * (hover/pressed/focus/selected) sind farblich identisch zum Normalzustand. */
+	/* Rule: no hover/click/selection color. All states
+	 * (hover/pressed/focus/selected) are identical in color to the normal state. */
 	const QString btn = css(button_bg(p)), btn_fg = css(p.color(QPalette::ButtonText)),
 		      btn_bd = css(button_border(p)), dis_bg = css(button_disabled_bg(p)),
 		      dis_fg = css(button_disabled_fg(p)), base = css(p.color(QPalette::Base)),
@@ -77,26 +77,26 @@ QString dock_qss(int btn_sz, const QPalette &p)
 			      " QListWidget#tbProfileList::item:selected, QListWidget#tbProfileList::item:pressed"
 			      " { background-color: %4; color: %5; }")
 		       .arg(base, text, in_bd, it_bg, it_fg) +
-	       /* Combo-Drop-down-Listen (Schnellprofil, Karten-Combos): Dock-Rollen. */
+	       /* Combo drop-down lists (quick profile, card combos): dock roles. */
 	       popup_qss(QStringLiteral("QComboBox "), p) +
 	       QStringLiteral(
-		       /* Karten-Suche-Sortier-Popup: eigenes Widget-QSS, siehe search_popup_qss(). */
+		       /* Card search sort popup: its own widget QSS, see search_popup_qss(). */
 		       "QScrollBar:vertical { background-color: %1; width: 12px; margin: 0px; }"
 		       "QScrollBar::handle:vertical, QScrollBar::handle:vertical:hover,"
 		       " QScrollBar::handle:vertical:pressed { background-color: %2; border-radius: 4px; min-height: 30px; }"
 		       "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
 		       "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }")
 		       .arg(base, scr_h) +
-	       /* Figma Group 1 (SVG-Grundtruth): Karte = card_bg + Rahmen chip_border.
-		* Header-/Toolbar-Band = band_bg + Rahmen (eigene Widgets ueber/unter dem
-		* Panel, an der Card-Flucht verankert). Header-Band oben, Toolbar-
-		* Band unten mit Aussenradius kBandRadius (Figma ~2.5), Innenkanten eckig.
-		* Panel dazwischen: Fuellung card_bg + Seitenrahmen chip_border malt
-		* CardFramePanel selbst exakt in der Band-Flucht (kein QSS-Rand, sonst
-		* stuenden die Panel-Kanten an der Pane-Breite statt an der Card).
-		* Karten-Item = helle innere Flaeche (inner_frame, randlos). Item-
-		* padding 0 — das Karten-Widget fuellt das Item-Rect exakt (sonst rueckte
-		* das Theme-Item-Padding es 4 px ein und quetschte die Karte vertikal). */
+	       /* Figma Group 1 (SVG ground truth): card = card_bg + frame chip_border.
+	        * Header/toolbar band = band_bg + frame (own widgets above/below the
+	        * panel, anchored to the card alignment). Header band at the top, toolbar
+	        * band at the bottom with outer radius kBandRadius (Figma ~2.5), inner edges square.
+	        * Panel in between: CardFramePanel itself paints the fill card_bg + side frame chip_border
+	        * exactly in the band alignment (no QSS border, otherwise
+	        * the panel edges would sit at the pane width instead of at the card).
+	        * Card item = light inner area (inner_frame, borderless). Item
+	        * padding 0 — the card widget fills the item rect exactly (otherwise
+	        * the theme item padding indented it by 4 px and squeezed the card vertically). */
 	       QStringLiteral(
 		       "QFrame#tbPanel { background: transparent; border: none; border-radius: 0px; }"
 		       "QFrame#tbPanel > QScrollArea, QFrame#tbPanel > QScrollArea > QWidget#qt_scrollarea_viewport"
@@ -106,12 +106,12 @@ QString dock_qss(int btn_sz, const QPalette &p)
 		       " QListWidget#tbCardList::item:selected, QListWidget#tbCardList::item:pressed"
 		       " { background-color: %1; border: none; border-radius: 4px; padding: 0px; margin: 0px; }")
 		       .arg(css(inner_frame(p))) +
-	       /* Header-/Toolbar-Band: siehe band_qss() (auch als eigenes Widget-QSS gesetzt). */
+	       /* Header/toolbar band: see band_qss() (also set as its own widget QSS). */
 	       band_qss(p) +
-	       /* ID-Zeile: „ID"-Chip = solide accent-Fuellung, direkt (Gap 0) an das
-		* ID-Feld (inset_field + accent-Rahmen) angesetzt. tbFlat = randlose Glyphe.
-		* Felder in Section-Frames (tbInset) = inset_field + accent-Rahmen.
-		* Regel: keine Hover-/Pressed-Farbe. */
+	       /* ID row: "ID" chip = solid accent fill, attached directly (gap 0) to the
+	        * ID field (inset_field + accent frame). tbFlat = borderless glyph.
+	        * Fields in section frames (tbInset) = inset_field + accent frame.
+	        * Rule: no hover/pressed color. */
 	       QStringLiteral(
 		       "QFrame#tbIdBar { background: transparent; border: none; }"
 		       "QLabel#tbIdPrefix { background-color: %1; color: %2; border: 1px solid %1;"
@@ -132,9 +132,9 @@ QString dock_qss(int btn_sz, const QPalette &p)
 		       " { background-color: %4; color: %2; border: none; border-radius: 4px;"
 		       " padding: 0px 12px 0px 9px; }")
 		       .arg(css(accent(p)), it_fg, css(inset_field(p)), css(pill_bg(p))) +
-	       /* tbInsetBar = gerahmte Header-Combo-Bar (card_bg + chip_border); tbInBar =
-		* Feld INNERHALB einer Bar (randlos, die Bar ist der Rahmen); tbChip =
-		* gerahmter Aktions-Chip (card_bg + chip_border). */
+	       /* tbInsetBar = framed header combo bar (card_bg + chip_border); tbInBar =
+	        * field INSIDE a bar (borderless, the bar is the frame); tbChip =
+	        * framed action chip (card_bg + chip_border). */
 	       QStringLiteral(
 		       "QFrame[tbInsetBar=\"true\"] { background-color: %1; border: 1px solid %2; border-radius: 4px; }"
 		       "QComboBox[tbInBar=\"true\"], QComboBox[tbInBar=\"true\"]:hover,"
@@ -142,9 +142,9 @@ QString dock_qss(int btn_sz, const QPalette &p)
 		       " QLineEdit[tbInBar=\"true\"], QLineEdit[tbInBar=\"true\"]:hover,"
 		       " QLineEdit[tbInBar=\"true\"]:focus"
 		       " { background: transparent; border: none; }"
-		       /* Header-Combos (Schnellprofil + Karten-Suche) zeigen den
-			* nativen OBS-Combo-Pfeil (Theme-Glyph collapse.svg, Variante Dark/Light
-			* nach Palette) — explizit, damit kein Override ihn verdeckt. */
+		       /* The header combos (quick profile + card search) show the
+		        * native OBS combo arrow (theme glyph collapse.svg, dark/light variant
+		        * by palette) — explicitly, so no override hides it. */
 		       "QComboBox[tbInBar=\"true\"]::drop-down, QComboBox[tbInBar=\"true\"]::drop-down:editable"
 		       " { subcontrol-origin: padding; subcontrol-position: center right; border: none; width: 22px; }"
 		       "QComboBox[tbInBar=\"true\"]::down-arrow, QComboBox[tbInBar=\"true\"]::down-arrow:editable,"
@@ -157,29 +157,29 @@ QString dock_qss(int btn_sz, const QPalette &p)
 		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px;"
 		       " padding: 0px 6px; }"
 		       "QPushButton[tbChip=\"true\"]:disabled { color: %4; }"
-		       /* Die generische QPushButton-Regel setzt min-/max-height =
-			* btn_sz als INHALTS-Hoehe; mit 1 px Rahmen wuerde ein Text-Chip
-			* (Rueckgaengig) 31 statt 29 hoch (SVG y522..551). Chips: Aussenhoehe
-			* = btn_sz, also Inhalt btn_sz - 2 (randloser Profil-Papierkorb: 27 =
-			* Combo-Hoehe in der Bar). */
+		       /* The generic QPushButton rule sets min/max-height =
+		        * btn_sz as the CONTENT height; with a 1 px frame a text chip
+		        * (Undo) would be 31 instead of 29 high (SVG y522..551). Chips: outer height
+		        * = btn_sz, so content btn_sz - 2 (borderless profile trash can: 27 =
+		        * combo height in the bar). */
 		       "QPushButton[tbChip=\"true\"] { min-height: %8px; max-height: %8px; }"
 		       "QPushButton[tbChip=\"true\"][tbFlat=\"true\"], QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:hover,"
 		       " QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:pressed, QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:focus,"
 		       " QPushButton[tbChip=\"true\"][tbFlat=\"true\"]:disabled"
 		       " { background: transparent; border: none; }"
-		       /* Regel-Label-Chip (--zeile-N) = inset_field + accent-Rahmen (wie Wertfeld). */
+		       /* Rule label chip (--zeile-N) = inset_field + accent frame (like the value field). */
 		       "QLineEdit[tbRuleChip=\"true\"], QLineEdit[tbRuleChip=\"true\"]:hover,"
 		       " QLineEdit[tbRuleChip=\"true\"]:focus"
 		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 3px; }"
-		       /* „Zu Szene"/„Leeren" = card_bg + chip_border. */
+		       /* "To scene"/"Clear" = card_bg + chip_border. */
 		       "QPushButton#tbBtnGreen, QPushButton#tbBtnGreen:hover, QPushButton#tbBtnGreen:pressed,"
 		       " QPushButton#tbBtnGreen:focus, QPushButton#tbBtnRed, QPushButton#tbBtnRed:hover,"
 		       " QPushButton#tbBtnRed:pressed, QPushButton#tbBtnRed:focus"
 		       " { background-color: %1; color: %3; border: 1px solid %2; border-radius: 4px; }"
 		       "QToolButton#tbFieldLabel, QToolButton#tbFieldLabel:hover, QToolButton#tbFieldLabel:pressed"
 		       " { background: transparent; border: none; }"
-		       /* tbFieldBar = eigenstaendiges Feld (ID-Feld, Regel-Wert, VORLAGE):
-			* inset_field + accent-Rahmen, Radius 4. ID-Feld links eckig (Chip davor). */
+		       /* tbFieldBar = standalone field (ID field, rule value, TEMPLATE):
+			* inset_field + accent frame, radius 4. ID field square on the left (chip before it). */
 		       "QLineEdit[tbFieldBar=\"true\"], QLineEdit[tbFieldBar=\"true\"]:hover,"
 		       " QLineEdit[tbFieldBar=\"true\"]:focus"
 		       " { background-color: %5; color: %3; border: 1px solid %6; border-radius: 4px; padding: 0px 4px; }"
@@ -190,10 +190,10 @@ QString dock_qss(int btn_sz, const QPalette &p)
 			    QString::number(std::max(0, btn_sz - 2)));
 }
 
-/* Icon-Engine: faerbt die mitgelieferten SVG-Glyphen bei JEDEM Zeichnen in der
- * aktuellen Palette-Farbe (ButtonText; Disabled-Gruppe fuer deaktivierte
- * Buttons). Dadurch folgen Icons in Dock und offenen Dialogen einem
- * Theme-Wechsel ohne Neuaufbau. */
+/* Icon engine: tints the shipped SVG glyphs on EVERY paint with the
+ * current palette color (ButtonText; disabled group for disabled
+ * buttons). This way icons in the dock and open dialogs follow a
+ * theme change without a rebuild. */
 class TintedIconEngine : public QIconEngine {
 public:
 	explicit TintedIconEngine(const QString &path) : path_(path), src_(path) {}

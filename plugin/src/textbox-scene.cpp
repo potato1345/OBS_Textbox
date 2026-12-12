@@ -1,11 +1,11 @@
 /*
- * textbox-scene.cpp — OBS-Szenen-Integration für Textbox-Karten (v3).
+ * textbox-scene.cpp — OBS scene integration for Textbox cards (v3).
  *
- * Zweck:
- *   - Verwaltet OBS-Browserquellen für Textbox-Karten in aktuellen oder allen Szenen.
- *   - Erzeugt die Quellen mit CEF-freundlichen Standardparametern (Breite, Höhe, FPS).
- *   - Fasst nur eigene Quellen an (Browser-Quelle mit Karten-HTML), auch in Gruppen.
- *   - Aktualisiert Karten-Inhalte (HTML/CSS) oder blendet diese bei Leeren/Löschen aus.
+ * Purpose:
+ *   - Manages OBS browser sources for Textbox cards in the current or all scenes.
+ *   - Creates the sources with CEF-friendly default parameters (width, height, FPS).
+ *   - Only touches its own sources (browser source with card HTML), in groups too.
+ *   - Updates card contents (HTML/CSS) or hides them on clear/delete.
  */
 
 #include "textbox-scene.hpp"
@@ -32,7 +32,7 @@ constexpr const char *kBrowserSourceId = "browser_source";
 constexpr int kBrowserCardHeight = 600;
 constexpr int kBrowserFps = 30;
 
-// erkennt OBS-Browser-Sources (Typ "browser_source").
+// Detects OBS browser sources (type "browser_source").
 bool is_browser_source(const obs_source_t *src)
 {
 	if (!src)
@@ -43,8 +43,8 @@ bool is_browser_source(const obs_source_t *src)
 	return id && std::strcmp(id, kBrowserSourceId) == 0;
 }
 
-// Nur Browser-Quellen mit einer Karten-HTML des Plugins gehören dem Plugin;
-// gleichnamige Quellen des Users werden nie verändert oder entfernt.
+// Only browser sources with a card HTML of the plugin belong to the plugin; the user's
+// sources with the same name are never changed or removed.
 bool is_plugin_card_source(obs_source_t *src, const std::string &dir)
 {
 	if (!is_browser_source(src))
@@ -56,9 +56,9 @@ bool is_plugin_card_source(obs_source_t *src, const std::string &dir)
 	return textbox_html::is_card_html_path(file ? file : "", dir);
 }
 
-// Callback für obs_enum_scenes: sammelt Szenen UND Gruppen mit eigener Referenz —
-// Items in Gruppen stehen nicht in der Item-Liste der Elternszene. Die
-// Enumeration hält ihre Referenz nur während des Callbacks.
+// Callback for obs_enum_scenes: collects scenes AND groups with their own reference —
+// items in groups are not in the parent scene's item list. The enumeration holds its
+// reference only during the callback.
 bool collect_scene_cb(void *param, obs_source_t *source)
 {
 	if (obs_scene_t *scene = obs_group_or_scene_from_source(source)) {
@@ -80,8 +80,8 @@ struct CardItem {
 	OBSSceneItemAutoRelease item;
 };
 
-// Alle Items der eigenen Karten-Quelle in allen Szenen und Gruppen, auch
-// mehrere Kopien pro Szene; Items und Szenen mit eigener Referenz.
+// All items of our own card source in all scenes and groups, also several copies per
+// scene; items and scenes with their own reference.
 std::vector<CardItem> find_card_items(const std::string &name, const std::string &dir)
 {
 	struct Ctx {
@@ -111,8 +111,8 @@ std::vector<CardItem> find_card_items(const std::string &name, const std::string
 	return out;
 }
 
-// Ruft fn einmal für die eigene Karten-Quelle auf, wenn sie in einer Szene/Gruppe
-// liegt — Quellnamen sind eindeutig, alle Kopien teilen dieselbe Quelle.
+// Calls fn once for our own card source if it lies in a scene/group — source names are
+// unique, all copies share the same source.
 template<typename Fn> void with_placed_card_source(const std::string &name, Fn &&fn)
 {
 	const std::vector<CardItem> items = find_card_items(name, textbox_html::cards_dir());
@@ -120,8 +120,8 @@ template<typename Fn> void with_placed_card_source(const std::string &name, Fn &
 		fn(obs_sceneitem_get_source(items.front().item));
 }
 
-// Ältere Quellen ohne "Listen for events" selbst-heilen, sonst bleibt der
-// Live-Push (javascript_event) ein No-Op. obs_source_update lädt die Quelle neu.
+// Self-heal older sources without "Listen for events", otherwise the live push
+// (javascript_event) stays a no-op. obs_source_update reloads the source.
 void ensure_events_listen(obs_source_t *src, const std::string &name)
 {
 	OBSDataAutoRelease sd = obs_source_get_settings(src);
@@ -134,8 +134,8 @@ void ensure_events_listen(obs_source_t *src, const std::string &name)
 
 } // namespace
 
-// Frühere Versionen kannten ein eigenes v1-Namenspräfix; es ist identisch mit
-// dem heutigen Namen, ein zweiter Lookup findet daher nichts Neues.
+// Earlier versions had their own v1 name prefix; it is identical to today's name, so a
+// second lookup finds nothing new.
 std::string source_name(const std::string &card_id)
 {
 	return "Textbox " + card_id;
@@ -150,19 +150,19 @@ OBSDataAutoRelease make_settings(const std::string &local_file)
 	obs_data_set_int(settings, "width", kTextboxCardWidth);
 	obs_data_set_int(settings, "height", kBrowserCardHeight);
 	obs_data_set_int(settings, "fps", kBrowserFps);
-	// "Listen for events" — ohne dieses Setting ist der
-	// javascript_event-Proc ein No-Op und Live-Pushes erreichen den Render nie.
+	// "Listen for events" — without this setting the javascript_event proc is a no-op and
+	// live pushes never reach the render.
 	obs_data_set_bool(settings, "events_listen", true);
-	// WICHTIG: kein "shutdown"-Setting setzen — obs-browser interpretiert
-	// shutdown:true als "CEF-Source angehalten" → schwarze Box.
-	// Default (nicht gesetzt / false) = Source startet und rendert.
+	// IMPORTANT: do not set a "shutdown" setting — obs-browser interprets shutdown:true
+	// as "CEF source paused" → black box. Default (not set / false) = the source starts
+	// and renders.
 
 	return settings;
 }
 
-// legt die Karten-Browser-Source in der aktiven Szene an oder updated sie live.
-// make_visible: nur der explizite "Zu Szene"-Klick blendet ein vorhandenes Item ein;
-// sonst bleibt die Sichtbarkeit des Users unangetastet (neu angelegte Items sind sichtbar).
+// Creates the card browser source in the active scene or updates it live. make_visible:
+// only the explicit "To scene" click shows an existing item; otherwise the user's
+// visibility stays untouched (newly created items are visible).
 bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &settings, bool make_visible)
 {
 #ifdef ENABLE_FRONTEND_API
@@ -179,8 +179,8 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 	const std::string name = source_name(card.id);
 	const std::string dir = textbox_html::cards_dir();
 	const char *scene_name = obs_source_get_name(scene_src);
-	// Rekursiv: ein Item in einer Gruppe der Szene zählt als vorhanden, sonst
-	// käme eine zweite Kopie daneben.
+	// Recursive: an item in a group of the scene counts as present, otherwise a second
+	// copy would be added next to it.
 	if (obs_sceneitem_t *item = obs_scene_find_source_recursive(scene, name.c_str())) {
 		obs_source_t *src = obs_sceneitem_get_source(item);
 		if (!is_plugin_card_source(src, dir)) {
@@ -188,8 +188,8 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 			     name.c_str(), scene_name ? scene_name : "");
 			return false;
 		}
-		// Nur bei explizitem "Zu Szene" einblenden — vom User ausgeblendete Items
-		// bleiben bei automatischen Pfaden ausgeblendet.
+		// Only show on an explicit "To scene" — items hidden by the user stay hidden on
+		// automatic paths.
 		if (make_visible)
 			obs_sceneitem_set_visible(item, true);
 		ensure_events_listen(src, name);
@@ -205,9 +205,9 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 	if (textbox_html::write_card(card, html_path, settings))
 		tb_log("HTML written: " + html_path);
 
-	// Liegt die Quelle schon in einer anderen Szene, dieselbe Quelle hinzufügen:
-	// ein zweites obs_source_create bekäme den Namen "Textbox X 2", den das
-	// Plugin nie wiederfindet.
+	// If the source already lies in another scene, add the same source: a second
+	// obs_source_create would get the name "Textbox X 2", which the plugin never finds
+	// again.
 	OBSSourceAutoRelease src = obs_get_source_by_name(name.c_str());
 	const bool reused = src != nullptr;
 	if (src && !is_plugin_card_source(src, dir)) {
@@ -226,11 +226,11 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 	obs_sceneitem_t *item = obs_scene_add(scene, src);
 	if (!item)
 		return false;
-	// Crash-/Disk-Restores liefern Items mit enabled=false; ein neu gesendetes Item
-	// soll sichtbar sein.
+	// Crash/disk restores deliver items with enabled=false; a newly sent item should be
+	// visible.
 	obs_sceneitem_set_visible(item, true);
-	// Eine frisch erzeugte Browser-Quelle meldet 0x0, bis CEF das erste Frame
-	// rendert — dann die konfigurierte Größe zum Zentrieren nehmen.
+	// A freshly created browser source reports 0x0 until CEF renders the first frame —
+	// then use the configured size for centering.
 	std::uint32_t w = obs_source_get_width(src);
 	std::uint32_t h = obs_source_get_height(src);
 	if (w == 0 || h == 0) {
@@ -259,7 +259,7 @@ bool send_to_current_scene(const TextboxCard &card, const TextboxSettings &setti
 #endif
 }
 
-// updated bzw. cleared die Karte in allen Szenen, in denen ihre Source existiert.
+// Updates or clears the card in all scenes where its source exists.
 void update_everywhere(const TextboxCard &card, bool clear, const TextboxSettings &settings)
 {
 	TextboxCard disk_card = card;
@@ -267,8 +267,8 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 		disk_card.zeile1.clear();
 		disk_card.zeile2.clear();
 		disk_card.zeile3.clear();
-		// rows mit-leeren — effective_rows() bevorzugt rows, sonst behält
-		// die Disk-HTML den Text und zeigt ihn nach jedem Reload wieder.
+		// Clear rows too — effective_rows() prefers rows, otherwise the disk HTML keeps
+		// the text and shows it again after every reload.
 		disk_card.rows.clear();
 	}
 
@@ -282,10 +282,10 @@ void update_everywhere(const TextboxCard &card, bool clear, const TextboxSetting
 				[&](obs_source_t *src) { textbox_html::push_update(src, card, clear, settings, dir); });
 }
 
-// pushed Kartendaten (CSS-Vars + Event) in alle Szenen mit der Source.
+// Pushes card data (CSS vars + event) into all scenes with the source.
 void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings)
 {
-	// Text-/Farbänderungen live ohne Reload in allen Szenen pushen.
+	// Push text/color changes live into all scenes without a reload.
 	const std::string name = source_name(card.id);
 	const std::string dir = textbox_html::cards_dir();
 	with_placed_card_source(name, [&](obs_source_t *src) {
@@ -295,8 +295,8 @@ void push_all_scenes(const TextboxCard &card, const TextboxSettings &settings)
 	});
 }
 
-// Wie push_all_scenes, aber ohne events_listen-Heal: läuft bei jedem Tastendruck,
-// und der Heal würde die Browser-Quelle per obs_source_update neu laden.
+// Like push_all_scenes, but without the events_listen heal: runs on every keystroke, and
+// the heal would reload the browser source via obs_source_update.
 void push_live(const TextboxCard &card, const TextboxSettings &settings)
 {
 	const std::string dir = textbox_html::cards_dir();
@@ -304,7 +304,7 @@ void push_live(const TextboxCard &card, const TextboxSettings &settings)
 				[&](obs_source_t *src) { textbox_html::push_update(src, card, false, settings, dir); });
 }
 
-// triggert Reload der Browser-Sources in allen Szenen (neu injiziertes HTML).
+// Triggers a reload of the browser sources in all scenes (newly injected HTML).
 void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 {
 	std::string html_path;
@@ -319,16 +319,16 @@ void reload_everywhere(const TextboxCard &card, const TextboxSettings &settings)
 		if (textbox_html::reload_browser_source(src))
 			++reloaded;
 	});
-	// Karten ohne Szenen-Quelle (nie "Zu Szene") bekommen nur die HTML-Datei —
-	// kein "0 Browser-Quelle(n)"-Eintrag im OBS-Log (sieht wie ein
-	// Startup-Fehler aus: Reload vor dem Laden der Szenensammlung).
+	// Cards without a scene source (never "To scene") only get the HTML file — no "0
+	// browser source(s)" entry in the OBS log (it looks like a startup error: reload
+	// before the scene collection is loaded).
 	blog(reloaded > 0 ? LOG_INFO : LOG_DEBUG, "[textbox] Template reload for '%s': %d browser source(s)",
 	     name.c_str(), reloaded);
 }
 
 namespace {
 
-// Platzierung eines Items (Szene, Transform, Crop, Sichtbarkeit, Ebene) sichern.
+// Save the placement of an item (scene, transform, crop, visibility, layer).
 SourcePlacement capture_placement(obs_scene_t *scene, obs_sceneitem_t *item)
 {
 	SourcePlacement p;
@@ -360,16 +360,16 @@ SourcePlacement capture_placement(obs_scene_t *scene, obs_sceneitem_t *item)
 
 } // namespace
 
-// entfernt die Karten-Source aus allen Szenen; liefert die bisherigen Platzierungen
-// zurück (für Undo — die Quelle kann damit an Ort und Stelle neu angelegt werden).
+// Removes the card source from all scenes; returns the previous placements (for undo —
+// the source can then be recreated in place).
 std::vector<SourcePlacement> remove_everywhere(const std::string &card_id)
 {
 	const std::string name = source_name(card_id);
 	blog(LOG_INFO, "[textbox] Removing source '%s' from all scenes", name.c_str());
 
-	// Erst alle Platzierungen sichern, dann entfernen: jedes Entfernen verschiebt
-	// die Ebenen-Indizes weiterer Kopien in derselben Szene. Die eigenen Item-Refs
-	// (find_card_items) halten die Items bis nach dem Entfernen gültig.
+	// Save all placements first, then remove: every removal shifts the layer indices of
+	// further copies in the same scene. Our own item refs (find_card_items) keep the
+	// items valid until after the removal.
 	std::vector<CardItem> items = find_card_items(name, textbox_html::cards_dir());
 	std::vector<SourcePlacement> placements;
 	placements.reserve(items.size());
@@ -380,7 +380,7 @@ std::vector<SourcePlacement> remove_everywhere(const std::string &card_id)
 	return placements;
 }
 
-// legt die Karten-Source in den gesicherten Szenen mit gesicherter Platzierung neu an.
+// Recreates the card source in the saved scenes with the saved placement.
 int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 		   const std::vector<SourcePlacement> &placements, bool replace_existing)
 {
@@ -392,15 +392,15 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 	if (textbox_html::write_card(card, html_path, settings))
 		tb_log("HTML written: " + html_path);
 
-	// Vorhandene (verwaiste) eigene Quelle gleichen Namens wiederverwenden statt
-	// Duplikat; eine fremde Quelle dieses Namens bleibt unangetastet.
+	// Reuse an existing (orphaned) own source with the same name instead of a duplicate;
+	// a foreign source with this name stays untouched.
 	OBSSourceAutoRelease src = obs_get_source_by_name(name.c_str());
 	if (src && !is_plugin_card_source(src, dir))
 		return 0;
 	if (!src) {
 		src = obs_source_create(kBrowserSourceId, name.c_str(), make_settings(html_path), nullptr);
 	} else if (!html_path.empty()) {
-		// Wiederverwendet beim Umbenennen-Fallback: auf die HTML dieser Karte zeigen.
+		// Reused in the rename fallback: point it at this card's HTML.
 		OBSDataAutoRelease sd = obs_source_get_settings(src);
 		const char *cur = sd ? obs_data_get_string(sd, "local_file") : "";
 		if (html_path != (cur ? cur : "")) {
@@ -412,10 +412,10 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 	if (!src)
 		return 0;
 
-	// Nur Szenen überspringen, in denen die Quelle schon VOR dem Wiederherstellen
-	// lag — mehrere gesicherte Kopien derselben Szene kommen alle zurück.
-	// Beim Umbenennen-Fallback ist die vorhandene Quelle ein Überbleibsel: dessen
-	// Item in einer Zielszene muss weichen, sonst ginge die Kopie der Karte verloren.
+	// Only skip scenes where the source already was BEFORE the restore — several saved
+	// copies in the same scene all come back. In the rename fallback the existing source
+	// is a leftover: its item in a target scene has to go, otherwise the card's copy
+	// would be lost.
 	std::set<std::string> target_scenes;
 	for (const SourcePlacement &p : placements)
 		target_scenes.insert(p.scene_name);
@@ -431,8 +431,8 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 		}
 		already.insert(scene_name);
 	}
-	// Pro Szene aufsteigend nach Ebene einfügen, dann stimmen die gesicherten
-	// Indizes auch bei mehreren Kopien.
+	// Insert per scene in ascending layer order, then the saved indices are right even
+	// with several copies.
 	std::vector<SourcePlacement> sorted = placements;
 	std::stable_sort(sorted.begin(), sorted.end(), [](const SourcePlacement &a, const SourcePlacement &b) {
 		return a.scene_name != b.scene_name ? a.scene_name < b.scene_name : a.order < b.order;
@@ -442,7 +442,7 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 	for (const SourcePlacement &p : sorted) {
 		if (already.count(p.scene_name))
 			continue;
-		// Szene oder Gruppe: obs_get_scene_by_name findet keine Gruppen.
+		// Scene or group: obs_get_scene_by_name does not find groups.
 		OBSSourceAutoRelease scene_src = obs_get_source_by_name(p.scene_name.c_str());
 		obs_scene_t *scene = scene_src ? obs_group_or_scene_from_source(scene_src) : nullptr;
 		if (!scene)
@@ -463,7 +463,7 @@ int restore_source(const TextboxCard &card, const TextboxSettings &settings,
 	return restored;
 }
 
-// benennt die vorhandene Karten-Source um (Szenen-Items samt Transform/Filtern bleiben).
+// Renames the existing card source (scene items keep their transform/filters).
 bool rename_source(const std::string &old_id, const TextboxCard &card, const TextboxSettings &settings)
 {
 	const std::string old_name = source_name(old_id);
@@ -484,13 +484,13 @@ bool rename_source(const std::string &old_id, const TextboxCard &card, const Tex
 	if (!html_path.empty()) {
 		OBSDataAutoRelease upd = obs_data_create();
 		obs_data_set_string(upd, "local_file", html_path.c_str());
-		obs_source_update(src, upd); // lädt die neue Datei (Browser-Reload)
+		obs_source_update(src, upd); // loads the new file (browser reload)
 	}
 	blog(LOG_INFO, "[textbox] Renamed source '%s' to '%s' (scene items kept)", old_name.c_str(), new_name.c_str());
 	return true;
 }
 
-// true, wenn die eigene Karten-Source in irgendeiner Szene oder Gruppe liegt.
+// true if our own card source lies in any scene or group.
 bool source_exists(const std::string &card_id)
 {
 	return !find_card_items(source_name(card_id), textbox_html::cards_dir()).empty();

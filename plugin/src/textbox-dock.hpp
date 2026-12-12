@@ -1,12 +1,12 @@
 /*
- * textbox-dock.hpp — Haupt-Bedienpanel (Qt QFrame) für Textbox in OBS Studio (v3).
+ * textbox-dock.hpp — main control panel (Qt QFrame) for Textbox in OBS Studio (v3).
  *
- * Zweck:
- *   - Definiert die TextboxDock-Klasse als QFrame (derives from QFrame like
+ * Purpose:
+ *   - Defines the TextboxDock class as a QFrame (derives from QFrame like
  *     PTZControls in obs-ptz; no OBSDock intermediate class).
  *   - Object name "OBSDock" set for theme matching.
- *   - Ermöglicht das Bearbeiten, Senden, Leeren und Löschen von Textbox-Karten.
- *   - Integriert Import-Dialoge (Google Forms, Datei, AI), Profilverwaltung und Einstellungen.
+ *   - Allows editing, sending, clearing and deleting Textbox cards.
+ *   - Integrates the import dialogs (Google Forms, file, AI), profile management and settings.
  */
 
 #pragma once
@@ -71,12 +71,12 @@ class CardRowBuilder;
 }
 
 /**
- * CardListWidget — Kartenliste des Docks.
+ * CardListWidget — card list of the dock.
  *
- * Überschreibt nur das Mausrad (gibt es gedeckelt und animiert an die
- * scrollende Dock-ScrollArea weiter) und klemmt die viewportSizeHint-Breite
- * auf die Viewport-Breite. Kein Drag-Reorder: sortiert wird nur über die
- * Kartensuche (SearchReorderView).
+ * Only overrides the mouse wheel (passes it on, capped and animated, to the
+ * scrolling dock ScrollArea) and clamps the viewportSizeHint width
+ * to the viewport width. No drag reorder: sorting only happens via the
+ * card search (SearchReorderView).
  */
 class CardListWidget : public QListWidget {
 	Q_OBJECT
@@ -84,10 +84,9 @@ public:
 	explicit CardListWidget(QWidget *parent = nullptr) : QListWidget(parent) {}
 	void set_viewport_margins(int l, int t, int r, int b) { setViewportMargins(l, t, r, b); }
 
-	// Ausgeklappte Karten-Inhalte duerfen via viewportSizeHint die
-	// ScrollArea-Viewport-Breite nicht permanent aufblaehen (Collapse setzt sie
-	// nicht zurueck). Breite wird auf die Viewport-Breite geklemmt;
-	// Hoehe bleibt unveraendert.
+	// Expanded card contents must not permanently inflate the ScrollArea viewport width
+	// via viewportSizeHint (collapse does not reset it). The width is clamped to the
+	// viewport width; the height stays unchanged.
 	QSize viewportSizeHint() const override
 	{
 		QSize s = QListWidget::viewportSizeHint();
@@ -106,9 +105,9 @@ private:
 };
 
 /**
- * Haupt-UI-Panel des Plugins, eingebettet als QFrame in OBS Studio.
- * Leitet direkt von QFrame ab (wie PTZControls in obs-ptz).
- * setObjectName("OBSDock"), damit das OBS-Theme es erkennt und malt.
+ * Main UI panel of the plugin, embedded as a QFrame in OBS Studio.
+ * Derives directly from QFrame (like PTZControls in obs-ptz).
+ * setObjectName("OBSDock") so the OBS theme recognizes and paints it.
  */
 class TextboxDock : public QFrame {
 	Q_OBJECT
@@ -117,35 +116,35 @@ public:
 	explicit TextboxDock(const std::string &state_path, QWidget *parent = nullptr);
 	~TextboxDock() override;
 
-	// Start-Heal (einmal bei FINISHED_LOADING / nach Sammlungswechsel): Karten-HTML
-	// neu schreiben und vorhandene Browser-Quellen neu laden. Angelegt wird nur eine
-	// Quelle, die laut Szenen-Record in dieser Sammlung lag und jetzt fehlt.
+	// Startup heal (once on FINISHED_LOADING / after a collection change): rewrite the
+	// card HTML and reload existing browser sources. A source is only created if the
+	// scene record says it was in this collection and it is now missing.
 	void ensure_card_sources();
 
-	// Szenen-Record der Karte aus dem tatsaechlichen Stand der geladenen Sammlung
-	// (nur waehrend die Sammlung geladen ist; siehe textbox-state.hpp).
+	// Scene record of the card from the actual state of the loaded collection (only while
+	// the collection is loaded; see textbox-state.hpp).
 	void record_card_scenes(const std::string &card_id);
-	// Klappzustaende in ui-state.json festhalten (nach jeder Umschaltung), damit sie
-	// einen OBS-Neustart ueberleben.
+	// Persist the collapse states in ui-state.json (after every toggle) so they survive
+	// an OBS restart.
 	void save_collapse_state();
-	// Umbenannte Karte behaelt ihre Klappzustaende.
+	// A renamed card keeps its collapse states.
 	void rename_collapse_state(const std::string &old_id, const std::string &new_id);
 
-	// Shutdown (OBS_FRONTEND_EVENT_EXIT / Destruktor): offene Debounce-Änderungen
-	// sofort speichern — sonst gingen die letzten 150 ms Bearbeitung verloren.
+	// Shutdown (OBS_FRONTEND_EVENT_EXIT / destructor): save pending debounce changes
+	// immediately — otherwise the last 150 ms of editing would be lost.
 	void flush_pending_save();
-	// Frontend-Event-Callback (Heal, Sammlungswechsel, Exit) anmelden.
+	// Register the frontend event callback (heal, collection change, exit).
 	void register_frontend_callbacks();
-	// Frontend-Event-Callback genau einmal abmelden, solange die Frontend-API
-	// noch lebt (bei EXIT); spätere Aufrufe sind No-Ops.
+	// Unregister the frontend event callback exactly once while the frontend API is still
+	// alive (on EXIT); later calls are no-ops.
 	void remove_frontend_callback();
-	// Start-Warnung (beschädigter Zustand) nach FINISHED_LOADING erneut anzeigen.
+	// Show the startup warning (damaged state) again after FINISHED_LOADING.
 	void show_startup_warning();
 
 public slots:
-	/* Dock + offene Dialoge nach OBS-Palette-Wechsel neu einfaerben. */
+	/* Re-tint the dock + open dialogs after an OBS palette change. */
 	void refreshTheme();
-	/* Buendelt Palette-/Theme-Events zu einem Refresh im naechsten Event-Loop. */
+	/* Bundles palette/theme events into one refresh in the next event loop. */
 	void schedule_palette_refresh();
 
 protected:
@@ -153,15 +152,14 @@ protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-	// Baut die Kartenzeilen (textbox-card-row.cpp) und braucht dafuer den Dock-Zustand.
+	// Builds the card rows (textbox-card-row.cpp) and needs the dock state for that.
 	friend class tb::ui::CardRowBuilder;
 #ifdef ENABLE_FRONTEND_API
-	// Frontend-Event-Callback (C-Signatur fuer obs_frontend_add_event_callback)
-	// pflegt frontend_loaded_ und removed_placements_.
+	// Frontend event callback (C signature for obs_frontend_add_event_callback) maintains
+	// frontend_loaded_ and removed_placements_.
 	friend void textbox_self_heal_event(enum obs_frontend_event event, void *data);
 #endif
-	// Aufbau im Konstruktor, in dieser Reihenfolge (Widget- und Fokus-Reihenfolge
-	// haengen daran).
+	// Building in the constructor, in this order (widget and focus order depend on it).
 	struct ToolbarButtons {
 		QPushButton *add = nullptr;
 		QPushButton *undo = nullptr;
@@ -177,89 +175,90 @@ private:
 	ToolbarButtons build_toolbar_band(QVBoxLayout *root_layout, QFrame *content);
 	void wire_undo(QPushButton *tool_undo);
 	void wire_header_signals();
-	// Zustand laden; beschaedigte Datei sichern und auf .bak / Standardkarten ausweichen.
+	// Load the state; back up a damaged file and fall back to .bak / default cards.
 	void load_state_with_recovery();
-	// Undo-Button an den Undo-Zustand angleichen.
+	// Bring the undo button in line with the undo state.
 	void sync_undo_button();
-	// Vorher-Stand fuer einstufiges Undo sichern und den Undo-Button aktivieren.
+	// Save the before state for single-step undo and enable the undo button.
 	void capture_undo_snapshot();
-	// Karte fuer das HTML-Neuschreiben vormerken und das verzoegerte Speichern starten.
+	// Mark a card for HTML rewriting and start the delayed save.
 	void mark_card_dirty_and_schedule(const std::string &card_id);
-	// Durchsucht state_.cards nach der ID; nullptr bei Nichtfund (mutable access).
+	// Searches state_.cards for the ID; nullptr if not found (mutable access).
 	TextboxCard *find_card_mut(const std::string &id);
-	// Baut die komplette Qt-Widget-Zeile für eine Karte (ID-Bar, Zeilen, CSS-Regeln, Profil, Aktionen)
-	// und fügt sie als QListWidgetItem in tbCardList_ ein (row < 0: ans Ende). Gibt das Item zurück.
+	// Builds the complete Qt widget row for a card (ID bar, rows, CSS rules, profile, actions) and
+	// inserts it as a QListWidgetItem into tbCardList_ (row < 0: at the end). Returns the item.
 	QListWidgetItem *create_row_item(const TextboxCard &card, int row = -1);
-	// Item-Hoehe eines Karten-Widgets an dessen aktuellen sizeHint angleichen
-	// (ausgeloest von QEvent::LayoutRequest des Karten-Widgets, gebuendelt).
+	// Match the item height of a card widget to its current sizeHint (triggered by the
+	// card widget's QEvent::LayoutRequest, batched).
 	void schedule_item_resync(QWidget *card_widget);
 	void sync_item_height(QWidget *card_widget);
-	// Entfernt alle Zeilen-Widgets und baut sie aus state_.cards neu auf.
+	// Removes all row widgets and rebuilds them from state_.cards.
 	void rebuild_rows();
-	// Kompletter Neuaufbau (Undo, Loeschen) ohne Scroll-Sprung: Fokus aus den
-	// Karten nehmen und die dock_scroll_-Position ueber den Rebuild halten.
+	// Full rebuild (undo, delete) without a scroll jump: take the focus out of the cards
+	// and keep the dock_scroll_ position across the rebuild.
 	void rebuild_rows_keep_scroll();
-	// PTZ rechnet seine Button-Groesse erst nach dem Theme-Polish
-	// (QDockWidget font-size) im showEvent neu — im Konstruktor ist der
-	// App-Font noch ungepolisht (30px). Diese Methode rechnet tb_icon_sz am
-	// gepolishten Font, resize alle IconSquareButtons/Combos/Edits und baut
-	// die Karten neu. Laeuft ueber schedule_layout_pass(); refreshTheme ruft sie direkt.
+	// PTZ recomputes its button size only after the theme polish (QDockWidget font-size)
+	// in showEvent — in the constructor the app font is not polished yet (30px). This
+	// method computes tb_icon_sz from the polished font, resizes all
+	// IconSquareButtons/combos/edits and rebuilds the cards. Runs via
+	// schedule_layout_pass(); refreshTheme calls it directly.
 	void refresh_icon_sizes();
-	// EIN gebuendelter Layout-Durchlauf im naechsten Event-Loop (Icon-Groessen,
-	// Card-Flucht, gedeckelte Namensbreiten). Ausgeloest von Show/Resize, Font-/
-	// Style-/Polish-/Bildschirmwechsel und Show/Resize der OBS-Referenzknoepfe —
-	// statt fester Nachmess-Timer, die auf langsamen Starts zu frueh kamen.
+	// ONE batched layout pass in the next event loop (icon sizes, card alignment, capped
+	// name widths). Triggered by show/resize, font/style/polish/screen changes and
+	// show/resize of the OBS reference buttons — instead of fixed re-measure timers,
+	// which came too early on slow starts.
 	void schedule_layout_pass();
 	bool layout_pass_pending_ = false;
-	void apply_top_row_margins();   // Top-Row-Margins/Combo-Breite nach finaler Groesse
-	void position_profil_del_btn(); // Figma Group 1: Papierkorb als Overlay rechts in der Profil-Combo
-	void rebuild_deferred(const std::string &card_id); // Collapse/Add/Delete: Karte neu (naechster Event-Loop)
-	void rebuild_card(const std::string &card_id);     // nur diese Karte neu bauen, Scroll halten
-	// Kartenliste an die Reihenfolge in state_.cards angleichen; baut nur die
-	// verschobenen Karten neu (Such-Popup-Drag: ein Neuaufbau aller Karten fror
-	// das Dock sekundenlang ein, der Cursor blieb so lange die Hand).
+	void apply_top_row_margins();   // top row margins/combo width after the final size
+	void position_profil_del_btn(); // Figma Group 1: trash can as an overlay on the right of the profile combo
+	void rebuild_deferred(const std::string &card_id); // collapse/add/delete: rebuild the card (next event loop)
+	void rebuild_card(const std::string &card_id);     // rebuild only this card, keep the scroll
+	// Match the card list to the order in state_.cards; only rebuilds the moved cards
+	// (search popup drag: rebuilding all cards froze the dock for seconds, and the cursor
+	// stayed the hand that long).
 	void apply_card_order();
-	// Kartenliste: Mindesthoehe = Summe der Item-Hoehen (Qt-6.8-Scroll-Workaround,
-	// dock_scroll_ scrollt nur darueber). Nach JEDER Item-Hoehen-Aenderung rufen.
+	// Card list: minimum height = sum of the item heights (Qt 6.8 scroll workaround,
+	// dock_scroll_ only scrolls via that). Call after EVERY item height change.
 	void update_card_list_height();
-	// Karten-Suche: Zeilen des Such-Popups nach dem aktuellen Suchtext ein-/ausblenden.
+	// Card search: show/hide the rows of the search popup according to the current search
+	// text.
 	void apply_search_filter();
-	// Karten-Suche: Eintragstext einer Karte (eine Regel fuer alle Pfade: id + zeile3).
+	// Card search: entry text of a card (one rule for all paths: id + zeile3).
 	void update_search_entry(const std::string &card_id);
-	// Such-Popup schliessen (Dock versteckt/abgedockt/verschoben, OBS inaktiv).
+	// Close the search popup (dock hidden/undocked/moved, OBS inactive).
 	void hide_search_popup(const char *why);
 	bool dock_signals_connected_ = false;
 	int m_icon_sz_applied = -1;
 
 protected:
 	void showEvent(QShowEvent *event) override;
-	void hideEvent(QHideEvent *event) override; // Such-Popup mit dem Dock schliessen
-	// PTZ recalct seine Groesse in resizeEvent — der Dock-Resize occurs erst
-	// nach Theme/Font-Anwendung, also fangt er die vergroesserte Schrift.
+	void hideEvent(QHideEvent *event) override; // close the search popup together with the dock
+	// PTZ recomputes its size in resizeEvent — the dock resize only happens after the
+	// theme/font is applied, so it catches the enlarged font.
 	void resizeEvent(QResizeEvent *event) override;
 	void changeEvent(QEvent *event) override;
 	bool event(QEvent *event) override;
-	// Aktualisiert die beiden Top-Combos (Schnellprofile + Kartensuche).
+	// Updates the two top combos (quick profiles + card search).
 	void refresh_top_row();
-	// Aktiviert/deaktiviert den Löschen-Button des Schnellprofil-Combos.
+	// Enables/disables the delete button of the quick profile combo.
 	void sync_profil_del_state();
-	// Wendet ein Schnellprofil an (setzt Karten + Zustand + live-Sync).
+	// Applies a quick profile (sets cards + state + live sync).
 	void apply_quick_profile(const std::string &name);
-	// Hebt eine Kartenzeile kurz farblich hervor (scrollt zu ihr).
+	// Briefly highlights a card row (scrolls to it).
 	void flash_row(const std::string &card_id);
-	// Karte hinzufügen, Import-/Einstellungs-/Profil-Dialoge öffnen.
+	// Add a card, open the import/settings/profile dialogs.
 	void on_add_card();
 
 	void on_open_import_dialog();
-	// Datenarchiv (textbox-import-dialog.cpp): eine Methode je Seite und je Job.
+	// Data archive (textbox-import-dialog.cpp): one method per page and per job.
 	struct ImportDialogUi;
 	void build_import_url_page(QDialog &dlg, QVBoxLayout *page_url, ImportDialogUi &ui);
 	void build_import_file_page(QDialog &dlg, QVBoxLayout *page_file, ImportDialogUi &ui);
 	void build_import_ai_page(QDialog &dlg, QVBoxLayout *page_ai, ImportDialogUi &ui);
-	// Einreichungs-/Kopfdaten-Ansicht (geteilte Lambdas der URL-Seite).
+	// Submission/header data view (shared lambdas of the URL page).
 	void make_import_service_views(ImportDialogUi &ui);
 	void wire_import_services(QDialog &dlg, const ImportDialogUi &ui);
-	// Erfolg/Fehler eines URL- oder Datei-Imports im UI-Thread anzeigen.
+	// Show the success/error of a URL or file import in the UI thread.
 	void make_import_handlers(ImportDialogUi &ui);
 	void wire_import_ai(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_ai_job(const ImportDialogUi &ui, const std::string &file_utf8, const std::string &api_key,
@@ -270,45 +269,46 @@ protected:
 				  const std::filesystem::path &token_path, const std::string &form_id);
 	void wire_import_url(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_url_job(const ImportDialogUi &ui, const std::string &url, const std::string &secret);
-	// Zeilen eines Imports auf die Karten anwenden (Undo-Snapshot, Speichern, Szenen, Rebuild).
+	// Apply the rows of an import to the cards (undo snapshot, save, scenes, rebuild).
 	bool apply_import_lines(const std::vector<ImportEntry> &lines, const ImportPlacement &placement);
-	// Dialog schließen und den Import danach anwenden (Erfolgsmeldung im Dock).
+	// Close the dialog and apply the import afterwards (success message in the dock).
 	void apply_after_close(QDialog &dlg, const std::vector<ImportEntry> &lines, const ImportPlacement &placement,
 			       const QString &done_msg);
 	void wire_import_file(QDialog &dlg, const ImportDialogUi &ui);
 	void start_import_file_job(const ImportDialogUi &ui, const std::filesystem::path &path,
 				   const QString &source_basename);
-	// Schnell-Profile-Bedienung (Speichern/Übernehmen/Löschen) als Panel
-	// für den Tab „Profile“ im Einstellungen-Fenster; Meldungen gehen an status_lbl.
+	// Quick profile controls (save/apply/delete) as a panel for the "Profiles" tab in the
+	// settings window; messages go to status_lbl.
 	QWidget *build_quick_profiles_panel(QLabel *status_lbl);
 	void on_backup_state();
-	// Stellt einen JSON-Backup aus file_name wieder her (Hintergrund-Thread).
+	// Restores a JSON backup from file_name (background thread).
 	void restore_state_from_file(const QString &file_name);
 	void on_open_settings_dialog();
-	// Einstellungen-Fenster (textbox-settings-dialog.cpp): ein Builder je Tab.
+	// Settings window (textbox-settings-dialog.cpp): one builder per tab.
 	struct SettingsDialogUi;
 	void build_settings_general_tab(QDialog &dlg, QVBoxLayout *page_general, SettingsDialogUi &ui);
 	void build_settings_templates_tab(QDialog &dlg, QVBoxLayout *page_templates);
 	void build_settings_ai_tab(QDialog &dlg, QVBoxLayout *page_ai, const TextboxSettings &def_settings,
 				   SettingsDialogUi &ui);
 	void build_settings_backup_tab(QDialog &dlg, QVBoxLayout *page_backup, QLabel *status_lbl);
-	// Footer (Standardwerte/Speichern) und Datei-Picker der Pfadfelder; liefert „Speichern“.
+	// Footer (defaults/save) and file pickers of the path fields; returns "Save".
 	QPushButton *build_settings_footer(QDialog &dlg, QVBoxLayout *root, const SettingsDialogUi &ui,
 					   const TextboxSettings &def_settings);
 	void on_open_templates_folder();
 	void on_copy_template_from_classic();
-	// Spiegelt die template_id aller Karten in die Edit-Felder (nach externer Änderung).
+	// Mirrors the template_id of all cards into the edit fields (after an external
+	// change).
 	void refresh_templates_ui();
-	// Setzt template_id auf einer Karte, löst write_card + Browser-Reload aus.
+	// Sets template_id on a card, triggers write_card + browser reload.
 	void apply_template_id(const std::string &card_id, const std::string &template_id);
-	// Synchronisiert live: alte IDs entfernen, neue/aktualisierte pushen (nach Schnellprofil/Restore).
+	// Syncs live: remove old IDs, push new/updated ones (after quick profile/restore).
 	void sync_all_cards_live(const std::vector<std::string> &previous_ids);
-	// Setzt die kurze Statustext-Zeile unterhalb des Scrollbereichs (Auto-Dismiss per Timer).
+	// Sets the short status text row below the scroll area (auto-dismiss via timer).
 	void set_dock_status(const QString &msg, bool is_error = false);
-	// Serialisiert state_ als JSON nach state_path_ + schreibt dirty Card-HTMLs.
+	// Serializes state_ as JSON to state_path_ + writes dirty card HTMLs.
 	void save_state();
 
-	/* Ui4: Icon laden, live in Palette-Farbe eingefaerbt (leeres QIcon ohne Icon-Dir). */
+	/* Ui4: load an icon, tinted live in the palette color (empty QIcon without an icon dir). */
 	QIcon palette_icon(const char *name) const;
 	bool palette_refresh_pending_ = false;
 
@@ -316,60 +316,61 @@ protected:
 	QString icon_dir_;
 	TextboxState state_;
 	QComboBox *profil_select_ = nullptr;
-	QWidget *tb_top_row_ = nullptr; // Top-Leiste fuer symmetrische Rand-Margins
-	QFrame *panel_ = nullptr;       // Kartenflaeche (CardFramePanel) in der Card-Flucht
-	QFrame *header_bar_ = nullptr;  // Figma Group 1: gemeinsamer Header-Container (Profil + Suche)
+	QWidget *tb_top_row_ = nullptr; // top bar for symmetric edge margins
+	QFrame *panel_ = nullptr;       // card area (CardFramePanel) in the card alignment
+	QFrame *header_bar_ = nullptr;  // Figma Group 1: shared header container (profile + search)
 	QPushButton *profil_del_btn_ = nullptr;
 	SearchCombo *card_search_ = nullptr;
 	SearchPopup *search_popup_ = nullptr;
 	CardListWidget *tbCardList_ = nullptr;
 	QScrollArea *dock_scroll_ = nullptr;
 	QLabel *dock_status_lbl_ = nullptr;
-	QPushButton *dock_status_close_ = nullptr; // Fehlermeldung per Hand schließen
-	QTimer *dock_status_timer_ = nullptr;      // Auto-dismiss der Statusmeldung
-	// Kooperatives Abbruch-Flag für laufende Hintergrund-Threads beim Schließen des Docks.
+	QPushButton *dock_status_close_ = nullptr; // close the error message by hand
+	QTimer *dock_status_timer_ = nullptr;      // auto-dismiss of the status message
+	// Cooperative cancel flag for running background threads when the dock closes.
 	std::shared_ptr<std::atomic<bool>> cancel_ = std::make_shared<std::atomic<bool>>(false);
-	// Letzter Speicherfehler (leer = zuletzt erfolgreich); Log nur bei Wechsel.
+	// Last save error (empty = last save succeeded); log only on change.
 	std::string last_save_error_;
 	bool frontend_cb_added_ = false;
 	QString startup_warning_;
-	// Abbruch-Flag der Jobs des zuletzt geöffneten Import-Dialogs.
+	// Cancel flag of the jobs of the most recently opened import dialog.
 	std::shared_ptr<std::atomic<bool>> import_job_cancel_;
-	// Ergebnis-Ziel der Worker-Threads (statt QPointer-Lesen im Worker).
+	// Result target of the worker threads (instead of reading a QPointer in the worker).
 	std::shared_ptr<tb_jobs::GuiTarget> gui_target_ = std::make_shared<tb_jobs::GuiTarget>(this);
-	// Collapse-Zustände pro Karte, überleben rebuild_rows und (über ui-state.json,
-	// Key "cardCollapse") auch Neustarts
-	// (Spezifische-Regeln-Pill default ausgeklappt, Generelle default eingeklappt).
+	// Collapse states per card, survive rebuild_rows and (via ui-state.json, key
+	// "cardCollapse") restarts too (specific rules pill expanded by default, general
+	// collapsed by default).
 	QHash<QString, bool> m_rows_collapsed;
 	QHash<QString, bool> m_css_collapsed;
-	// Stil-Bereich (Chevron in der ID-Zeile) pro Karte — ueberlebt
-	// rebuild_rows (sonst klappte jede Section-Umschaltung ihn wieder auf).
+	// Style area (chevron in the ID row) per card — survives rebuild_rows (otherwise
+	// every section toggle expanded it again).
 	QHash<QString, bool> m_style_collapsed;
 
-	// Per Abschnitt geteilte Breite des linken Feldes (Drag-Strich).
+	// Width of the left field shared per section (drag bar).
 	int m_split_rows_px = -1;
 	int m_split_css_px = -1;
-	// Karten, deren GENERELLE-Namensbreite bei noch unsichtbarer Liste (Start mit
-	// gespeichert ausgeklapptem Abschnitt) gedeckelt wurde: die Listenbreite war
-	// noch nicht final, nach dem ersten Layout einmal neu bauen.
+	// Cards whose GENERAL name width was capped while the list was still invisible (start
+	// with a section saved as expanded): the list width was not final yet, rebuild once
+	// after the first layout.
 	QSet<QString> m_css_width_stale;
 	void refresh_stale_css_widths();
 
-	// Debounce-Timer (150 ms) fuer save_state(); Kind des Scroll-Inhalts, daher QPointer.
+	// Debounce timer (150 ms) for save_state(); child of the scroll content, hence a
+	// QPointer.
 	QPointer<QTimer> save_timer_;
-	QPointer<QPushButton> undo_btn_; // Enabled-Zustand folgt state_.undo_available()
-	// Karten-IDs, deren HTML beim naechsten save_state() neu geschrieben wird.
+	QPointer<QPushButton> undo_btn_; // enabled state follows state_.undo_available()
+	// Card IDs whose HTML is rewritten on the next save_state().
 	std::vector<std::string> dirty_cards_;
-	// Platzierungen geloeschter/entfernter Karten-Quellen (Karten-ID -> Szene/Transform/...).
-	// Undo/Restore legt eine Quelle nur dann neu an, wenn die Karte vorher eine hatte —
-	// und zwar dort, wo sie war (nicht zentriert in der aktuellen Szene).
+	// Placements of deleted/removed card sources (card ID -> scene/transform/...).
+	// Undo/restore only recreates a source if the card had one before — and exactly where it
+	// was (not centered in the current scene).
 	std::map<std::string, std::vector<textbox_scene::SourcePlacement>> removed_placements_;
-	// true, sobald OBS_FRONTEND_EVENT_FINISHED_LOADING kam (Szenensammlung geladen).
+	// true once OBS_FRONTEND_EVENT_FINISHED_LOADING arrived (scene collection loaded).
 	bool frontend_loaded_ = false;
 
-	// Szenen-Records: nur zwischen "Sammlung fertig geladen" und "Sammlung wird
-	// entladen" aktiv. Beim Entladen entfernt OBS alle Items; das ist keine
-	// Entscheidung des Nutzers und darf keinen Record loeschen.
+	// Scene records: only active between "collection finished loading" and "collection is
+	// being unloaded". On unload OBS removes all items; that is not the user's decision
+	// and must not delete any record.
 	void record_all_card_scenes();
 	void recreate_missing_source(const TextboxCard &card, const std::string &collection);
 	void start_scene_tracking();

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <!-- TEXTBOX_TEMPLATE: badge.html
-     Pill-Badge-Vorlage: Horizontale abgerundete Pill (border-radius: 999px),
-     zentriert nahe des unteren Canvas-Rands. Zwei kleine runde Akzent-Punkte
-     (corner_a / corner_b) an den Enden der Pill. Gleiche Token-Semantik und
-     Live-Push-Unterstützung wie standard.html. -->
+     Pill badge template: horizontal rounded pill (border-radius: 999px),
+     centered near the bottom edge of the canvas. Two small round accent dots
+     (corner_a / corner_b) at the ends of the pill. Same token semantics and
+     live push support as standard.html. -->
 <html lang="de">
 <head>
 <meta charset="UTF-8">
@@ -44,17 +44,17 @@
         display: inline-flex;
         align-items: center;
         gap: 14px;
-        /* Vertikales Padding + min-height statt fester Höhe: einzeilig liegt der
-           Text exakt wie bisher mittig in 56px, umgebrochen wächst die Pill nach
-           oben (bottom-verankert). */
+        /* Vertical padding + min-height instead of a fixed height: on one line the
+           text sits exactly centered in 56px as before; when wrapped the pill grows
+           upwards (anchored at the bottom). */
         padding: 6px 28px;
         min-height: 56px;
         border-radius: 999px;
         background: var(--tb-bg-color);
         border: 1px solid var(--tb-border-color);
         box-sizing: border-box;
-        /* max-content statt nowrap: bei left:50% sähe das Shrink-to-fit nur die
-           halbe Quellbreite und bräche zu früh um. */
+        /* max-content instead of nowrap: with left:50% shrink-to-fit would only see
+           half the source width and wrap too early. */
         width: max-content;
         max-width: min(var(--tb-max-width, 90vw), 90vw);
     }
@@ -128,7 +128,7 @@
 </div>
 <div class="anim-wrapper" id="anim-wrapper" style="display: none;"></div>
 <script>
-    // Auto-verbirgt die ganze Pill, wenn zeile1 leer ist; Live-Push via CustomEvent.
+    // Auto-hides the whole pill when zeile1 is empty; live push via CustomEvent.
     (function () {
         let currentAnimFile = '';
         function updatePill() {
@@ -179,7 +179,7 @@
         updatePill();
         setInterval(updatePill, 150);
 
-        // Live-Push vom Plugin (javascript_event -> CustomEvent), ohne Reload.
+        // Live push from the plugin (javascript_event -> CustomEvent), without reload.
         window.addEventListener('textbox_card_update', function (ev) {
             const d = ev.detail;
             if (!d) return;
@@ -213,8 +213,8 @@
 </script>
 
 <!-- textbox-html:begin
-     Fallback-Html fuer den "Keine Vorlage"-Renderpfad:
-     Entspricht der Pill-Badge-Ansicht oben.
+     Fallback HTML for the "no template" render path:
+     matches the pill badge view above.
 <div class="pill" style="position:absolute;bottom:60px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:14px;padding:0 28px;height:56px;border-radius:999px;background:var(--tb-bg-color);border:1px solid rgba(255,255,255,0.28);box-sizing:border-box;white-space:nowrap;max-width:90vw;">
   <div class="dot" style="width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--dot-color-a);"></div>
   <div class="text-group" style="display:flex;align-items:baseline;gap:10px;color:var(--tb-text-color);min-width:0;">

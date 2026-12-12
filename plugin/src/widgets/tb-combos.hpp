@@ -1,6 +1,6 @@
 /*
- * tb-combos.hpp — Combo-Popups buendig an der sichtbaren Bar und in voller
- * Eintragsbreite; Completer-Popups in den Dock-Farben.
+ * tb-combos.hpp — combo popups flush with the visible bar and at full
+ * entry width; completer popups in the dock colors.
  */
 
 #pragma once
@@ -17,25 +17,25 @@ class QWidget;
 
 namespace tb::ui {
 
-/* Die Header-Combos sitzen randlos (tbInBar) in einer gerahmten
- * tbInsetBar, die per QSS-Rahmen 1 px eingerueckt ist. Popups richten sich an
- * der SICHTBAREN Bar aus (x/Breite), sonst stuende der Popup-Rand 1 px versetzt. */
+/* The header combos sit borderless (tbInBar) in a framed
+ * tbInsetBar that is inset by 1 px via its QSS frame. Popups align to
+ * the VISIBLE bar (x/width), otherwise the popup edge would be 1 px off. */
 QRect tb_inset_bar_global_rect(const QWidget *combo);
 
 struct NativeRowMetrics;
 NativeRowMetrics tb_native_row_metrics(QComboBox *ref);
 
-/* QCompleter-Popups sind parentlose Top-Level-Listen (Qt setzt sie in
- * setPopup auf parent = nullptr) und erben das Dock-QSS daher nicht — sie
- * bekommen dieselben Popup-Rollen als eigenes Stylesheet. Mit native_ref sitzen
- * ihre Zeilen wie im nativen Drop-down dieser Combo (Hoehe, Abstaende). */
+/* QCompleter popups are parentless top-level lists (Qt sets them to
+ * parent = nullptr in setPopup) and therefore do not inherit the dock QSS — they
+ * get the same popup roles as their own stylesheet. With native_ref their
+ * rows sit like in this combo's native drop-down (height, spacing). */
 void tb_style_completer_popup(QCompleter *c, QComboBox *native_ref = nullptr);
 
-/* Zeilenmasse eines nativ (vom OBS-Theme) gestylten Combo-Popups: Zeilenhoehe,
- * Text-Einzug in der Zeile und Abstand der Zeilen zur Aussenkante der Liste
- * (Rahmen + padding). Das selbst gemalte Karten-Suche-Popup uebernimmt sie,
- * damit seine Zeilen wie native Drop-down-Zeilen sitzen (jede Dichte). Alles 0,
- * wenn ref keine Eintraege hat. */
+/* Row metrics of a combo popup styled natively (by the OBS theme): row height,
+ * text indent within the row and distance of the rows to the outer edge of the list
+ * (frame + padding). The self-painted card search popup adopts them so
+ * its rows sit like native drop-down rows (any density). All 0
+ * if ref has no entries. */
 struct NativeRowMetrics {
 	int height = 0;
 	int text_inset = 0;
@@ -43,9 +43,9 @@ struct NativeRowMetrics {
 	int inner_y = 0;
 };
 
-/* Zeilen einer Completer-Liste wie im nativen Drop-down von ref: Hoehe und
- * Text-Einzug von dort, Flaeche/Markierung malt der Style mit den ::item-Regeln
- * des OBS-Themes. */
+/* Rows of a completer list as in ref's native drop-down: height and
+ * text indent from there, area/selection are painted by the style with the ::item rules
+ * of the OBS theme. */
 class NativeRowDelegate : public QStyledItemDelegate {
 public:
 	NativeRowDelegate(QComboBox *ref, QObject *parent);
@@ -56,12 +56,12 @@ private:
 	QPointer<QComboBox> ref_;
 };
 
-/* Schmale Combos mit fester Breite (Typ der CSS-Regel, ~55 px): Qt bemisst die
- * Popup-Breite nach der Textbreite, ohne Item-Padding/-Margin aus Theme- und
- * Popup-QSS — die Eintraege wurden zu "T…t"/"…" elidiert. Beim Einblenden wird
- * der Popup-Container auf die tatsaechliche Item-Breite (Delegate-sizeHint inkl.
- * QSS-Box) plus Rahmen/Padding verbreitert, links buendig an der Combo und
- * innerhalb des Bildschirms. Nur Geometrie, keine Farben. */
+/* Narrow combos with a fixed width (type of the CSS rule, ~55 px): Qt sizes the
+ * popup width by the text width, without item padding/margin from the theme and
+ * popup QSS — the entries were elided to "T…t"/"…". When shown, the
+ * popup container is widened to the actual item width (delegate sizeHint incl.
+ * QSS box) plus frame/padding, left-aligned with the combo and
+ * within the screen. Geometry only, no colors. */
 class TbComboPopupFit : public QObject {
 public:
 	explicit TbComboPopupFit(QComboBox *combo);
@@ -73,7 +73,7 @@ private:
 	QPointer<QComboBox> combo_;
 };
 
-/* Schnellprofil-Combo: natives QComboBox-Popup, danach buendig an die Bar. */
+/* Quick profile combo: native QComboBox popup, then flush with the bar. */
 class BarAlignedCombo : public QComboBox {
 public:
 	explicit BarAlignedCombo(QWidget *parent = nullptr) : QComboBox(parent) {}

@@ -1,10 +1,10 @@
 /*
- * test-textbox-state.cpp — Unit-Tests für TextboxState (v3).
+ * test-textbox-state.cpp — unit tests for TextboxState (v3).
  *
- * Zweck:
- *   - Verifiziert Laden, Speichern, Backup-Wiederherstellung und JSON-Serialisierung von Zuständen.
- *   - Prüft Kartenoperationen (Hinzufügen, Entfernen, ID-Eindeutigkeit).
- *   - Prüft das Laden alter Dateien (Farbprofile, Animations-Ordner) samt Migration.
+ * Purpose:
+ *   - Verifies loading, saving, backup restore and JSON serialization of states.
+ *   - Checks card operations (add, remove, ID uniqueness).
+ *   - Checks loading old files (color profiles, animations folder) including migration.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -56,7 +56,7 @@ int main()
 {
 	const std::filesystem::path temp_dir = make_temp_dir();
 
-	// 1. save->load Roundtrip (inkl. Umlaut in zeile3, z. B. "Übermorgen 1")
+	// 1. save->load round trip (incl. umlaut in zeile3, e.g. "Übermorgen 1")
 	{
 		const std::string path = (temp_dir / "roundtrip.json").u8string();
 		TextboxState s1;
@@ -85,7 +85,8 @@ int main()
 			  s2.cards[0].box_color == c.box_color && s2.cards[0].box_opacity == c.box_opacity;
 		check(ok, "1. save->load Roundtrip inkl. Umlaut in zeile3", save_err + " " + load_err);
 
-		// 1b. optionales Feld "cleared": alte Dateien (ohne Feld) -> false; true überlebt Roundtrip
+		// 1b. optional field "cleared": old files (without the field) -> false; true survives the
+		// round trip
 		const bool old_default = load_err.empty() && s2.cards.size() == 1 && !s2.cards[0].cleared;
 		std::string raw;
 		{
@@ -105,7 +106,7 @@ int main()
 		      save_err2 + " " + load_err3);
 	}
 
-	// 2. load() auf nicht existierender Datei -> leerer State, Rückgabe ""
+	// 2. load() on a non-existent file -> empty state, returns ""
 	{
 		const std::string path = (temp_dir / "does_not_exist.json").u8string();
 		TextboxState s;
@@ -115,7 +116,7 @@ int main()
 		      "2. load() auf nicht existierender Datei liefert leeren State und \"\"", err);
 	}
 
-	// 3. load() mit kaputtem JSON -> leerer State, Rückgabe != ""
+	// 3. load() with broken JSON -> empty state, returns != ""
 	{
 		const std::filesystem::path fs_path = temp_dir / "broken.json";
 		{
@@ -128,7 +129,7 @@ int main()
 		      "3. load() mit kaputtem JSON liefert leeren State und Fehler-String", err);
 	}
 
-	// 4. unknown Feld im JSON wird ignoriert, bekannte bleiben erhalten
+	// 4. unknown field in the JSON is ignored, known ones are kept
 	{
 		const std::filesystem::path fs_path = temp_dir / "unknown_fields.json";
 		{
@@ -159,13 +160,13 @@ int main()
 			  s.cards[0].zeile1 == "100" && s.cards[0].zeile2 == "1-4" &&
 			  s.cards[0].zeile3 == "Lobet den Herrn";
 		check(ok, "4. unknown Felder im JSON werden ignoriert, bekannte bleiben erhalten", err);
-		// F1-Migration: Legacy-String "OBS Dark" im alten JSON -> kanonischer neuer Name
+		// F1 migration: legacy string "OBS Dark" in the old JSON -> canonical new name
 		check(s.cards.size() == 1 && s.cards[0].profile == "Karte Dunkel",
 		      "4b. F1 Legacy-Migration: Karten-Profil -> kanonischer Name", s.cards[0].profile);
 		check(s.active_profile.empty(), "4c. active_profile ohne Key: kein Schnell-Profil aktiv");
 	}
 
-	// 5. 3 Karten anlegen (Box-Id-Regel): box1, box2, box3; box1 löschen; neu anlegen -> box4
+	// 5. Create 3 cards (box ID rule): box1, box2, box3; delete box1; create new -> box4
 	{
 		TextboxState s;
 		const std::string id1 = s.add_card().id;
@@ -178,7 +179,7 @@ int main()
 		check(ok, "5. Box-Id-Regel: box1..box3, box1 löschen, neu -> box4");
 	}
 
-	// 6. next_id überlebt save/load (auch wenn letzte Karte gelöscht wurde)
+	// 6. next_id survives save/load (even if the last card was deleted)
 	{
 		const std::string path = (temp_dir / "next_id.json").u8string();
 		TextboxState s1;
@@ -195,7 +196,7 @@ int main()
 		check(ok, "6. next_id überlebt save/load", save_err + " " + load_err);
 	}
 
-	// 7. textbox_profiles(): genau 6 Profile, Namen + 2 Farben stimmen
+	// 7. textbox_profiles(): exactly 6 profiles, names + 2 colors match
 	{
 		const auto &profiles = textbox_profiles();
 		bool ok = (profiles.size() == 6) &&
@@ -211,7 +212,7 @@ int main()
 			   profiles[4].box_color == "#3d2a20") &&
 			  (profiles[5].name == "Karte Kontrast" && profiles[5].text_color == "#ffffff" &&
 			   profiles[5].box_color == "#222222");
-		// F1: erweiterte Felder haben Karten-Defaults
+		// F1: extended fields have card defaults
 		for (const auto &p : profiles)
 			ok = ok && p.corner_a == "#fce647" && p.corner_b == "#fce647" && p.corner_op_a == 255 &&
 			     p.corner_op_b == 255 && p.text_opacity == 255 && p.box_opacity == 255 &&
@@ -219,7 +220,7 @@ int main()
 		check(ok, "7. textbox_profiles(): genau 6 Profile \"Karte …\" mit exakten Farben und Ecken-Defaults");
 	}
 
-	// 8. profile_by_name("nicht da") -> nullptr (+ bekannter Name wird gefunden)
+	// 8. profile_by_name("nicht da") -> nullptr (+ a known name is found)
 	{
 		const TextboxProfile *missing = profile_by_name("nicht da");
 		const TextboxProfile *hc = profile_by_name("Karte Kontrast");
@@ -228,7 +229,7 @@ int main()
 		check(ok, "8. profile_by_name(\"nicht da\") -> nullptr");
 	}
 
-	// 9. TextboxState::find() für vorhandene und nicht vorhandene IDs
+	// 9. TextboxState::find() for existing and non-existing IDs
 	{
 		TextboxState s;
 		s.add_card().zeile3 = "Erster Eintrag";
@@ -239,7 +240,7 @@ int main()
 		check(ok, "9. TextboxState::find() liefert Zeiger bzw. nullptr");
 	}
 
-	// 10. load() auf leerer Datei (0 Bytes) -> leerer State, Rückgabe ""
+	// 10. load() on an empty file (0 bytes) -> empty state, returns ""
 	{
 		const std::filesystem::path fs_path = temp_dir / "empty.json";
 		{
@@ -252,7 +253,7 @@ int main()
 		      "10. load() auf leerer Datei liefert leeren State und \"\"", err);
 	}
 
-	// 11. Ui2/M2b Roundtrip: Card mit nicht-default Corner-Werten + rainbow_corners=true
+	// 11. Ui2/M2b round trip: card with non-default corner values + rainbow_corners=true
 	{
 		const std::string path = (temp_dir / "roundtrip_m2b.json").u8string();
 		TextboxState s1;
@@ -291,7 +292,7 @@ int main()
 		      save_err + " " + load_err);
 	}
 
-	// 12. Ui2/M2b Alte-Datei-Test: JSON ohne die neuen Felder -> Defaults (#fce647, 255/255, false)
+	// 12. Ui2/M2b old file test: JSON without the new fields -> defaults (#fce647, 255/255, false)
 	{
 		const std::filesystem::path fs_path = temp_dir / "legacy_no_corners.json";
 		{
@@ -329,7 +330,7 @@ int main()
 		      err);
 	}
 
-	// 13. (M4 #8) Backup-Roundtrip: State anlegen (cards + quick_profiles + settings) -> serialisieren -> deserialisieren -> == (nlohmann ==)
+	// 13. (M4 #8) Backup round trip: create state (cards + quick_profiles + settings) -> serialize -> deserialize -> == (nlohmann ==)
 	{
 		const std::string backup_path = (temp_dir / "backup_m4.json").u8string();
 		TextboxState s1;
@@ -363,7 +364,7 @@ int main()
 		      save_err + " " + restore_err);
 	}
 
-	// 14. (M4 #9) Schnellprofil-Roundtrip: quick_profiles +{ name, cards } -> serialisieren -> laden -> apply ersetzt cards komplett
+	// 14. (M4 #9) quick profile round trip: quick_profiles +{ name, cards } -> serialize -> load -> apply replaces cards completely
 	{
 		const std::string path = (temp_dir / "quick_profiles_m4.json").u8string();
 		TextboxState s1;
@@ -374,7 +375,7 @@ int main()
 		c1.profile = "Karte Wald";
 		s1.save_quick_profile("So 19.10.");
 
-		// Jetzt aktuellen State verändern (andere Karten)
+		// Now change the current state (different cards)
 		s1.cards[0].zeile1 = "999";
 		s1.cards[0].zeile3 = "Geändert";
 		s1.add_card().zeile3 = "Zusatzkarte";
@@ -398,7 +399,8 @@ int main()
 		      save_err + " " + load_err);
 	}
 
-	// 15. (M4 #10) Backward-Compat: JSON OHNE die drei neuen Top-Level-Keys -> lädt sauber mit Defaults, alte cards unverändert
+	// 15. (M4 #10) Backward compat: JSON WITHOUT the three new top-level keys -> loads cleanly with defaults, old
+	// cards unchanged
 	{
 		const std::filesystem::path fs_path = temp_dir / "legacy_m3_state.json";
 		{
@@ -433,7 +435,8 @@ int main()
 			  s.cards[0].zeile1 == "175" && s.cards[0].zeile3 == "Abschluss!" && s.active_profile.empty() &&
 			  s.settings == default_settings && s.quick_profiles.empty();
 
-		// Zusätzlich: kaputtes Backup bei restore_backup verändert bestehenden State NICHT
+		// Additionally: a broken backup in restore_backup does NOT change the existing
+		// state
 		const std::string restore_err = s.restore_backup((temp_dir / "broken.json").u8string());
 		ok = ok && !restore_err.empty() && s.cards.size() == 1 && s.cards[0].zeile1 == "175";
 
@@ -441,7 +444,8 @@ int main()
 		      err);
 	}
 
-	// 16. (M5 #11) Anim-Roundtrip + Settings-Roundtrip: Karte mit allen 5 Anim-Feldern + Settings mit 5 neuen Feldern -> save -> load -> ==
+	// 16. (M5 #11) Anim round trip + settings round trip: card with all 5 anim fields + settings with 5 new fields ->
+	// save -> load -> ==
 	{
 		const std::string path = (temp_dir / "roundtrip_m5_anim.json").u8string();
 		TextboxState s1;
@@ -477,7 +481,8 @@ int main()
 		      save_err + " " + load_err);
 	}
 
-	// 17. (M5 #12) M5 Backward-Compat: State-JSON OHNE Anim-Felder und Settings OHNE die 5 neuen Keys -> Defaults
+	// 17. (M5 #12) M5 backward compat: state JSON WITHOUT anim fields and settings WITHOUT the 5 new keys ->
+	// defaults
 	{
 		const std::filesystem::path fs_path = temp_dir / "legacy_m4_no_anim.json";
 		{
@@ -524,8 +529,8 @@ int main()
 		check(ok, "17. M5 Backward-Compat: fehlende Anim-Felder und Settings-Keys erhalten Defaults", err);
 	}
 
-	// 22. Lookup: Custom vor Standard (materialisierte Profile
-	// sind die Wahrheit; Standard nur Fallback), Custom gefunden, unbekannt -> nullptr
+	// 22. Lookup: custom before standard (materialized profiles are the truth; standard
+	// only as fallback), custom found, unknown -> nullptr
 	{
 		const std::vector<TextboxProfile> custom = {
 			{"Karte Dunkel", "#111111", "#222222"},
@@ -542,7 +547,7 @@ int main()
 			(miss == nullptr);
 		check(ok, "22. M6-B2/IMP-H5 Lookup: Custom vor Standard, Custom wird gefunden, Unbekannt -> nullptr");
 
-		// F1: Legacy-Aliase funktionieren in Lookup und profile_by_name (case-insensitive)
+		// F1: legacy aliases work in lookup and profile_by_name (case-insensitive)
 		const TextboxProfile *alias1 = profile_by_name("OBS Dark");
 		const TextboxProfile *alias2 = profile_by_name("high contrast");
 		const TextboxProfile *alias3 = textbox_profile_lookup("Forest Green", custom);
@@ -553,7 +558,7 @@ int main()
 		check(alias3 != nullptr && alias3->name == "Karte Wald",
 		      "22d. F1 Alias lookup(\"Forest Green\") -> Karte Wald");
 
-		// 22g: Animations-CSS-Regeln mappen auf Kartenfelder.
+		// 22g: animation CSS rules map to card fields.
 		TextboxCard ac;
 		ac.style = {{"--anim-show", "1", "bool"},
 			    {"--anim-file", "spin.gif", "file"},
@@ -565,8 +570,8 @@ int main()
 			      ac.anim_y == 40,
 		      "22g. IMP-H6 Anim-Regeln (--anim-show/file/scale/x/y) mappen auf Felder");
 
-		// 22h: Bruch-Scales via parse_double (--anim-scale 2.5, --box-scale 0.75);
-		// parse_int truncierte 0.75 zu 0 und ließ box_scale damit auf default 1.
+		// 22h: fractional scales via parse_double (--anim-scale 2.5, --box-scale 0.75);
+		// parse_int truncated 0.75 to 0 and so left box_scale at the default 1.
 		TextboxCard bc;
 		bc.style = {{"--anim-scale", "2.5", "enum"},
 			    {"--box-scale", "0.75", "enum"},
@@ -577,12 +582,12 @@ int main()
 		      "22h. Bruch-Scale-Regeln (--anim-scale 2.5, --box-scale 0.75) + box-x/y");
 	}
 
-	// 25. (F1) profile_apply schreibt alle Kartenfelder; 2-Feld-Profil -> Defaults; operator== vergleicht Ecken
+	// 25. (F1) profile_apply writes all card fields; 2-field profile -> defaults; operator== compares corners
 	{
 		TextboxCard card;
 		const TextboxProfile ext{"P", "#112233", "#445566", "#ff0000", "#00ff00", 10, 20, 200, 150, true};
 		profile_apply(ext, card);
-		card.profile = ext.name; // wie im Dock-Handler: Profilname separat gesetzt
+		card.profile = ext.name; // as in the dock handler: profile name set separately
 		const bool apply_ok = card.profile == "P" && card.text_color == "#112233" &&
 				      card.box_color == "#445566" && card.corner_color_a == "#ff0000" &&
 				      card.corner_color_b == "#00ff00" && card.corner_opacity_a == 10 &&
@@ -604,7 +609,7 @@ int main()
 		      "25. F1 profile_apply: alle Felder, Legacy-Reset auf Defaults, operator== incl. Ecken");
 	}
 
-	// 27. Alt-State mit Farbprofil-Name als active_profile
+	// 27. Old state with a color profile name as active_profile
 	{
 		const std::filesystem::path fs_path = temp_dir / "legacy_f1_active.json";
 		{
@@ -640,7 +645,7 @@ int main()
 					  s2.cards[0].template_id == "rounded" && s2.quick_profiles.size() == 1 &&
 					  s2.quick_profiles[0].cards[0].template_id == "rounded" && !(c == c_diff);
 
-		// Alt-State ohne template_id -> "" (classic)
+		// Old state without template_id -> "" (classic)
 		TextboxState s_legacy;
 		const std::string leg_err = s_legacy.load((temp_dir / "legacy_m4_no_anim.json").u8string());
 		const bool legacy_ok = leg_err.empty() && s_legacy.cards.size() == 1 &&
@@ -651,7 +656,8 @@ int main()
 		      err + " " + leg_err);
 	}
 
-	// 29. settings.kopf_fields JSON-Roundtrip, operator== und Backward-Compat + leere Default-Form-ID
+	// 29. settings.kopf_fields JSON round trip, operator== and backward compat + empty default form
+	// ID
 	{
 		const std::string path = (temp_dir / "roundtrip_x4_kopf_fields.json").u8string();
 		TextboxState s1;
@@ -678,7 +684,7 @@ int main()
 		      save_err + " " + load_err + " " + leg_err);
 	}
 
-	// 30. tb_event_log: ISO-Zeitstempel, Append und >1-MB-Trim auf <= 400 Zeilen
+	// 30. tb_event_log: ISO timestamp, append and >1 MB trim to <= 400 lines
 	{
 		const std::filesystem::path log_dir = temp_dir / "event_log_test";
 		tb_event_log(log_dir, "Erste Meldung");
@@ -702,7 +708,7 @@ int main()
 				     (initial_lines[0].find(" | Erste Meldung") != std::string::npos) &&
 				     (initial_lines[1].find(" | Zweite Meldung") != std::string::npos);
 
-		// Schreibe > 1 MB direkt in events.log und rufe tb_event_log erneut auf
+		// Write > 1 MB directly into events.log and call tb_event_log again
 		{
 			std::ofstream out(log_file, std::ios::binary | std::ios::app);
 			const std::string filler(100, 'x');
@@ -728,7 +734,7 @@ int main()
 		      "30. IMP-X5 tb_event_log: ISO-UTC-Format, Append und >1-MB-Trim auf <= 400 Zeilen");
 	}
 
-	// 31a. Legacy-Mirror-Heal: rows überschreiben vertauschte zeile1..3 bei Load
+	// 31a. Legacy mirror heal: rows override swapped zeile1..3 on load
 	{
 		const std::string json = R"({
   "version": 1,
@@ -754,7 +760,7 @@ int main()
 		check(ok, "31a. Legacy-Mirror-Heal: rows überschreiben vertauschte zeile1..3 bei Load", err);
 	}
 
-	// 31b. Legacy-Mirror-Heal: ohne rows bleiben zeile1..3 authoritative
+	// 31b. Legacy mirror heal: without rows, zeile1..3 stay authoritative
 	{
 		const std::string json = R"({
   "version": 1,
@@ -775,7 +781,7 @@ int main()
 		check(ok, "31b. Legacy-Mirror-Heal: ohne rows bleiben zeile1..3 authoritative", err);
 	}
 
-	// 31c. Legacy-Mirror-Heal Roundtrip: card_from_json(swapped) -> card_to_json -> card_from_json stabil
+	// 31c. Legacy-Mirror-Heal Roundtrip: card_from_json(swapped) -> card_to_json -> card_from_json stable
 	{
 		const std::string json = R"({
   "version": 1,
@@ -806,7 +812,7 @@ int main()
 		      err2);
 	}
 
-	// 40. save(): rotiertes Backup (.bak = Vorversion, erst nach erfolgreichem Speichern)
+	// 40. save(): rotated backup (.bak = previous version, only after a successful save)
 	{
 		const std::filesystem::path dir = temp_dir / "bak";
 		std::filesystem::create_directories(dir);
@@ -824,7 +830,7 @@ int main()
 		const std::string e2 = s.save(path);
 		const bool bak_is_v1 = read_all(path + ".bak") == v1;
 		const std::string v2 = read_all(path);
-		// unveränderter Stand: weder Datei noch Backup werden angefasst
+		// unchanged state: neither file nor backup is touched
 		const std::string e3 = s.save(path);
 		const bool bak_still_v1 = read_all(path + ".bak") == v1 && read_all(path) == v2;
 		s.cards[0].zeile1 = "v3";
@@ -836,7 +842,7 @@ int main()
 			      bak_still_v1 && bak_is_v2 && no_tmp,
 		      "40. save(): .bak rotiert die Vorversion, unveraenderter Stand schreibt nichts");
 
-		// 41. beschädigte Hauptdatei wird NICHT ins Backup rotiert
+		// 41. a damaged main file is NOT rotated into the backup
 		{
 			std::ofstream(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc) << "{kaputt";
 		}
@@ -845,8 +851,8 @@ int main()
 		check(e5.empty() && read_all(path + ".bak") == v2,
 		      "41. save(): beschaedigte Datei ueberschreibt das gute Backup nicht");
 
-		// 42. Speichern schlägt fehl (tmp-Pfad nicht beschreibbar: dort liegt ein
-		// Ordner): Fehler zurück, Datei + Backup unverändert, nichts liegen gelassen.
+		// 42. Saving fails (tmp path not writable: a folder is there): error returned,
+		// file + backup unchanged, nothing left behind.
 		const std::string before = read_all(path);
 		std::filesystem::create_directories(std::filesystem::u8path(path + ".tmp"));
 		s.cards[0].zeile1 = "v5";
@@ -859,17 +865,17 @@ int main()
 		      "42. save(): Schreibfehler wird gemeldet, Datei und Backup bleiben unveraendert", e6 + "|" + e7);
 	}
 
-	// 43. Undo: Vorher-Stand wiederherstellen, next_id läuft nie zurück
+	// 43. Undo: restore the previous state, next_id never goes back
 	{
 		TextboxState s;
 		s.add_card().zeile1 = "A";
 		s.add_card().zeile1 = "B";
 		s.undo_capture();
 		s.remove_card("box1");
-		s.undo_record_post(); // Speichern der Aktion selbst
+		s.undo_record_post(); // saving the action itself
 		const bool valid = s.undo_valid();
-		const std::string dup_id = s.add_card().id; // weitere ID-Vergabe vor dem Undo ...
-		s.remove_card(dup_id);                      // ... wieder entfernt -> Stand wie nach der Aktion
+		const std::string dup_id = s.add_card().id; // another ID assigned before the undo ...
+		s.remove_card(dup_id);                      // ... removed again -> state as after the action
 		const int nid = s.next_id;
 		const bool applied = s.undo_apply();
 		check(valid && applied && s.cards.size() == 2 && s.cards[0].id == "box1" && s.next_id == nid &&
@@ -877,7 +883,7 @@ int main()
 		      "43. Undo stellt geloeschte Karte her, next_id bleibt");
 	}
 
-	// 44. Undo verfällt bei unabhängiger Bearbeitung nach der Aktion
+	// 44. Undo expires on an unrelated edit after the action
 	{
 		TextboxState s;
 		s.add_card().zeile1 = "A";
@@ -885,7 +891,7 @@ int main()
 		s.undo_capture();
 		s.remove_card("box1");
 		s.undo_record_post();
-		s.cards[0].zeile1 = "B geaendert"; // Text in Karte B tippen
+		s.cards[0].zeile1 = "B geaendert"; // type text into card B
 		const bool stale = !s.undo_valid();
 		const bool inval = s.undo_invalidate_if_stale();
 		const bool apply_refused = !s.undo_apply();
@@ -894,7 +900,7 @@ int main()
 		      "44. Undo verfaellt nach spaeterer Bearbeitung (B bleibt, A nicht zurueck)");
 	}
 
-	// 45. Undo deckt Einstellungen und Profile ab (Restore / Schnell-Profil)
+	// 45. Undo covers settings and profiles (restore / quick profile)
 	{
 		TextboxState s;
 		s.add_card().zeile1 = "A";
@@ -906,7 +912,7 @@ int main()
 		restored.add_card().zeile1 = "X";
 		restored.settings.google_form_id = "neu";
 		const TextboxUndoData pre = s.undo_pre();
-		s = restored; // Restore ersetzt alles
+		s = restored; // Restore replaces everything
 		s.undo_capture_from(pre);
 		s.undo_record_post();
 		const bool applied = s.undo_apply();
@@ -915,36 +921,36 @@ int main()
 		      "45. Undo nach Restore stellt Karten, Einstellungen und Profile her");
 	}
 
-	// 46. Undo: unveränderter Speichervorgang (No-op) lässt Undo gültig
+	// 46. Undo: an unchanged save (no-op) keeps the undo valid
 	{
 		TextboxState s;
 		s.add_card();
 		s.undo_capture();
 		s.cards[0].cleared = true;
 		s.undo_record_post();
-		s.undo_record_post(); // zweites Speichern ohne Aenderung
+		s.undo_record_post(); // second save without changes
 		check(s.undo_valid() && !s.undo_invalidate_if_stale(),
 		      "46. Undo bleibt gueltig, solange nichts weiter geaendert wurde");
 	}
 
-	// 47. Umbenennen auf box<next_id> -> nächste neue Karte bekommt eine andere ID
+	// 47. Rename to box<next_id> -> the next new card gets a different ID
 	{
 		TextboxState s;
 		s.add_card();           // box1
 		s.add_card();           // box2, next_id = 3
-		s.cards[1].id = "box3"; // Umbenennung ohne Nachziehen von next_id
+		s.cards[1].id = "box3"; // rename without bumping next_id
 		const std::string added = s.add_card().id;
 		check(added == "box4" && s.next_id == 5 && s.cards[1].id == "box3",
 		      "47. Umbenennen auf box<next_id>: add_card überspringt die vergebene ID", added);
 	}
 
-	// 48. Duplizieren nach Umbenennen auf eine höhere ID -> keine Doppelvergabe
+	// 48. Duplicate after renaming to a higher ID -> no duplicate assignment
 	{
 		TextboxState s;
 		s.add_card();           // box1
-		s.cards[0].id = "box9"; // next_id steht noch auf 2
+		s.cards[0].id = "box9"; // next_id is still at 2
 		TextboxCard copy = s.cards[0];
-		TextboxCard &nc = s.add_card(); // so legt der Duplizieren-Knopf die Karte an
+		TextboxCard &nc = s.add_card(); // this is how the duplicate button creates the card
 		const std::string new_id = nc.id;
 		nc = copy;
 		nc.id = new_id;
@@ -952,7 +958,7 @@ int main()
 		      "48. Duplizieren nach Umbenennen auf box9 -> box10", new_id);
 	}
 
-	// 49. sync_next_id: numerische boxN heben an, andere Namen lassen next_id unverändert
+	// 49. sync_next_id: numeric boxN raise it, other names leave next_id unchanged
 	{
 		TextboxState s;
 		s.add_card(); // box1, next_id = 2
@@ -962,13 +968,13 @@ int main()
 		s.cards[0].id = "box12";
 		s.sync_next_id();
 		const int after_num = s.next_id;
-		s.cards[0].id = "box3"; // kleiner: next_id läuft nie zurück
+		s.cards[0].id = "box3"; // smaller: next_id never goes back
 		s.sync_next_id();
 		check(after_text == 2 && after_num == 13 && s.next_id == 13,
 		      "49. sync_next_id hebt nur an (boxN), nie zurück");
 	}
 
-	// 50. Alle IDs bleiben eindeutig, auch wenn mehrere Karten auf künftige IDs umbenannt sind
+	// 50. All IDs stay unique, even if several cards are renamed to future IDs
 	{
 		TextboxState s;
 		s.add_card(); // box1
@@ -986,7 +992,7 @@ int main()
 		      "50. Mehrere Umbenennungen: neue Karten box5..box7, alle IDs eindeutig");
 	}
 
-	// 51. Rückwärtskompatibel: alter State mit zu kleinem next_id lädt und vergibt freie IDs
+	// 51. Backward compatible: old state with a too-small next_id loads and assigns free IDs
 	{
 		TextboxState s;
 		const std::string err =
@@ -996,7 +1002,7 @@ int main()
 		      "51. Alter State mit veraltetem next_id: neue Karte box3", err + " " + added);
 	}
 
-	// 52. D18: beide "hat Text"-Prüfungen festhalten (gleich bei konsistenten Karten)
+	// 52. D18: pin down both "has text" checks (equal for consistent cards)
 	{
 		TextboxCard empty;
 		TextboxCard legacy;
@@ -1015,8 +1021,8 @@ int main()
 		      "52d. hat-Text: rows ohne Wert -> beide false");
 	}
 
-	// 53. D18: Abweichung — rows gesetzt (leer), Alt-Text in zeile1: die Varianten
-	// unterscheiden sich, deshalb bleiben es zwei Helfer.
+	// 53. D18: deviation — rows set (empty), old text in zeile1: the variants differ,
+	// which is why there are still two helpers.
 	{
 		TextboxCard c;
 		c.rows = {{"--zeile-1", ""}, {"--zeile-2", ""}};
@@ -1025,7 +1031,7 @@ int main()
 		      "53. hat-Text: rows leer + zeile1 belegt -> effective_rows false, Felder true");
 	}
 
-	// 54. assess_load: alle Ladefälle des Dock-Starts
+	// 54. assess_load: all load cases of the dock start
 	{
 		int reads = 0;
 		const auto reader = [&reads](const std::string &raw) {
@@ -1057,17 +1063,17 @@ int main()
 		check(v.suspect && v.skip_prune, "54i. assess_load: kein JSON -> suspect");
 	}
 
-	// 56. Undo-Lebenszyklus wie im Dock: capture -> erstes Speichern hält den
-	// Nachher-Stand fest -> weiteres Speichern ohne Änderung -> Bearbeitung lässt verfallen
+	// 56. Undo life cycle as in the dock: capture -> first save records the after state ->
+	// further save without change -> an edit expires it
 	{
 		TextboxState s;
 		s.add_card().zeile1 = "A";
 		s.undo_capture();
-		s.cards[0].zeile1 = ""; // Aktion (z. B. Leeren)
+		s.cards[0].zeile1 = ""; // action (e.g. clear)
 		const bool first = s.undo_note_save();
 		const bool recorded = s.undo_post_recorded() && s.undo_valid();
-		const bool second = s.undo_note_save(); // unverändert gespeichert
-		s.cards[0].zeile1 = "B";                // unabhängige Bearbeitung
+		const bool second = s.undo_note_save(); // saved unchanged
+		s.cards[0].zeile1 = "B";                // unrelated edit
 		const bool stale = s.undo_note_save();
 		check(!first && recorded && !second && stale && !s.undo_available(),
 		      "56a. Undo-Lebenszyklus: capture -> post -> no-op -> Bearbeitung verfällt");
@@ -1089,7 +1095,7 @@ int main()
 	std::error_code ec;
 	std::filesystem::remove_all(temp_dir, ec);
 
-	// 57. apply_points_to_cards: gemeinsame Import-/AI-Regel (Q3)
+	// 57. apply_points_to_cards: shared import/AI rule (Q3)
 	{
 		TextboxState st;
 		st.cards.clear();
@@ -1105,7 +1111,7 @@ int main()
 		const std::string id0 = st.cards[0].id;
 		apply_points_to_cards(st, {{"1", "2", "3"}},
 				      [](const TextboxCard &c, std::size_t i) { return i == 1 && c.zeile1 == "a1"; });
-		// Die Karte hat eine eigene Zeile: ihr Aufbau bleibt, Überzähliges wird angehängt.
+		// The card has its own row: its structure stays, extras are appended.
 		check(st.cards.size() == 3 && st.cards[0].id == id0 && st.cards[0].rows.size() == 1 &&
 			      st.cards[0].rows[0].label == "--zeile-1" && st.cards[0].rows[0].value == "1 · 2 · 3" &&
 			      st.cards[0].zeile1 == "1 · 2 · 3" && st.cards[0].zeile3.empty() && !st.cards[0].cleared,
@@ -1126,13 +1132,13 @@ int main()
 		      "57c. apply_points: fehlende Karten mit eindeutigen IDs angelegt, next_id waechst");
 	}
 
-	// 58. card_search_title: Zeile mit Label --zeile-3, nicht Position 3
+	// 58. card_search_title: row with label --zeile-3, not position 3
 	{
 		TextboxCard c;
 		c.rows = {{"--zeile-3", "t4"}, {"--zeile-1", "104"}, {"--zeile-2", "1-2"}};
 		c.zeile1 = "t4";
 		c.zeile2 = "104";
-		c.zeile3 = "1-2"; // Positions-Spiegel nach dem Umsortieren
+		c.zeile3 = "1-2"; // position mirror after reordering
 		check(card_search_title(c) == "t4", "58a. card_search_title: umsortierte rows -> Zeile --zeile-3",
 		      card_search_title(c));
 		TextboxCard legacy;
@@ -1146,8 +1152,8 @@ int main()
 		check(card_search_title(short_rows).empty(), "58d. card_search_title: weniger als 3 Zeilen -> leer");
 	}
 
-	// 59. Alt-Datei mit Farbprofilen, profiles_seeded und Animations-Ordner: lädt ohne
-	// Fehler, Karten unverändert, die entfernten Keys werden nicht mehr geschrieben.
+	// 59. Old file with color profiles, profiles_seeded and animations folder: loads
+	// without errors, cards unchanged, the removed keys are no longer written.
 	{
 		const std::string legacy = R"({
   "version": 1, "next_id": 9, "active_profile": "", "profiles_seeded": true,
@@ -1178,8 +1184,8 @@ int main()
 		      "59c. Gespeicherter neuer Stand lädt identisch (Roundtrip stabil)");
 	}
 
-	// 60. Karten ohne eigene Farbfelder (sehr alte Dateien) bekommen die Werte ihres
-	// Farbprofils als CSS-Regeln; eigenes Profil vor Standardprofil, Aliase gelten.
+	// 60. Cards without their own color fields (very old files) get the values of their
+	// color profile as CSS rules; own profile before standard profile, aliases apply.
 	{
 		const std::string legacy = R"({
   "color_profiles": [{"name": "Gold", "text_color": "#fce647", "box_color": "#2a1f0d", "box_opacity": 200,
@@ -1212,8 +1218,8 @@ int main()
 		      "60c. Unbekanntes Profil: keine Regeln, Lade-Defaults wie bisher");
 	}
 
-	// 61. Relative Animationsdateien des alten Animations-Ordners werden absolut;
-	// fremde/fehlende/ausbrechende Pfade bleiben unverändert.
+	// 61. Relative animation files of the old animations folder become absolute;
+	// foreign/missing/escaping paths stay unchanged.
 	{
 		const std::filesystem::path anim = temp_dir / "legacy_anim";
 		std::filesystem::create_directories(anim, ec);
@@ -1250,8 +1256,8 @@ int main()
 							    s.quick_profiles[0].cards[0].anim_file));
 	}
 
-	// 62. Neue AI-/URL-Einstellungen: Round-trip, operator==, Alt-State -> Defaults,
-	//     abgeleitete URL-Quelle für Bestandsnutzer mit Google-Formular.
+	// 62. New AI/URL settings: round trip, operator==, old state -> defaults, derived URL
+	// source for existing users with a Google form.
 	{
 		TextboxState a;
 		a.settings.ai_prompt_file = "C:/p/prompt.md";
@@ -1284,8 +1290,8 @@ int main()
 		check(ok, "62. AI-/URL-Einstellungen: Round-trip, Alt-State, effective_url_source", err + err2);
 	}
 
-	// 63. Alter im Dialog gespeicherter Prompt wandert in eine Prompt-Datei; vorhandene
-	//     Dateien werden nicht überschrieben, gesetzte Prompt-Datei bleibt unangetastet.
+	// 63. An old prompt saved in the dialog moves into a prompt file; existing files are
+	// not overwritten, a set prompt file stays untouched.
 	{
 		const auto dir = std::filesystem::temp_directory_path() / "textbox_state_prompt_mig";
 		std::filesystem::remove_all(dir, ec);
@@ -1297,7 +1303,7 @@ int main()
 		TextboxSettings s1;
 		s1.ai_system_prompt = "Alter Prompt äöü";
 		std::string written;
-		// Gemischte Trenner wie beim echten State-Pfad (APPDATA + "/plugin_config/…").
+		// Mixed separators as in the real state path (APPDATA + "/plugin_config/…").
 		const bool moved = migrate_legacy_ai_prompt(
 			s1, dir.parent_path().u8string() + "/" + dir.filename().u8string(), written);
 		std::string content;
@@ -1330,9 +1336,9 @@ int main()
 		std::filesystem::remove_all(dir, ec);
 	}
 
-	// 64. AI-Anbieter: alter Zustand (nur openrouter_key_path/openrouter_model) wird zu
-	//     Anbieter "openrouter" mit denselben Werten, und eine erneute Serialisierung
-	//     schreibt keine neuen Schlüssel (byte-gleicher Round-trip).
+	// 64. AI provider: old state (only openrouter_key_path/openrouter_model) becomes
+	// provider "openrouter" with the same values, and serializing again writes no new
+	// keys (byte-identical round trip).
 	{
 		const std::string old_json =
 			R"({"version":1,"cards":[{"id":"box1"}],"settings":{"openrouter_key_path":"C:/k/api.env",)"
@@ -1351,8 +1357,8 @@ int main()
 		check(ok, "64. AI-Anbieter: Alt-Zustand -> openrouter mit gleichen Werten, keine neuen Schlüssel", err);
 	}
 
-	// 65. AI-Anbieter: set/get je Anbieter, OpenRouter schreibt in die Alt-Felder,
-	//     Round-trip von ai_provider/ai_providers, leere Einträge entfallen.
+	// 65. AI provider: set/get per provider, OpenRouter writes into the old fields, round
+	// trip of ai_provider/ai_providers, empty entries are dropped.
 	{
 		TextboxState a;
 		set_ai_provider_settings(a.settings, "openrouter", {"", "C:/k/or.env", "deepseek/deepseek-v4.1-flash"});
@@ -1365,7 +1371,7 @@ int main()
 		const AiProviderSettings ol = ai_provider_settings(b.settings, "ollama");
 		const AiProviderSettings orp = ai_provider_settings(b.settings, "openrouter");
 		const AiProviderSettings unknown = ai_provider_settings(b.settings, "gibt-es-nicht");
-		// Falsch typisierte Einträge werden ignoriert, der Rest lädt.
+		// Wrongly typed entries are ignored, the rest loads.
 		TextboxState c;
 		const std::string err3 = c.deserialize_json(
 			R"({"version":1,"cards":[{"id":"box1"}],"settings":{"ai_provider":5,)"
@@ -1384,7 +1390,7 @@ int main()
 		check(ok, "65. AI-Anbieter: set/get, Alt-Felder für OpenRouter, Round-trip, Typfehler", err + err3);
 	}
 
-	// 66. Import-Platzierung: ab Karte N, Rest behalten oder leeren, neue Karten am Ende
+	// 66. Import placement: from card N, keep or clear the rest, new cards at the end
 	{
 		auto make_state = [](int n) {
 			TextboxState st;
@@ -1442,7 +1448,7 @@ int main()
 		      "66e. Frueheres Verhalten (ab Karte 1, Rest leeren) bleibt erreichbar");
 	}
 
-	// 66f-k. Zuordnung über Namen, Aufbau aus der Karte, neue Karten wie die letzte
+	// 66f-k. Mapping by name, structure from the card, new cards like the last one
 	{
 		TextboxState st;
 		st.cards.clear();
@@ -1451,7 +1457,7 @@ int main()
 		k.rows = {{"--titel", "alt"}, {"--sprecher", "alt"}, {"--zeit", "alt"}};
 		k.template_id = "lower-third";
 		k.style = {{"--farbe", "#ff0000", "hex"}};
-		// Spalten in anderer Reihenfolge und mit anderer Schreibweise als die Kartenzeilen.
+		// Columns in a different order and with different spelling than the card rows.
 		apply_lines_to_cards(st,
 				     {ImportEntry({"10:00", "Begrüßung", "Anna", "Notiz"},
 						  {"Zeit", "Titel", "Sprecher", "Bemerkung"}),
@@ -1492,7 +1498,7 @@ int main()
 		      "66k. card_field_names: Zeilen-Namen der Karten, ohne Karten die Standard-Zeilen");
 	}
 
-	// 67. Google-Forms-Gruppe in den Einstellungen: nur bei Quelle Google oder gesetzter Form-ID
+	// 67. Google Forms group in the settings: only with source Google or a set form ID
 	{
 		TextboxSettings fresh;
 		TextboxSettings url_only;
@@ -1500,7 +1506,7 @@ int main()
 		url_only.data_url = "https://example.org/a.json";
 		TextboxSettings google;
 		google.url_source = "google";
-		TextboxSettings legacy; // alter Zustand: nur Form-ID, keine gewählte Quelle
+		TextboxSettings legacy; // old state: only form ID, no chosen source
 		legacy.google_form_id = "abc";
 		TextboxSettings url_with_id = url_only;
 		url_with_id.google_form_id = "abc";
@@ -1509,9 +1515,9 @@ int main()
 		      "67. google_forms_in_use: Quelle Google oder Form-ID gesetzt, sonst ausgeblendet");
 	}
 
-	// 68. Szenen-Records: JSON rueckwaertskompatibel und Regeln fuer das Wiederanlegen
+	// 68. Scene records: JSON backward compatible and rules for re-creating
 	{
-		// 68a. Alte Datei ohne "scene_records": laedt leer, Speichern schreibt keinen Key.
+		// 68a. Old file without "scene_records": loads empty, saving writes no key.
 		TextboxState old_state;
 		const std::string old_json = R"({"version":1,"next_id":3,"cards":[{"id":"box1","zeile1":"a"}]})";
 		const std::string err = old_state.deserialize_json(old_json);
@@ -1519,7 +1525,7 @@ int main()
 			      old_state.serialize_json().find("scene_records") == std::string::npos,
 		      "68a. Zustand ohne scene_records: leer geladen, beim Speichern kein neuer Key");
 
-		// 68b. Round-Trip mit allen Feldern, zwei Sammlungen.
+		// 68b. Round trip with all fields, two collections.
 		TextboxState st;
 		st.add_card();
 		TextboxScenePlacement pl;
@@ -1552,7 +1558,7 @@ int main()
 		check(err2.empty() && back.scene_records == st.scene_records && back == st,
 		      "68c. scene_records Round-Trip (alle Felder, mehrere Sammlungen)");
 
-		// 68d. Defekte Eintraege werden uebersprungen, der Rest laedt.
+		// 68d. Broken entries are skipped, the rest loads.
 		TextboxState bad;
 		const std::string bad_json =
 			R"({"version":1,"next_id":2,"cards":[{"id":"box1"}],"scene_records":{"box1":{"S":[{"scene":"X","pos":"kaputt"},{"pos":[1,2]},42]},"box2":[],"":{"S":[{"scene":"Y"}]}}})";
@@ -1562,14 +1568,15 @@ int main()
 			      bad.scene_records["box1"]["S"][0].pos_x == 0.0,
 		      "68d. defekte scene_records-Eintraege werden uebersprungen");
 
-		// 68e. Leere Liste entfernt die Sammlung, letzte Sammlung entfernt die Karte.
+		// 68e. An empty list removes the collection, the last collection removes the
+		// card.
 		TextboxState r = st;
 		check(scene_record_set(r, id, "Andere", {}) && r.scene_records[id].size() == 1 &&
 			      scene_record_set(r, id, "Sammlung", {}) && r.scene_records.count(id) == 0 &&
 			      !scene_record_set(r, id, "Sammlung", {}),
 		      "68e. leerer Record entfernt Sammlung bzw. Karte");
 
-		// 68f. Karte loeschen / umbenennen / Sammlung umbenennen / Prune.
+		// 68f. Delete card / rename card / rename collection / prune.
 		TextboxState f = st;
 		check(scene_record_forget(f, id) && f.scene_records.empty() && !scene_record_forget(f, id),
 		      "68f. scene_record_forget verwirft alle Sammlungen der Karte");
@@ -1588,12 +1595,12 @@ int main()
 			      k.scene_records.count(id) == 1,
 		      "68i. Prune verwirft Records ohne Karte");
 
-		// 68j. Wiederanlegen: nur existierende Szenen ohne die Karten-Quelle.
+		// 68j. Re-creating: only existing scenes without the card source.
 		TextboxScenePlacement a, b, c, d;
-		a.scene = "A"; // fehlt -> anlegen
-		b.scene = "B"; // Quelle liegt dort noch -> nicht anfassen
-		c.scene = "C"; // Szene geloescht -> nicht anlegen
-		d.scene = "A"; // zweite Kopie in A -> ebenfalls anlegen
+		a.scene = "A"; // missing -> create
+		b.scene = "B"; // source is still there -> do not touch
+		c.scene = "C"; // scene deleted -> do not create
+		d.scene = "A"; // second copy in A -> create as well
 		const auto todo = scene_placements_to_recreate(
 			{a, b, c, d}, [](const std::string &sc) { return sc != "C"; },
 			[](const std::string &sc) { return sc == "B"; });
@@ -1602,27 +1609,27 @@ int main()
 		check(scene_placements_to_recreate({}, nullptr, nullptr).empty(),
 		      "68k. Ohne Record (Erststart, nie platziert) wird nichts angelegt");
 
-		// 68l. Records sind nicht Teil von Undo.
+		// 68l. Records are not part of undo.
 		TextboxState u = st;
 		u.undo_capture();
 		u.undo_record_post();
 		scene_record_set(u, id, "Sammlung", {pl2});
 		check(u.undo_valid(), "68l. Record-Aenderung laesst Undo gueltig");
 
-		// 68m. reset() verwirft Records.
+		// 68m. reset() discards records.
 		TextboxState z = st;
 		z.reset();
 		check(z.scene_records.empty(), "68m. reset() leert scene_records");
 	}
 
-	// 69. Regelzeile per "+" ist ein eigener Undo-Schritt (wie im Dock: capture vor dem
-	// Anlegen). Ein spaeterer Import ersetzt diesen Schritt; sein Undo stellt genau den
-	// Stand vor dem Import her, die Zeile also wieder mit.
+	// 69. A rule row via "+" is its own undo step (as in the dock: capture before
+	// creating). A later import replaces this step; its undo restores exactly the state
+	// before the import, so including the row.
 	{
 		TextboxState s;
 		TextboxCard &c = s.add_card();
 		c.rows = {{"--zeile-1", "A"}, {"--zeile-2", "B"}, {"--zeile-3", "C"}};
-		s.undo_capture(); // Zeilen-"+"
+		s.undo_capture(); // row "+"
 		s.cards[0].rows.push_back({"--zeile-4", ""});
 		s.undo_note_save();
 		check(s.undo_valid() && s.undo_apply() && s.cards[0].rows.size() == 3,
@@ -1639,7 +1646,7 @@ int main()
 		      "69b. Undo eines Imports stellt den Stand davor her, samt leerer Zeile");
 	}
 	{
-		// Unbenannte CSS-Zeilen (pending_style) gehoeren zum Undo-Stand.
+		// Unnamed CSS rows (pending_style) belong to the undo state.
 		TextboxState s;
 		s.add_card();
 		s.undo_capture(); // CSS-"+"
@@ -1659,7 +1666,7 @@ int main()
 		s.undo_capture();
 		s.cards[0].zeile1 = "Y";
 		s.undo_note_save();
-		s.pending_style["box1"][0].value = "rot"; // Bearbeitung nur in der unbenannten Zeile
+		s.pending_style["box1"][0].value = "rot"; // edit only in the unnamed row
 		check(s.undo_note_save() && !s.undo_available(),
 		      "69e. Bearbeiten einer unbenannten Zeile laesst Undo verfallen");
 

@@ -1,15 +1,15 @@
 /*
- * textbox-ai.cpp — Implementierung der KI- und Offline-Dokument-Analyse (v3).
+ * textbox-ai.cpp — implementation of the AI and offline document analysis (v3).
  *
- * Zweck:
- *   - Ruft markitdown als Python-Subprozess auf, um Text aus PDF/Word/Bild-Dateien zu extrahieren.
- *   - Spricht die Anbieter (OpenRouter, Anthropic, Gemini, Ollama, Strata, OpenAI-kompatibel)
- *     über WinHTTP an, wählt bei Bedarf kostenlose OpenRouter-Modelle und steuert Wiederholungen.
- *   - Säubert und parst JSON-Modellausgaben robust aus Markdown-Umgebungen.
- *   - Bietet einen deterministischen Regex-Offline-Parser bei Ausfall der KI-Schnittstelle.
- *   - Gleicht Nummern mit der Referenzdatei ab und ergänzt offizielle Titel.
+ * Purpose:
+ *   - Runs markitdown as a Python subprocess to extract text from PDF/Word/image files.
+ *   - Talks to the providers (OpenRouter, Anthropic, Gemini, Ollama, Strata, OpenAI-compatible)
+ *     via WinHTTP, picks free OpenRouter models if needed and handles retries.
+ *   - Cleans and parses JSON model output robustly out of Markdown wrappers.
+ *   - Offers a deterministic regex offline parser when the AI interface fails.
+ *   - Matches numbers against the lookup file and fills in official titles.
  *
- * Hinweis: Qt- und libobs-frei; wird auch in Standalone-Tests (test-textbox-ai) verwendet.
+ * Note: free of Qt and libobs; also used in standalone tests (test-textbox-ai).
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -54,8 +54,8 @@ namespace textbox_ai {
 
 namespace {
 
-// Text-Helfer und WinHTTP-RAII aus textbox-text-util.hpp — waren hier und in
-// textbox-import.cpp identisch kopiert.
+// Text helpers and WinHTTP RAII from textbox-text-util.hpp — were copied identically here
+// and in textbox-import.cpp.
 using textbox_text::is_ascii_space;
 using textbox_text::split_char;
 using textbox_text::trim_str;
@@ -97,7 +97,7 @@ std::string strip_trailing_commas_spaces(std::string_view sv)
 	return trim_str(sv.substr(0, end));
 }
 
-// Liest eine Datei als UTF-8-Bytes (leerer String bei Fehler).
+// Reads a file as UTF-8 bytes (empty string on error).
 std::string read_file_utf8(const std::string &path)
 {
 	if (path.empty())
@@ -116,7 +116,7 @@ std::string read_file_utf8(const std::string &path)
 
 #ifdef _WIN32
 
-// Maskiert ein Argument für Win32 CreateProcessW (Backslashes vor " und am Ende verdoppeln, " als \").
+// Escapes an argument for Win32 CreateProcessW (double backslashes before " and at the end, " as \").
 std::wstring quote_win32_arg(const std::wstring &arg)
 {
 	std::wstring out;
@@ -147,7 +147,7 @@ struct HttpResp {
 	DWORD status = 0;
 	std::string body;
 	std::string net_err;
-	unsigned long net_code = 0; // GetLastError() des fehlgeschlagenen WinHTTP-Aufrufs
+	unsigned long net_code = 0; // GetLastError() of the failed WinHTTP call
 	bool cancelled = false;
 };
 
@@ -173,7 +173,7 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 		return result;
 	}
 
-	// Lokale Server nie über einen System-Proxy ansprechen: der kennt 127.0.0.1 nicht.
+	// Never reach local servers through a system proxy: it does not know 127.0.0.1.
 	const DWORD access = is_local_url(spec.url) ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_DEFAULT_PROXY;
 	WinHttpHandle session(
 		WinHttpOpen(L"OBS-Textbox/1.0", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
@@ -204,7 +204,7 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 		result.net_err = tb_text("AI.WinHttpOpenRequestFailed") + std::to_string(result.net_code) + ")";
 		return result;
 	}
-	// Abbruch (Dialog zu / Dock-Shutdown) schliesst den Request sofort.
+	// Cancel (dialog closed / dock shutdown) closes the request immediately.
 	if (textbox_text::http_cancel_requested()) {
 		result.net_err = tb_text("AI.Cancelled");
 		result.cancelled = true;
@@ -265,10 +265,9 @@ HttpResp winhttp_call(const HttpRequestSpec &spec)
 
 } // namespace
 
-// Durchsucht bekannte Windows-Pfade nach einem vorhandenen Python-Interpreter
-// (Fallback, wenn der Gear-Pfad leer oder ungültig ist).
-// Reihenfolge: py.exe (System, LOCALAPPDATA), Python 3.14-3.10 (Program Files,
-// LOCALAPPDATA), PATH.
+// Searches known Windows paths for an existing Python interpreter (fallback when the gear
+// path is empty or invalid). Order: py.exe (system, LOCALAPPDATA), Python 3.14-3.10
+// (Program Files, LOCALAPPDATA), PATH.
 std::string detect_python_exe()
 {
 #ifdef _WIN32
@@ -319,7 +318,7 @@ std::string detect_python_exe()
 		}
 	}
 
-	// 5. SearchPathW — PATH-Fallback (inkl. Store-Alias python.exe)
+	// 5. SearchPathW — PATH fallback (incl. the Store alias python.exe)
 	{
 		wchar_t buf[MAX_PATH];
 		DWORD ret = SearchPathW(nullptr, L"python.exe", nullptr, MAX_PATH, buf, nullptr);
@@ -397,7 +396,7 @@ std::string read_key_file(const std::string &path, const std::vector<std::string
 	}
 	if (auto it = assigned.find("API_KEY"); it != assigned.end())
 		return it->second;
-	// Eine Datei, die nur den Key enthält (eine Zeile ohne '='), ist auch zulässig.
+	// A file that contains only the key (one line without '=') is also allowed.
 	if (assigned.empty() && bare_lines.size() == 1 && bare_lines[0].find(' ') == std::string::npos)
 		return bare_lines[0];
 
@@ -438,13 +437,14 @@ std::string env_lookup_default(const char *name)
 #endif
 }
 
-// ---- Anbieter-Tabelle ------------------------------------------------------
+// ---- Provider table ------------------------------------------------------
 
 const std::vector<ProviderInfo> &providers()
 {
-	// Standard: neuester DeepSeek-V4.1-Flash-Stand, direkt von DeepSeek bedient (OpenRouter
-	// /api/v1/models, 11.12.2026: $0.045 / $0.25 pro 1M Tokens). Das undatierte
-	// deepseek-v4.1-flash schwankt mit dem jeweils billigsten Fremd-Anbieter im Preis.
+	// Default: newest DeepSeek-V4.1-Flash version, served directly by DeepSeek (OpenRouter
+	// /api/v1/models, 2026-12-11: $0.045 / $0.25 per 1M tokens). The undated
+	// deepseek-v4.1-flash varies in price with the cheapest third-party provider at the
+	// time.
 	static const std::vector<ProviderInfo> kProviders = {
 		{"openrouter",
 		 "OpenRouter",
@@ -477,7 +477,7 @@ const std::vector<ProviderInfo> &providers()
 		 "",
 		 "claude-haiku-5-5",
 		 {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", nullptr, nullptr, nullptr}},
-		// Gemini über den OpenAI-kompatiblen Endpunkt: gleiches Format wie OpenRouter.
+		// Gemini via the OpenAI-compatible endpoint: same format as OpenRouter.
 		{"gemini",
 		 "Google Gemini",
 		 "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -575,7 +575,7 @@ std::string effective_model(const ProviderInfo &info, const std::string &model)
 
 namespace {
 
-// Host-Teil einer URL in Kleinbuchstaben (ohne Port, IPv6 ohne Klammern).
+// Host part of a URL in lower case (without port, IPv6 without brackets).
 std::string url_host(const std::string &url)
 {
 	std::size_t start = url.find("://");
@@ -595,7 +595,7 @@ std::string url_host(const std::string &url)
 	return host;
 }
 
-// Host mit Port für Meldungen ("127.0.0.1:8080").
+// Host with port for messages ("127.0.0.1:8080").
 std::string url_authority(const std::string &url)
 {
 	std::size_t start = url.find("://");
@@ -615,9 +615,9 @@ bool is_openrouter(const ProviderInfo &info)
 	return std::string_view(info.id) == "openrouter";
 }
 
-// Fehlermeldung des Servers aus den gängigen Formen (OpenAI/OpenRouter
-// {"error":{"message"}}, Anthropic {"type":"error","error":{...}}, Gemini
-// [{"error":{...}}], Ollama {"error":"..."}, FastAPI {"detail":"..."}).
+// Server error message from the common shapes (OpenAI/OpenRouter {"error":{"message"}},
+// Anthropic {"type":"error","error":{...}}, Gemini [{"error":{...}}], Ollama
+// {"error":"..."}, FastAPI {"detail":"..."}).
 std::string server_error_message(const std::string &body)
 {
 	nlohmann::json j = nlohmann::json::parse(body, nullptr, false);
@@ -666,7 +666,7 @@ std::string shorten(std::string s, std::size_t max_len)
 	s = trim_str(s);
 	if (s.size() > max_len) {
 		std::size_t cut = max_len;
-		// Nicht mitten in einer UTF-8-Sequenz schneiden.
+		// Do not cut in the middle of a UTF-8 sequence.
 		while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80)
 			--cut;
 		s = s.substr(0, cut) + "…";
@@ -709,7 +709,7 @@ std::string format_usd(double v)
 	char buf[32];
 	std::snprintf(buf, sizeof(buf), "%.3f", v);
 	std::string s(buf);
-	// Auf mindestens zwei Nachkommastellen kürzen: 0.050 -> 0.05, 0.045 bleibt.
+	// Trim to at least two decimal places: 0.050 -> 0.05, 0.045 stays.
 	const std::size_t dot = s.find('.');
 	while (dot != std::string::npos && s.size() > dot + 3 && s.back() == '0')
 		s.pop_back();
@@ -733,14 +733,14 @@ HttpRequestSpec build_chat_request(const ProviderInfo &info, const AiConnection 
 	const std::string key = trim_str(conn.api_key);
 	const std::string model = effective_model(info, conn.model);
 	r.headers.emplace_back("Content-Type", "application/json");
-	// Lokale Modelle sind deutlich langsamer (Strata: wenige Tokens/s).
+	// Local models are much slower (Strata: a few tokens/s).
 	r.timeout_ms = info.local || is_local_url(base) ? 600000 : 180000;
 
 	if (info.format == ApiFormat::AnthropicMessages) {
 		r.url = base + "/messages";
 		if (!key.empty())
 			r.headers.emplace_back("x-api-key", key);
-		// 2026-10-21 lehnt temperature ab; das Modell-Default ist für JSON-Extraktion ausreichend.
+		// 2026-10-21 rejects temperature; the model default is sufficient for JSON extraction.
 		r.headers.emplace_back("anthropic-version", "2026-10-21");
 		nlohmann::json body = {
 			{"model", model},
@@ -766,8 +766,8 @@ HttpRequestSpec build_chat_request(const ProviderInfo &info, const AiConnection 
 				     {{"role", "user"}, {"content", user_text}},
 			     })},
 	};
-	// api.openai.com: aktuelle Modelle akzeptieren nur temperature 1 und
-	// max_completion_tokens; alle anderen Server erwarten max_tokens.
+	// api.openai.com: current models only accept temperature 1 and max_completion_tokens;
+	// all other servers expect max_tokens.
 	if (is_openai_host(base)) {
 		body["max_completion_tokens"] = max_tokens;
 	} else {
@@ -813,7 +813,7 @@ ChatReply parse_chat_response(const ProviderInfo &info, const std::string &body)
 	if (info.format == ApiFormat::AnthropicMessages) {
 		if (d.contains("content") && d["content"].is_array()) {
 			for (const auto &b : d["content"]) {
-				// Denk-Blöcke (type "thinking") überspringen, nur Text zählt.
+				// Skip thinking blocks (type "thinking"), only text counts.
 				if (b.is_object() && b.value("type", "") == "text" && b.contains("text") &&
 				    b["text"].is_string())
 					reply.content += b["text"].get<std::string>();
@@ -831,7 +831,7 @@ ChatReply parse_chat_response(const ProviderInfo &info, const std::string &body)
 				if (content.is_string()) {
 					reply.content = content.get<std::string>();
 				} else if (content.is_array()) {
-					// Manche Server liefern Inhalts-Teile [{type:text,text:…}].
+					// Some servers return content parts [{type:text,text:…}].
 					for (const auto &part : content) {
 						if (part.is_object() && part.contains("text") &&
 						    part["text"].is_string())
@@ -842,7 +842,7 @@ ChatReply parse_chat_response(const ProviderInfo &info, const std::string &body)
 		}
 	} else if (d.contains("message") && d["message"].is_object() && d["message"].contains("content") &&
 		   d["message"]["content"].is_string()) {
-		// Ollama /api/chat (falls jemand die native Basis-URL einträgt).
+		// Ollama /api/chat (in case someone enters the native base URL).
 		reply.content = d["message"]["content"].get<std::string>();
 	}
 
@@ -903,7 +903,8 @@ std::vector<ModelInfo> parse_models_response(const std::string &body)
 				}
 			}
 		}
-		// Gemini meldet "models/gemini-…", die Chat-API erwartet die ID ohne Präfix.
+		// Gemini reports "models/gemini-…", the chat API expects the ID without the
+		// prefix.
 		if (mi.id.rfind("models/", 0) == 0)
 			mi.id.erase(0, 7);
 		if (mi.name == mi.id || mi.name.rfind("models/", 0) == 0)
@@ -1029,7 +1030,7 @@ KeyResolution resolve_api_key(const ProviderInfo &info, const std::string &key_p
 	}
 	if (!env)
 		return r;
-	// OPENAI_API_KEY nie an einen frei eingetragenen Fremd-Server schicken.
+	// Never send OPENAI_API_KEY to a freely entered third-party server.
 	if (std::string_view(info.id) == "openai_compat" && !is_openai_host(effective_base_url(info, base_url)))
 		return r;
 	for (const char *n : {info.env_var, info.env_var_alt}) {
@@ -1052,7 +1053,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 	if (cancel && cancel->load())
 		return "";
 
-	// Feldwerte können Leerzeichen/Zeilenumbrüche enthalten (Paste) -> trimmen
+	// Field values can contain spaces/line breaks (paste) -> trim
 	std::string path_arg = file_path;
 	while (!path_arg.empty() && (path_arg.back() == ' ' || path_arg.back() == '\n' || path_arg.back() == '\r' ||
 				     path_arg.back() == '	'))
@@ -1063,7 +1064,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 
 	std::string resolved_python = python_exe;
 	{
-		// Wenn python_exe leer oder nicht existent: Auto-Detect versuchen
+		// If python_exe is empty or does not exist: try auto-detect
 		std::error_code ec;
 		if (resolved_python.empty() || !std::filesystem::exists(std::filesystem::u8path(resolved_python), ec) ||
 		    ec) {
@@ -1163,7 +1164,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 		}
 	});
 
-	// Auf markitdown-Kindprozess in 200-ms-Schritten bis zur 120-s-Deadline warten.
+	// Wait for the markitdown child process in 200 ms steps until the 120 s deadline.
 	DWORD wait_res = WAIT_TIMEOUT;
 	bool cancelled = false;
 	for (DWORD elapsed_ms = 0; elapsed_ms < 120000; elapsed_ms += 200) {
@@ -1180,11 +1181,11 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 			break;
 	}
 	if (cancelled || wait_res == WAIT_TIMEOUT) {
-		// Reihenfolge: erst Kindprozess(-baum) beenden und auf ihn warten — dann
-		// schliesst das System die Schreib-Enden und die Reader-Threads kehren
-		// aus ReadFile zurück. Ein evtl. noch hängendes ReadFile (Enkelprozess
-		// hält das Schreib-Ende) per CancelIoEx abbrechen. Die Lese-Handles
-		// werden erst NACH dem join geschlossen (kein Close unter laufendem ReadFile).
+		// Order: first end the child process (tree) and wait for it — then the system
+		// closes the write ends and the reader threads return from ReadFile. Cancel a
+		// possibly still hanging ReadFile (a grandchild process holds the write end) with
+		// CancelIoEx. The read handles are closed only AFTER the join (no close during a
+		// running ReadFile).
 		if (!job || !TerminateJobObject(job, 1))
 			TerminateProcess(pi.hProcess, 1);
 		WaitForSingleObject(pi.hProcess, 5000);
@@ -1225,7 +1226,7 @@ std::string extract_document_text(const std::string &file_path, const std::strin
 			const std::string trimmed = trim_str(err_bytes);
 			if (!trimmed.empty()) {
 				stderr_preview = trimmed.substr(0, 200);
-				// Zeilenumbrüche zu Spaces
+				// line breaks to spaces
 				for (auto &ch : stderr_preview)
 					if (ch == '\n' || ch == '\r')
 						ch = ' ';
@@ -1296,10 +1297,10 @@ nlohmann::json parse_json_clean(const std::string &raw)
 }
 
 namespace {
-// Wie parse_json_clean, aber mit Schlüsselreihenfolge der Antwort (Felder in Anzeigereihenfolge).
+// Like parse_json_clean, but with the key order of the response (fields in display order).
 nlohmann::ordered_json parse_json_clean_ordered(const std::string &raw)
 {
-	(void)parse_json_clean(raw); // prüft und wirft mit verständlicher Meldung
+	(void)parse_json_clean(raw); // checks and throws with an understandable message
 	const std::size_t start = raw.find('{');
 	const std::size_t end = raw.rfind('}');
 	return nlohmann::ordered_json::parse(raw.substr(start, end - start + 1), nullptr, false);
@@ -1427,7 +1428,7 @@ std::map<std::string, std::pair<std::string, std::string>> parse_reference_table
 			const std::string &number = parts[1];
 			std::string title = parts[2];
 
-			// Entferne optionales Suffix \s*\([A-Za-z]+\)\s*$
+			// Remove an optional suffix \s*\([A-Za-z]+\)\s*$
 			if (!title.empty() && title.back() == ')') {
 				const std::size_t open_pos = title.rfind('(');
 				if (open_pos != std::string::npos && open_pos + 1 < title.size() - 1) {
@@ -1476,7 +1477,7 @@ void enrich_titles_from_reference(std::vector<AiPoint> &items,
 	static const std::regex kNumRe(R"(\b(\d{1,3})\b)");
 	for (auto &item : items) {
 		auto &vals = item.values;
-		// Erster Wert ist meist Bezeichnung/Uhrzeit ("10:00" enthielte sonst "10").
+		// The first value is usually a label/time ("10:00" would otherwise contain "10").
 		std::size_t found = vals.size();
 		std::string title;
 		for (std::size_t pass = 0; pass < 2 && found == vals.size(); ++pass) {
@@ -1546,13 +1547,13 @@ std::string read_prompt_file(const std::string &path, std::string &err)
 namespace {
 
 #ifdef _WIN32
-// Netzwerkfehler, bei denen ein zweiter Versuch nichts ändert.
+// Network errors where a second attempt changes nothing.
 bool is_retryable_net(unsigned long code)
 {
 	return code != 12029 && code != 12007 && code != 12175 && code != 12005 && code != 12006;
 }
 
-// Setzt für die Dauer des Aufrufs zusätzlich das Abbruch-Flag des Aufrufers.
+// Also sets the caller's cancel flag for the duration of the call.
 struct CancelBinding {
 	textbox_text::HttpCancelFlags outer;
 	textbox_text::HttpCancelScope scope;
@@ -1624,7 +1625,7 @@ std::vector<ModelInfo> list_models(const AiConnection &conn, std::shared_ptr<std
 		return {};
 	CancelBinding bind(cancel);
 	const ProviderInfo &info = provider_or_default(conn.provider_id);
-	// OpenRouter listet öffentlich; Anthropic und Gemini nur mit Key.
+	// OpenRouter lists publicly; Anthropic and Gemini only with a key.
 	if (info.key_required && !is_openrouter(info) && trim_str(conn.api_key).empty())
 		throw std::runtime_error(missing_key_message(info));
 	std::string raw;
@@ -1708,8 +1709,8 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 #else
 	if (cancel && cancel->load())
 		return {};
-	// WinHTTP-Anfragen dieses Threads brechen bei cancel sofort ab (zusätzlich
-	// zu bereits vom Aufrufer gesetzten Flags).
+	// WinHTTP requests of this thread abort immediately on cancel (in addition to flags
+	// already set by the caller).
 	CancelBinding bind(cancel);
 
 	const ProviderInfo &info = provider_or_default(conn.provider_id);
@@ -1750,7 +1751,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 
 	const std::string sys_prompt = build_system_prompt(user_prompt, fields);
 	const std::string user_text = "Data:\n" + document_text;
-	// Freie Modelle wie bisher; feste Modelle bekommen Platz für lange Ablaufpläne.
+	// Free models as before; fixed models get room for long run sheets.
 	const int max_tokens = auto_free ? 3500 : (info.format == ApiFormat::AnthropicMessages ? 16000 : 8000);
 
 	std::vector<std::string> errors;
@@ -1759,7 +1760,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 	for (const std::string &candidate : candidates) {
 		c.model = candidate;
 		for (int attempt = 1; attempt <= 2; ++attempt) {
-			// Vor jedem Versuch/Retry auf kooperatives Abbruchsignal prüfen.
+			// Check for a cooperative cancel signal before every attempt/retry.
 			if (cancel && cancel->load())
 				return {};
 
@@ -1828,7 +1829,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 					return {};
 				if (on_progress)
 					on_progress(tb_text("AI.Waiting3SBeforeRetrying"));
-				// Wartezeit vor Retry in kurzen Intervallen mit Abbruchprüfung überbrücken.
+				// Bridge the wait before a retry in short intervals with cancel checks.
 				for (int w = 0; w < 30; ++w) {
 					if (cancel && cancel->load())
 						return {};
@@ -1838,7 +1839,7 @@ AiResult process_with_provider(const AiConnection &conn, const std::string &docu
 		}
 	}
 
-	// Ein festes Modell: die konkrete Ursache statt einer Sammelliste melden.
+	// A fixed model: report the specific cause instead of a combined list.
 	if (candidates.size() == 1)
 		throw std::runtime_error(last_error);
 
@@ -1857,7 +1858,7 @@ AiResult process_with_llm(const std::string &api_key, const std::string &documen
 			  const std::string &referenz_path, std::function<void(const std::string &)> on_progress,
 			  std::shared_ptr<std::atomic<bool>> cancel, const std::string &model)
 {
-	// Alte Semantik dieser Überladung: leeres Modell = kostenlose Modelle automatisch.
+	// Old semantics of this overload: empty model = free models automatically.
 	AiConnection conn;
 	conn.provider_id = kDefaultProviderId;
 	conn.api_key = api_key;
@@ -1911,7 +1912,7 @@ std::vector<AiPoint> parse_textbox_locally(const std::string &text)
 			lines.push_back(std::move(s));
 	}
 
-	// Heuristik: Bezeichnung, Nummer, Rest (drei Werte ohne Feldnamen).
+	// Heuristic: label, number, rest (three values without field names).
 	struct LocalPoint {
 		std::string zeile1, zeile2, zeile3;
 	};

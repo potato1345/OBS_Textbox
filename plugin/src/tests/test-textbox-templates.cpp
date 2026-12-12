@@ -1,16 +1,16 @@
 /*
- * test-textbox-templates.cpp — Unit-Tests für die Textbox-Template-Engine (Suite 8).
+ * test-textbox-templates.cpp — unit tests for the Textbox template engine (suite 8).
  *
- * Zweck:
- *   1. substitute_tokens(): vollständige Substitution aller Tokens, rgba-Formatierung, UTF-8, clear=true/false.
- *   2. Unbekannte Tokens ({{unbekannt}}) bleiben unverändert erhalten.
- *   3. Hex-Validierung: ungültige Farbwerte fallen auf Standardfarben zurück.
- *   4. render_template_html(): Lesen aus templates_dir() + Substitution; fehlende/leere Datei -> "".
- *   5. write_card() mit template_id: schreibt substituiertes Template ohne INJECT-Marker;
- *      fehlendes Template -> Fallback auf classic-Weg (OBS_TEXTBOX_INJECT_START vorhanden).
- *   6. write_card() mit leerem template_id: classic-Weg unverändert.
- *   (State-Roundtrip für template_id deckt der State-Test #28 ab — hier weggelassen.)
- *   8. push_update(): alle 14 bestehenden Keys unverändert + template_id.
+ * Purpose:
+ *   1. substitute_tokens(): full substitution of all tokens, rgba formatting, UTF-8, clear=true/false.
+ *   2. Unknown tokens ({{unbekannt}}) are kept unchanged.
+ *   3. Hex validation: invalid color values fall back to default colors.
+ *   4. render_template_html(): reading from templates_dir() + substitution; missing/empty file -> "".
+ *   5. write_card() with template_id: writes the substituted template without INJECT marker;
+ *      missing template -> fallback to the classic path (OBS_TEXTBOX_INJECT_START present).
+ *   6. write_card() with empty template_id: classic path unchanged.
+ *   (The state round trip for template_id is covered by state test #28 — left out here.)
+ *   8. push_update(): all 14 existing keys unchanged + template_id.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -70,7 +70,7 @@ void write_file_bytes(const std::filesystem::path &p, const std::string &bytes)
 
 int main()
 {
-	// 1. substitute_tokens: alle Tokens substituiert, rgba exakt, UTF-8 Rohtext, clear=false/true
+	// 1. substitute_tokens: all tokens substituted, rgba exact, UTF-8 raw text, clear=false/true
 	{
 		TextboxCard c;
 		c.id = "box7";
@@ -127,8 +127,8 @@ int main()
 		      "1b. substitute_tokens(clear=true): zeile1..3 leer und {{clear}}=\"1\"", out_clear);
 	}
 
-	// 1c. Double-Werte (anim_scale/box_scale): ganze Zahlen ohne
-	// Nachkomma, Bruchwerte sauber ("2.5", nicht "2.500000").
+	// 1c. Double values (anim_scale/box_scale): whole numbers without decimals, fractions
+	// clean ("2.5", not "2.500000").
 	{
 		TextboxCard c;
 		c.id = "box9";
@@ -146,7 +146,7 @@ int main()
 		      out_frac2);
 	}
 
-	// 2. Unbekannte Tokens bleiben wörtlich erhalten (No-op)
+	// 2. Unknown tokens are kept literally (no-op)
 	{
 		TextboxCard c;
 		c.id = "box1";
@@ -158,7 +158,7 @@ int main()
 		      out);
 	}
 
-	// 3. Hex-Validierung: ungültige/leere Farb-Felder -> Fallback-Farben als gültiges rgba(...)
+	// 3. Hex validation: invalid/empty color fields -> fallback colors as valid rgba(...)
 	{
 		TextboxCard c;
 		c.text_color = "#xyz";
@@ -179,7 +179,7 @@ int main()
 		      "3. Hex-Validierung: ungültige/leere Farben fallen auf #000000 / #ffffff / #fce647 zurück", out);
 	}
 
-	// 4. render_template_html mit echter Datei in templates_dir() + fehlende Datei -> ""
+	// 4. render_template_html with a real file in templates_dir() + missing file -> ""
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		check(!tdir.empty(), "4a. templates_dir() liefert gültiges Verzeichnis im Test-Modus", tdir);
@@ -210,8 +210,8 @@ int main()
 		std::filesystem::remove(tpl_file, ec);
 	}
 
-	// 4d/4e: Vorlage per Pfad — voller Pfad as-is, Name mit ".html"
-	// im Vorlagen-Ordner, nicht existierender Pfad -> "" (classic-Fallback)
+	// 4d/4e: template by path — full path as-is, name with ".html" in the templates
+	// folder, non-existing path -> "" (classic fallback)
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		const std::filesystem::path pf = std::filesystem::u8path(tdir) / "path_test.html";
@@ -234,8 +234,8 @@ int main()
 		std::filesystem::remove(pf, ec);
 	}
 
-	// 5. write_card mit template_id -> schreibt substituiertes Template (kein INJECT-Marker);
-	//    fehlendes Template -> Fallback auf classic-Weg (OBS_TEXTBOX_INJECT_START vorhanden)
+	// 5. write_card with template_id -> writes the substituted template (no INJECT marker);
+	// missing template -> fallback to the classic path (OBS_TEXTBOX_INJECT_START present)
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		const std::filesystem::path tpl_file = std::filesystem::u8path(tdir) / "custom_card.html";
@@ -259,7 +259,8 @@ int main()
 		      "5a. write_card mit gültiger template_id: Template-HTML + CSS-Injektionsblock (IMP-L6)",
 		      html_tpl);
 
-		// Fehlendes Template -> Fallback auf classic-Pfad (mit settings.textbox_path Override)
+		// Missing template -> fallback to the classic path (with settings.textbox_path
+		// override)
 		const std::filesystem::path tmp_dir =
 			std::filesystem::temp_directory_path() / "textbox_tpl_fallback_test";
 		std::error_code ec;
@@ -281,7 +282,7 @@ int main()
 		check(wrote_fb && html_fb.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "5b. write_card mit fehlendem Template: fällt auf classic-Weg (OBS_TEXTBOX_INJECT_START) zurück");
 
-		// 6. write_card mit template_id leer -> klassisches Verhalten unverändert (INJECT-Marker vorhanden)
+		// 6. write_card with empty template_id -> classic behavior unchanged (INJECT marker present)
 		c.id = "box_tpl_empty";
 		c.template_id = "";
 		std::string out_classic_path;
@@ -295,7 +296,7 @@ int main()
 		std::filesystem::remove_all(tmp_dir, ec);
 	}
 
-	// 8. push_update: letztes JSON enthält alle 14 alten Keys UNVERÄNDERT + template_id mit Kartentext
+	// 8. push_update: the last JSON contains all 14 old keys UNCHANGED + template_id with card text
 	{
 		TextboxCard c;
 		c.id = "box9";
@@ -342,14 +343,14 @@ int main()
 		      raw);
 	}
 
-	// 9. F2b: Beispiel-Vorlagen im builtin-Ordner (plugin/templates/) werden
-	//    gefunden, token-substituiert und über write_card ausgeliefert.
+	// 9. F2b: example templates in the builtin folder (plugin/templates/) are found,
+	// token-substituted and delivered via write_card.
 	{
 		std::error_code ec;
 		const std::string user_dir = textbox_html::templates_dir();
 		check(!user_dir.empty(), "9a. templates_dir() liefert gültiges Verzeichnis im Test-Modus", user_dir);
 
-		// User-Ordner leeren, damit die builtin-Examples gefunden werden.
+		// Empty the user folder so the builtin examples are found.
 		for (const auto &entry : std::filesystem::directory_iterator(std::filesystem::u8path(user_dir), ec)) {
 			if (entry.is_regular_file())
 				std::filesystem::remove(entry.path(), ec);
@@ -361,7 +362,7 @@ int main()
 		const bool has_minimal = std::find(ids.begin(), ids.end(), "minimal") != ids.end();
 		const bool has_badge = std::find(ids.begin(), ids.end(), "badge") != ids.end();
 		const bool has_board = std::find(ids.begin(), ids.end(), "board") != ids.end();
-		// Fünf Beispiel-Vorlagen werden ausgeliefert (standard, display, minimal, badge, board).
+		// Five example templates are shipped (standard, display, minimal, badge, board).
 		std::string id_list;
 		for (const std::string &id : ids)
 			id_list += id + ",";
@@ -399,25 +400,25 @@ int main()
 		      "9c. standard.html: Marker, rainbow-Klasse, rgba-Tokens + Zeilen substituiert, kein Token-Rest",
 		      c_detail);
 
-		// standard.html ohne Rainbow: rendert ohne rainbow-Klasse.
+		// standard.html without rainbow: renders without the rainbow class.
 		c.rainbow_corners = false;
 		const std::string html_norain = textbox_html::render_template_html(c, "standard");
-		// Exakt das body-Attribat prüfen (der Vorlagen-Kommentar enthält das
-		// Literal class="rainbow" als Doku, darf nicht als Fehlertreffer zählen).
+		// Check exactly the body attribute (the template comment contains the literal
+		// class="rainbow" as documentation, which must not count as a false hit).
 		check(html_norain.find("TEXTBOX_TEMPLATE: standard") != std::string::npos &&
 			      html_norain.find("<body class=\"0\">") != std::string::npos &&
 			      html_norain.find("<body class=\"rainbow\">") == std::string::npos,
 		      "9d. standard.html ohne rainbow_corners: body ohne rainbow-Klasse");
 		c.rainbow_corners = true;
 
-		// Live-Push-Contract: builtin-Templates enthalten den Update-Listener.
+		// Live push contract: builtin templates contain the update listener.
 		const std::string builtin_dir = textbox_html::builtin_templates_dir();
 		const std::string tpl_raw = read_file_utf8(std::filesystem::u8path(builtin_dir) / "standard.html");
 		check(tpl_raw.find("textbox_card_update") != std::string::npos,
 		      "9e. standard.html enthält textbox_card_update-Listener (reload-free push)", builtin_dir);
 
-		// write_card(template_id="standard"): frisches Template + INJECT-Marker
-		// (CSS-Regeln und Zeilen-Custom-Vars sind im geschriebenen HTML baked).
+		// write_card(template_id="standard"): fresh template + INJECT marker (CSS rules
+		// and row custom vars are baked into the written HTML).
 		c.template_id = "standard";
 		std::string out_path;
 		const bool wrote = textbox_html::write_card(c, out_path);
@@ -426,9 +427,9 @@ int main()
 			      html_disp.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "9f. write_card(template_id=\"standard\"): Template-HTML mit CSS-Injektion (IMP-L6)");
 
-		// Fehlende Vorlage -> classic-Fallback (INJECT-Marker), kein Crash.
-		// Classic-Basis explizit via settings.textbox_path: auf CI-Runners gibt es
-		// keinen Dev-Repo-Pfad (kRepoTextboxPath), ohne Override fehlt das Base-HTML.
+		// Missing template -> classic fallback (INJECT marker), no crash. Classic base
+		// explicitly via settings.textbox_path: CI runners have no dev repo path
+		// (kRepoTextboxPath), without the override the base HTML is missing.
 		c.template_id = "gibt-es-nicht";
 		TextboxSettings st_classic;
 		const std::filesystem::path classic_base =
@@ -444,7 +445,7 @@ int main()
 		check(wrote_fb && html_fb.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "9g. write_card mit fehlender Vorlage: fällt auf classic zurück");
 
-		// User-Ordner überschreibt builtin (gleicher id).
+		// User folder overrides builtin (same id).
 		write_file_bytes(std::filesystem::u8path(user_dir) / "standard.html",
 				 "<!DOCTYPE html><html><body>{{zeile1}}</body></html>");
 		const std::string html_override = textbox_html::render_template_html(c, "standard");
@@ -454,8 +455,8 @@ int main()
 		std::filesystem::remove(std::filesystem::u8path(user_dir) / "standard.html", ec);
 	}
 
-	// 12. Überlange Zeilen in allen builtin-Vorlagen: Umbruch statt Abschneiden,
-	//     optionale Obergrenze --tb-max-width, kein nowrap mehr im Vorlagen-CSS.
+	// 12. Overlong lines in all builtin templates: wrap instead of clipping, optional
+	// upper limit --tb-max-width, no more nowrap in the template CSS.
 	{
 		const std::string builtin_dir = textbox_html::builtin_templates_dir();
 		for (const char *id : {"standard", "badge", "board", "display", "minimal"}) {
@@ -476,7 +477,7 @@ int main()
 			      (std::string("12a. ") + id + ".html: Umbruch + --tb-max-width, kein nowrap").c_str(),
 			      detail);
 		}
-		// Feste Zeilenpositionen: umgebrochene Zeilen schieben die folgenden nach unten.
+		// Fixed row positions: wrapped rows push the following ones down.
 		for (const char *id : {"display", "minimal"}) {
 			const std::string raw =
 				read_file_utf8(std::filesystem::u8path(builtin_dir) / (std::string(id) + ".html"));
@@ -485,7 +486,8 @@ int main()
 			      (std::string("12b. ") + id + ".html: umgebrochene Zeile verdrängt die folgende").c_str());
 		}
 
-		// CSS-Regel --tb-max-width wirkt auch im Vorlagen-Pfad (Inject nach dem Vorlagen-Style).
+		// The CSS rule --tb-max-width also works in the template path (injected after the
+		// template style).
 		TextboxCard c;
 		c.id = "box_maxw";
 		c.zeile1 = "Glockengeläut, Countdown-Video läuft aus";
@@ -496,7 +498,7 @@ int main()
 		      "12c. badge: CSS-Regel --tb-max-width wird nach dem Vorlagen-CSS injiziert", html.substr(0, 200));
 	}
 
-	// 8) kontextabhaengiges Token-Escape (CSS-String vs. HTML)
+	// 8) context-dependent token escaping (CSS string vs. HTML)
 	{
 		const std::string tdir = textbox_html::templates_dir();
 		const std::filesystem::path css_tpl = std::filesystem::u8path(tdir) / "escape_test.html";
@@ -510,7 +512,8 @@ int main()
 		const std::string html = textbox_html::render_template_html(c, "escape_test.html", false);
 		check(html.find("A\"; color: red") == std::string::npos,
 		      "8a. CSS-Kontext: rohes Quote bleibt in der CSS-String", html);
-		check(html.find("--zeile-1: \"A\\\"; color: red; --evil: \\\"B\\3c script\\3e \";") != std::string::npos,
+		check(html.find("--zeile-1: \"A\\\"; color: red; --evil: \\\"B\\3c script\\3e \";") !=
+			      std::string::npos,
 		      "8b. CSS-Kontext: Token ist CSS-escaped", html);
 		check(html.find("<p>A&quot;; color: red; --evil: &quot;B&lt;script&gt;</p>") != std::string::npos,
 		      "8c. HTML-Kontext: Token ist HTML-escaped", html);
@@ -519,21 +522,21 @@ int main()
 		std::filesystem::remove(css_tpl, ec);
 	}
 
-	// 9) #RGB-Kurzform + negative Zahlen als num-Typ (Header ohne Namespace).
+	// 9) #RGB short form + negative numbers as num type (header without namespace).
 	check(parse_hex_color("#f0a", 0) == 0xff00aa, "9a. parse_hex_color: #RGB-Kurzform expandiert");
 	check(infer_style_type("-12") == "num", "9b. infer_style_type: negative Zahl -> num");
 	check(infer_style_type("#ff00000") == "text", "9c. infer_style_type: 8-Zeichen-Hex -> text");
 
-	// 10) CSS-Value-Sanitizer lehnt url()/expression() ab.
+	// 10) The CSS value sanitizer rejects url()/expression().
 	check(textbox_html::sanitize_css_value("url(javascript:alert(1))").empty(), "10a. url() wird verworfen");
 	check(textbox_html::sanitize_css_value("expression( x)").empty(), "10b. expression() wird verworfen");
 	check(textbox_html::sanitize_css_value("rgb(255 0 0)") == "rgb(255 0 0)",
 	      "10c. normale Funktionswerte bleiben erhalten");
 
-	// 11) relative Template-IDs können nicht traversieren.
+	// 11) relative template IDs cannot traverse.
 	{
 		const std::string tdir = textbox_html::templates_dir();
-		// Datei oberhalb des Template-Dirs, würde ohne Guard getroffen.
+		// File above the template dir, would be hit without the guard.
 		const std::filesystem::path outside = std::filesystem::u8path(tdir) / ".." / "evil_outside.html";
 		write_file_bytes(outside, "<html><body>OUTSIDE {{zeile1}}</body></html>");
 		TextboxCard c;

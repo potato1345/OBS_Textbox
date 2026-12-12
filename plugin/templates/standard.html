@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <!-- TEXTBOX_TEMPLATE: standard
-     Beispiel-Vorlage (F2b): Nachbau der klassischen index.html (textbox.html) mit den
-     offiziellen TOKEN-Platzhaltern (zeile1..3, box_color, corner_a/b u.a.).
-     des Plugins und können dort frei editiert/kopiert werden. -->
+     Example template (F2b): rebuild of the classic index.html (textbox.html) with the
+     official TOKEN placeholders (zeile1..3, box_color, corner_a/b etc.).
+     Copy it into the plugin's templates folder to edit it freely. -->
 <html lang="de">
 <head>
 <meta charset="UTF-8">
 <style>
-    /* Token-Werte werden bei write_card substituiert; der Live-Push unten
-       überschreibt dieselben CSS-Variablen ohne Reload. */
+    /* Token values are substituted in write_card; the live push below
+       overwrites the same CSS variables without a reload. */
     :root {
         --zeile-1: "{{zeile1}}";
         --zeile-2: "{{zeile2}}";
@@ -42,8 +42,8 @@
     .card {
         position: relative;
         width: 100%;
-        /* Optionale Obergrenze pro Karte (CSS-Regel --tb-max-width); ohne Regel
-           bleibt die Karte quellbreit. */
+        /* Optional upper limit per card (CSS rule --tb-max-width); without the rule
+           the card stays as wide as the source. */
         max-width: var(--tb-max-width, none);
         height: auto;
         padding: 18px 26px;
@@ -54,7 +54,7 @@
         background: var(--tb-bg-color);
         border: var(--tb-border-width) solid var(--tb-border-color);
     }
-    /* Farbige Eck-Akzente (Regenbogen): Token {{rainbow}} -> class="rainbow"/"0". */
+    /* Colored corner accents (rainbow): Token {{rainbow}} -> class="rainbow"/"0". */
     .corner {
         position: absolute;
         width: 18px;
@@ -82,7 +82,7 @@
         image-rendering: pixelated;
     }
     .text-line { line-height: 1.2; color: var(--tb-text-color); }
-    /* overflow-wrap: überlange Einzelwörter brechen notfalls mitten im Wort um. */
+    /* overflow-wrap: overlong single words break mid-word if necessary. */
     .text-line::before { display: inline-block; white-space: pre-wrap; overflow-wrap: anywhere; }
     .line1::before { content: var(--zeile-1); font-size: 38px; font-weight: 500; margin-bottom: 5px; }
     .line2::before { content: var(--zeile-2); font-size: 32px; font-weight: 400; }
@@ -101,7 +101,7 @@
     <div class="text-line line3"></div>
 </div>
 <script>
-    // Auto-verbirgt leere Zeilen und schaltet die Animation (wie index.html).
+    // Auto-hides empty rows and toggles the animation (like index.html).
     (function () {
         let currentAnimFile = '';
         function updateLines() {
@@ -143,7 +143,7 @@
         updateLines();
         setInterval(updateLines, 150);
 
-        // Live-Push vom Plugin (javascript_event -> CustomEvent), ohne Reload.
+        // Live push from the plugin (javascript_event -> CustomEvent), without reload.
         window.addEventListener('textbox_card_update', function (ev) {
             const d = ev.detail;
             if (!d) return;

@@ -1,7 +1,7 @@
 /*
- * textbox-settings-dialog-ui.hpp — Felder des Einstellungen-Fensters, die die
- * Tab-Builder (textbox-settings-dialog.cpp, textbox-settings-ai.cpp) anlegen und
- * Footer bzw. Verdrahtung später brauchen. Nur innerhalb des Plugins.
+ * textbox-settings-dialog-ui.hpp — fields of the settings window that the
+ * tab builders (textbox-settings-dialog.cpp, textbox-settings-ai.cpp) create and
+ * that the footer or the wiring need later. Plugin-internal only.
  */
 
 #pragma once
@@ -23,8 +23,8 @@ struct TextboxDock::SettingsDialogUi {
 	QPushButton *browse_referenz_btn = nullptr;
 	QLineEdit *edit_prompt_path = nullptr;
 	QPushButton *browse_prompt_btn = nullptr;
-	// Anbieter-Felder verwaltet der AI-Tab selbst (Entwürfe je Anbieter);
-	// der Footer übernimmt sie beim Speichern bzw. setzt sie zurück.
+	// The AI tab manages the provider fields itself (drafts per provider); the footer
+	// takes them over on save or resets them.
 	std::function<void(TextboxSettings &)> commit_ai;
 	std::function<void()> reset_ai;
 };

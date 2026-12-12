@@ -1,5 +1,5 @@
 /*
- * tb-panels.cpp — CardFramePanel und Dialog-Seiten (siehe tb-panels.hpp).
+ * tb-panels.cpp — CardFramePanel and dialog pages (see tb-panels.hpp).
  */
 
 #include "tb-panels.hpp"

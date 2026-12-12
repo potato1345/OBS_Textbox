@@ -1,14 +1,14 @@
 /*
- * textbox-text-util.hpp — Geteilte Text- und WinHTTP-Helfer.
+ * textbox-text-util.hpp — shared text and WinHTTP helpers.
  *
- * Zweck:
- *   - trim_str / utf8_casefold / is_ascii_space / split_char werden von
- *     textbox-import.cpp und textbox-ai.cpp geteilt — hier zentral als inline.
- *   - WinHttpHandle (RAII) und utf8_to_wide ebenso; nur unter
- *     _WIN32 verfügbar (windows.h + winhttp.h).
+ * Purpose:
+ *   - trim_str / utf8_casefold / is_ascii_space / split_char are shared by
+ *     textbox-import.cpp and textbox-ai.cpp — kept here centrally as inline.
+ *   - WinHttpHandle (RAII) and utf8_to_wide as well; only available under
+ *     _WIN32 (windows.h + winhttp.h).
  *
- * Hinweis: Header-only, libobs- und Qt-frei; von textbox-import, textbox-ai
- * und deren Standalone-Tests verwendet.
+ * Note: header-only, free of libobs and Qt; used by textbox-import, textbox-ai
+ * and their standalone tests.
  */
 
 #pragma once
@@ -41,7 +41,7 @@ inline bool is_ascii_space(unsigned char c)
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }
 
-// Trimmt ASCII-Whitespace sowie UTF-8-encoded NBSP (0xC2 0xA0) beidseitig.
+// Trims ASCII whitespace and UTF-8 encoded NBSP (0xC2 0xA0) on both sides.
 inline std::string trim_str(std::string_view sv)
 {
 	std::size_t start = 0;
@@ -71,7 +71,7 @@ inline std::string trim_str(std::string_view sv)
 	return std::string(sv.substr(start, end - start));
 }
 
-// ASCII-Casefold plus Umlaut-Mapping (Ä/Ö/Ü -> ä/ö/ü); U+00D7 (×) bleibt.
+// ASCII casefold plus umlaut mapping (Ä/Ö/Ü -> ä/ö/ü); U+00D7 (×) stays.
 inline std::string utf8_casefold(std::string_view sv)
 {
 	std::string out;
@@ -97,7 +97,7 @@ inline std::string utf8_casefold(std::string_view sv)
 	return out;
 }
 
-// Splitet bei delim (leerer Input -> ein leeres Element).
+// Splits at delim (empty input -> one empty element).
 inline std::vector<std::string> split_char(std::string_view sv, char delim)
 {
 	std::vector<std::string> parts;
@@ -115,7 +115,7 @@ inline std::vector<std::string> split_char(std::string_view sv, char delim)
 }
 
 #ifdef _WIN32
-// RAII-Helfer für WinHTTP-Handles (Session, Connect, Request).
+// RAII helper for WinHTTP handles (session, connect, request).
 struct WinHttpHandle {
 	HINTERNET h = nullptr;
 	WinHttpHandle() = default;
@@ -145,12 +145,11 @@ inline std::wstring utf8_to_wide(std::string_view sv)
 #endif
 
 #ifdef _WIN32
-// Beobachtet die Abbruch-Flags während einer synchronen WinHTTP-Anfrage. Bei
-// Abbruch schliesst ein Watch-Thread den Request-Handle — laut WinHTTP-Doku
-// bricht das laufende synchrone Aufrufe (Send/Receive/Read) sofort ab. Der
-// Handle gehört danach nicht mehr dem Aufrufer: der Destruktor setzt
-// request.h = nullptr, damit er nicht doppelt geschlossen wird. Der Watch muss
-// NACH dem Request-Handle deklariert werden (wird also vorher zerstört).
+// Watches the cancel flags during a synchronous WinHTTP request. On cancel a watch thread
+// closes the request handle — according to the WinHTTP docs this aborts running
+// synchronous calls (send/receive/read) immediately. The handle then no longer belongs to
+// the caller: the destructor sets request.h = nullptr so it is not closed twice. The
+// watch must be declared AFTER the request handle (so it is destroyed before it).
 class WinHttpCancelWatch {
 public:
 	explicit WinHttpCancelWatch(WinHttpHandle &request) : request_(request), flags_(http_cancel_flags())
@@ -179,7 +178,7 @@ public:
 		if (thread_.joinable())
 			thread_.join();
 		if (closed_)
-			request_.h = nullptr; // vom Watch geschlossen -> kein zweites Close
+			request_.h = nullptr; // closed by the watch -> no second close
 	}
 	bool cancelled() const { return flags_.any(); }
 	WinHttpCancelWatch(const WinHttpCancelWatch &) = delete;

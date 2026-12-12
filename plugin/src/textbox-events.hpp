@@ -1,11 +1,11 @@
 /*
- * textbox-events.hpp — Zentrales Event-Log für das OBS-Textbox-Plugin (v3).
+ * textbox-events.hpp — central event log for the OBS Textbox plugin (v3).
  *
- * Zweck:
- *   - Protokolliert Benutzer- und Systemereignisse mit UTC-ISO-Zeitstempel in <log_dir>/events.log.
- *   - Begrenzt die Dateigröße bei >1 MB automatisch auf die letzten ~400 Zeilen.
+ * Purpose:
+ *   - Logs user and system events with a UTC ISO timestamp in <log_dir>/events.log.
+ *   - Automatically limits the file size at >1 MB to the last ~400 lines.
  *
- * Hinweis: Header-only, Qt- und libobs-frei (nur C++-Standardbibliothek); in Tests direkt nutzbar.
+ * Note: header-only, free of Qt and libobs (C++ standard library only); usable directly in tests.
  */
 
 #pragma once

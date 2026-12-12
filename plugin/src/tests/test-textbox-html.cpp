@@ -1,16 +1,16 @@
 /*
- * test-textbox-html.cpp — Unit-Tests für textbox-html.cpp (Suite 7, v3).
+ * test-textbox-html.cpp — unit tests for textbox-html.cpp (suite 7, v3).
  *
- * Zweck:
- *   - Prüft build_inject_css() (CSS-Variablen, Escaping, rgba-Formatierung, Anim-Werte).
- *   - Prüft card_html() und #7-Konsistenz (leere Karte -> opacity:0 statt display:none auf #box;
- *     box_bg-Alpha aus card.box_opacity; .anim-wrapper und Regenbogen-CSS).
- *   - Prüft render_card_html() mit plugin/data/index.html inkl. Erhalt der geschützten Padding-Regel
+ * Purpose:
+ *   - Checks build_inject_css() (CSS variables, escaping, rgba formatting, anim values).
+ *   - Checks card_html() and #7 consistency (empty card -> opacity:0 instead of display:none on #box;
+ *     box_bg alpha from card.box_opacity; .anim-wrapper and rainbow CSS).
+ *   - Checks render_card_html() with plugin/data/index.html incl. keeping the protected padding rule
  *     (.textbox-container { padding: 15px 60px 20px 50px; }).
- *   - Prüft push_update() JSON-Shape (alle 14 Felder, clear=true/false, nullptr-Guard).
- *   - Prüft normalize_anim_src() (Data-URI für Bilder, relative Pfade + Traversal-Schutz,
- *     http/https/file-URLs, Video-Kopie, portable Absolutpfad-Erkennung inkl. UNC/POSIX).
- *   - Prüft write_card() mit Settings-Override (settings.textbox_path) und Dev-Fallback.
+ *   - Checks the push_update() JSON shape (all 14 fields, clear=true/false, nullptr guard).
+ *   - Checks normalize_anim_src() (data URI for images, relative paths + traversal protection,
+ *     http/https/file URLs, video copy, portable absolute path detection incl. UNC/POSIX).
+ *   - Checks write_card() with settings override (settings.textbox_path) and dev fallback.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -36,7 +36,7 @@ namespace {
 
 int g_failures = 0;
 
-// Test-Auswerter: zählt Fehler in g_failures, gibt [PASS]/[FAIL] mit optionalem Detail auf stdout/stderr aus.
+// Test checker: counts failures in g_failures, prints [PASS]/[FAIL] with optional detail to stdout/stderr.
 void check(bool cond, const char *name, const std::string &detail = "")
 {
 	if (cond) {
@@ -50,8 +50,8 @@ void check(bool cond, const char *name, const std::string &detail = "")
 	}
 }
 
-// Hilfsfunktion: Liest eine Datei im Binärmodus und gibt den Inhalt als String zurück.
-// Für Test-Fixtures (anim-GIFs, Referenz-HTML) und write_card-Output verwendet.
+// Helper: reads a file in binary mode and returns the content as a string. Used for test
+// fixtures (anim GIFs, reference HTML) and write_card output.
 std::string read_file_utf8(const std::filesystem::path &p)
 {
 	std::ifstream f(p, std::ios::binary);
@@ -62,8 +62,8 @@ std::string read_file_utf8(const std::filesystem::path &p)
 	return ss.str();
 }
 
-// Hilfsfunktion: Schreibt Byte-Daten binär in eine Datei (überschreibt).
-// Für temporäre Test-Fixtures (anim-GIFs, ZIP-Archive, custom_tpl) verwendet.
+// Helper: writes byte data to a file in binary mode (overwrites). Used for temporary test
+// fixtures (anim GIFs, ZIP archives, custom_tpl).
 void write_file_bytes(const std::filesystem::path &p, const std::string &bytes)
 {
 	std::ofstream f(p, std::ios::binary | std::ios::trunc);
@@ -74,7 +74,8 @@ void write_file_bytes(const std::filesystem::path &p, const std::string &bytes)
 
 int main()
 {
-	// 1. build_inject_css: Basis-Variablen, rgba-Alpha aus box_opacity, --box-opacity aus Textpräsenz
+	// 1. build_inject_css: base variables, rgba alpha from box_opacity, --box-opacity from text
+	// presence
 	{
 		TextboxCard c;
 		c.id = "box1";
@@ -98,8 +99,8 @@ int main()
 			      css.find("--zeile-2: \"144, 1+4+6\";") != std::string::npos &&
 			      css.find("--zeile-3: \"Kickoff\";") != std::string::npos,
 		      "1b. build_inject_css: enthält alle 3 Textzeilen");
-		// 1b2. Zeilen-Labels als CSS-Variablen-Namen: "--"-Label wird Variablenname,
-		// sonst Fallback --zeile-N.
+		// 1b2. Line labels as CSS variable names: a "--" label becomes the variable name,
+		// otherwise fallback --zeile-N.
 		TextboxCard rc;
 		rc.id = "varrows";
 		rc.rows = {{"--tb-gl", "GL 12"}, {"Alt", "text alt"}, {"--sauber 1", "clean"}};
@@ -116,7 +117,8 @@ int main()
 			      css.find("--text-color: rgba(239,240,241,1);") != std::string::npos,
 		      "1d. build_inject_css: Ecken- und Textfarben exakt als rgba formatiert");
 
-		// Leere Karte -> --box-opacity: 0, aber --box-bg behält Alpha aus card.box_opacity
+		// Empty card -> --box-opacity: 0, but --box-bg keeps the alpha from
+		// card.box_opacity
 		TextboxCard c_empty = c;
 		c_empty.zeile1.clear();
 		c_empty.zeile2.clear();
@@ -126,7 +128,7 @@ int main()
 			      css_empty.find("--box-opacity: 0;") != std::string::npos,
 		      "1e. build_inject_css (#7): leere Karte setzt --box-opacity: 0 bei unverändertem --box-bg");
 
-		// 1f. Zahlen wie im Template-Pfad (format_num): kein "1e+15", kein "0.333333".
+		// 1f. Numbers as in the template path (format_num): no "1e+15", no "0.333333".
 		TextboxCard nc = c;
 		nc.anim_scale = 1e15;
 		nc.box_scale = 1.0 / 3.0;
@@ -139,8 +141,8 @@ int main()
 		      "1f. build_inject_css: Zahlen über format_num (keine Exponent-/6-Stellen-Ausgabe)");
 	}
 
-	// 2. card_html & #7-Konsistenz: leere Karte -> opacity:0 statt display:none auf <div id="box">;
-	//    box_bg Alpha aus box_opacity
+	// 2. card_html & #7 consistency: empty card -> opacity:0 instead of display:none on <div
+	// id="box">; box_bg alpha from box_opacity
 	{
 		TextboxCard c_empty;
 		c_empty.id = "box2";
@@ -159,7 +161,7 @@ int main()
 				      std::string::npos,
 		      "2a. card_html (#7): leere Karte nutzt opacity:0; pointer-events:none; statt display:none auf #box");
 
-		// Karte MIT Text, aber box_opacity = 0 (transparenter Box-Hintergrund, Text & Ecken sichtbar)
+		// Card WITH text but box_opacity = 0 (transparent box background, text & corners visible)
 		TextboxCard c_trans;
 		c_trans.id = "box3";
 		c_trans.zeile1 = "GL 144";
@@ -179,8 +181,8 @@ int main()
 		      "2c. card_html: enthält .anim-wrapper und textbox_card_update Event-Listener");
 	}
 
-	// 3. render_card_html mit plugin/data/index.html: Erhalt der geschützten Padding-Zeile
-	//    .textbox-container { padding: 15px 60px 20px 50px; }
+	// 3. render_card_html with plugin/data/index.html: keeps the protected padding line
+	// .textbox-container { padding: 15px 60px 20px 50px; }
 	{
 		const std::filesystem::path repo_root =
 #ifdef TEXTBOX_REPO_ROOT
@@ -258,7 +260,8 @@ int main()
 		check(shape_ok, "4a. push_update(clear=false): JSON-Shape mit allen 14 erwarteten Schlüsseln und Typen",
 		      json_normal);
 
-		// clear=true -> zeile1..3 == "" und box_opacity == 0, aber box_bg behält Alpha aus card.box_opacity
+		// clear=true -> zeile1..3 == "" and box_opacity == 0, but box_bg keeps the alpha from
+		// card.box_opacity
 		textbox_html::push_update(dummy_src, c, true);
 		const std::string json_clear = textbox_html::last_push_update_json();
 		const nlohmann::json jc = nlohmann::json::parse(json_clear, nullptr, false);
@@ -269,11 +272,11 @@ int main()
 		check(clear_ok, "4b. push_update(clear=true): Zeilen geleert, box_opacity=0, box_bg unverändert",
 		      json_clear);
 
-		// nullptr-Guard: push_update(nullptr, ...) überschreibt nichts
+		// nullptr guard: push_update(nullptr, ...) overwrites nothing
 		textbox_html::push_update(nullptr, c, false);
 		check(textbox_html::last_push_update_json() == json_clear, "4c. push_update(nullptr): sicherer No-Op");
 
-		// 4d. F2a: template_id im Push-JSON (15 Keys insgesamt; bleibt auch bei clear=true erhalten)
+		// 4d. F2a: template_id in the push JSON (15 keys in total; kept with clear=true as well)
 		c.template_id = "rounded";
 		textbox_html::push_update(dummy_src, c, false);
 		const nlohmann::json jt1 = nlohmann::json::parse(textbox_html::last_push_update_json(), nullptr, false);
@@ -285,7 +288,7 @@ int main()
 			      jt2.is_object() && jt2.size() == 21 && jt2.value("template_id", "") == "rounded",
 		      "4d. push_update (IMP-G): JSON hat 21 Schlüssel (inkl. box_x/box_y/box_scale) + template_id + zeilen/style/vn (auch bei clear=true)");
 
-		// 4e. persistentes "Leeren": card.cleared pusht leer, auch mit clear=false
+		// 4e. persistent "clear": card.cleared pushes empty, even with clear=false
 		TextboxCard c_clr = c;
 		c_clr.cleared = true;
 		textbox_html::push_update(dummy_src, c_clr, false);
@@ -295,10 +298,10 @@ int main()
 		      "4e. push_update: card.cleared=true pusht leere Zeilen und box_opacity=0");
 	}
 
-	// 5. normalize_anim_src: Data-URI, relativ + Traversal-Guard, http/https, portable Absolutpfade
+	// 5. normalize_anim_src: data URI, relative + traversal guard, http/https, portable absolute paths
 	{
-		// Temporäres Verzeichnis für normalize_anim_src-Tests: Unterverzeichnisse anim/ und cards/
-		// dienen als Fixture für relative Pfade, Path-Traversal und write_card-Override.
+		// Temporary directory for normalize_anim_src tests: subdirectories anim/ and cards/ serve
+		// as fixtures for relative paths, path traversal and the write_card override.
 		const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "textbox_html_suite7";
 		std::error_code ec;
 		std::filesystem::remove_all(tmp_dir, ec);
@@ -310,24 +313,24 @@ int main()
 
 		TextboxSettings st;
 
-		// 5a: Eigene Datei (absoluter Pfad aus der Datei-Auswahl der Karte) -> Data-URI
+		// 5a: own file (absolute path from the card's file picker) -> data URI
 		const std::string abs_uri =
 			textbox_html::normalize_anim_src((tmp_dir / "anim" / "candle.gif").u8string(), st);
 		check(abs_uri == "data:image/gif;base64,R0lGODlh",
 		      "5a. normalize_anim_src: absoluter Bildpfad -> base64 Data-URI", abs_uri);
-		// 5a2: Relative Namen nur noch im mitgelieferten Ordner (kein globaler Animations-Ordner)
+		// 5a2: relative names only in the shipped folder (no global animations folder)
 		const std::string rel_uri = textbox_html::normalize_anim_src("candle.gif", st);
 		const std::string shipped_uri = textbox_html::normalize_anim_src("pulse.webp", st);
 		check(rel_uri.empty() && shipped_uri.rfind("data:image/webp;base64,", 0) == 0,
 		      "5a2. normalize_anim_src: relativer Name nur aus dem mitgelieferten Animations-Ordner",
 		      rel_uri + " | " + shipped_uri.substr(0, 30));
 
-		// 5b: Path-Traversal aus dem mitgelieferten Ordner -> "" (abgelehnt)
+		// 5b: path traversal out of the shipped folder -> "" (rejected)
 		const std::string trav_uri = textbox_html::normalize_anim_src("../outside.gif", st);
 		check(trav_uri.empty(), "5b. normalize_anim_src: Path-Traversal '../outside.gif' wird abgelehnt",
 		      trav_uri);
 
-		// 5c: HTTP/HTTPS/file-URLs unverändert
+		// 5c: HTTP/HTTPS/file URLs unchanged
 		check(textbox_html::normalize_anim_src("https://cdn.example.org/a.gif", st) ==
 				      "https://cdn.example.org/a.gif" &&
 			      textbox_html::normalize_anim_src("http://localhost:8080/a.webm", st) ==
@@ -335,7 +338,7 @@ int main()
 			      textbox_html::normalize_anim_src("file:///C:/anim/a.gif", st) == "file:///C:/anim/a.gif",
 		      "5c. normalize_anim_src: http/https/file-URLs bleiben unverändert");
 
-		// 5d: Portable Absolutpfad-Erkennung (Windows-Laufwerk, UNC, POSIX-Pfad)
+		// 5d: portable absolute path detection (Windows drive, UNC, POSIX path)
 		const std::string win_abs = textbox_html::normalize_anim_src("C:\\nicht_da\\test.gif", st);
 		const std::string unc_abs = textbox_html::normalize_anim_src("\\\\server\\share\\test.gif", st);
 		const std::string posix_abs = textbox_html::normalize_anim_src("/opt/obs/anim/test.gif", st);
@@ -343,7 +346,7 @@ int main()
 		      "5d. normalize_anim_src (#5): Windows-, UNC- und POSIX-Absolutpfade (fehlend) geben \"\" zurück (Regel wird übersprungen)",
 		      win_abs + " | " + unc_abs + " | " + posix_abs);
 
-		// 5e: write_card mit settings.textbox_path Override (#5)
+		// 5e: write_card with settings.textbox_path override (#5)
 		const std::filesystem::path custom_tpl = tmp_dir / "custom_textbox.html";
 		write_file_bytes(
 			custom_tpl,
@@ -361,7 +364,7 @@ int main()
 			      written_html.find("OBS_TEXTBOX_INJECT_START") != std::string::npos,
 		      "5e. write_card (#5): nutzt settings.textbox_path Override vor Dev-Fallback");
 
-		// 5g: persistentes "Leeren" — card.cleared schreibt eine HTML ohne Zeilentext
+		// 5g: persistent "clear" — card.cleared writes an HTML without line text
 		{
 			TextboxCard c_clr = c_wr;
 			c_clr.cleared = true;
@@ -372,12 +375,12 @@ int main()
 				      clr_html.find("custom-template-marker") != std::string::npos &&
 				      clr_html.find("GL 400") == std::string::npos,
 			      "5g. write_card: cleared=true schreibt leere Zeilen (Text bleibt im Zustand)");
-			// Datei wieder mit Text überschreiben (Zustand wie nach 5e)
+			// Overwrite the file with text again (state as after 5e)
 			std::string tmp_path;
 			textbox_html::write_card(c_wr, tmp_path, st);
 		}
 
-		// 5f: sanitize_card_id + write_card gegen Pfad-Traversierung
+		// 5f: sanitize_card_id + write_card against path traversal
 		{
 			const std::string clean = textbox_html::sanitize_card_id("../evil");
 			const std::string keep = textbox_html::sanitize_card_id("box-6_x");
@@ -402,15 +405,16 @@ int main()
 		std::filesystem::remove_all(tmp_dir, ec);
 	}
 
-	// 6. build_inject_css: card.style mit anim_file (type "file") -> data-URI statt Rohpfad
+	// 6. build_inject_css: card.style with anim_file (type "file") -> data URI instead of
+	// the raw path
 	{
 		const std::filesystem::path tmp_dir = std::filesystem::temp_directory_path() / "textbox_html_suite7";
 		std::error_code ec;
 		std::filesystem::remove_all(tmp_dir, ec);
 		std::filesystem::create_directories(tmp_dir / "anim", ec);
 
-		// Minimales 1x1 transparentes GIF
-		// (GIF89a + Logical Screen Descriptor mit 1x1 + Image Descriptor + terminator)
+		// Minimal 1x1 transparent GIF (GIF89a + logical screen descriptor with 1x1 +
+		// image descriptor + terminator)
 		const std::string tiny_gif = "GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00"
 					     "\x21\xf9\x04\x00\x00\x00\x00\x00"
 					     "\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00"
@@ -424,14 +428,15 @@ int main()
 		c.zeile1 = "Test";
 		c.box_opacity = 255;
 		c.text_opacity = 255;
-		// Card style-Regel mit file-Typ, die den Wert überschreibt
+		// Card style rule with file type that overrides the value
 		c.style.push_back({"--anim-file", (tmp_dir / "anim" / "anim_test.gif").u8string(), "file"});
 
 		const std::string css = textbox_html::build_inject_css(c, st);
-		// Der Rohpfad darf NICHT als letzter --anim-file-Wert vorkommen (User-Werte überschreiben
-		// die feste Zeile). Stattdessen muss ein data:image/gif;base64,... erscheinen.
+		// The raw path must NOT appear as the last --anim-file value (user values override the
+		// fixed line). Instead a data:image/gif;base64,... must appear.
 		const std::string raw_path = (tmp_dir / "anim" / "anim_test.gif").generic_u8string();
-		// Letztes Vorkommen von --anim-file im CSS extrahieren (User-Regeln stehen nach den festen)
+		// Extract the last occurrence of --anim-file in the CSS (user rules come after the fixed
+		// ones)
 		const std::size_t last_pos = css.rfind("--anim-file:");
 		const bool last_is_data = last_pos != std::string::npos &&
 					  css.find("data:image/gif;base64,", last_pos) != std::string::npos;
@@ -441,7 +446,7 @@ int main()
 		      "6a. build_inject_css mit card.style --anim-file/file: letzter Wert ist data:image/gif;base64, nicht Rohpfad",
 		      css.substr(last_pos != std::string::npos ? last_pos : 0, 120));
 
-		// Regel mit type="file" (nicht name="--anim-file") -> ebenfalls normalisiert
+		// Rule with type="file" (not name="--anim-file") -> normalized as well
 		TextboxCard c2;
 		c2.id = "style_other";
 		c2.zeile1 = "Test2";
@@ -453,21 +458,21 @@ int main()
 		      "6b. build_inject_css mit type=file (anderer Name): Wert ist data-URI",
 		      css2.substr(css2.find("--custom-anim:"), 120));
 
-		// 6c: normalize_anim_src mit absolutem Pfad zu fehlendem .gif gibt "" zurück
+		// 6c: normalize_anim_src with an absolute path to a missing .gif returns ""
 		{
 			const std::string missing_gif = (tmp_dir / "never_written.gif").u8string();
 			const std::string norm = textbox_html::normalize_anim_src(missing_gif, st);
 			check(norm.empty(), "6c. normalize_anim_src: fehlende .gif (absolut) gibt \"\" zurück", norm);
 		}
 
-		// 6d: normalize_anim_src mit absolutem Pfad zu fehlendem .webm gibt "" zurück
+		// 6d: normalize_anim_src with an absolute path to a missing .webm returns ""
 		{
 			const std::string missing_webm = (tmp_dir / "never_written.webm").u8string();
 			const std::string norm = textbox_html::normalize_anim_src(missing_webm, st);
 			check(norm.empty(), "6d. normalize_anim_src: fehlende .webm (absolut) gibt \"\" zurück", norm);
 		}
 
-		// 6e: build_inject_css mit card.anim_file = fehlendem .gif -> kein file:/// und kein Rohpfad im CSS
+		// 6e: build_inject_css with card.anim_file = missing .gif -> no file:/// and no raw path in the CSS
 		{
 			TextboxCard c_miss;
 			c_miss.id = "style_miss";
@@ -484,7 +489,7 @@ int main()
 			      css_miss.substr(css_miss.find("--anim-file:"), 80));
 		}
 
-		// Pfad-Traversal aus dem Animations-Ordner -> normalize_anim_src gibt "" zurück
+		// Path traversal out of the animations folder -> normalize_anim_src returns ""
 		TextboxCard c3;
 		c3.id = "style_trav";
 		c3.zeile1 = "Test3";
@@ -492,10 +497,10 @@ int main()
 		c3.text_opacity = 255;
 		c3.style.push_back({"--anim-file", "../outside.gif", "file"});
 		const std::string css3 = textbox_html::build_inject_css(c3, st);
-		// Die style-Regel sollte übersprungen sein (normalize_anim_src für "../outside.gif"
-		// gibt "" zurück wegen Path-Traversal-Guard);
-		// es bleibt nur die feste Zeile --anim-file: ""; (card.anim_file ist leer).
-		// Zähle wie oft --anim-file vorkommt: genau 1x (feste Zeile) = die style-Regel wurde übersprungen.
+		// The style rule should be skipped (normalize_anim_src for "../outside.gif" returns "" because of
+		// the path traversal guard); only the fixed line --anim-file: ""; remains (card.anim_file is
+		// empty). Count how often --anim-file appears: exactly once (fixed line) = the style rule was
+		// skipped.
 		int count_anim_file = 0;
 		for (std::size_t p = 0; (p = css3.find("--anim-file:", p)) != std::string::npos; ++p)
 			++count_anim_file;
@@ -506,13 +511,13 @@ int main()
 		std::filesystem::remove_all(tmp_dir, ec);
 	}
 
-	// 7. repo_listener_two_pass: build_repo_listener_script() hat zwei getrennte Loops
+	// 7. repo_listener_two_pass: build_repo_listener_script() has two separate loops
 	{
 		const std::string script = textbox_html::build_repo_listener_script();
 		bool has_old_bug = script.find("if (d.vn && d.vn[i]) setVar(d.vn[i]") != std::string::npos;
 		bool has_separate_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)") !=
 					    std::string::npos;
-		// Position des ersten positionsbasierten setVar und der vn-Schleife
+		// Position of the first position-based setVar and of the vn loop
 		std::size_t pos_first_setvar = script.find("setVar(\"--zeile-\" + (i + 1)");
 		std::size_t pos_vn_loop = script.find("for (var i = 0; i < d.vn.length && i < 8; i++)");
 		bool positional_before_vn = pos_first_setvar != std::string::npos && pos_vn_loop != std::string::npos &&
@@ -527,7 +532,8 @@ int main()
 			      " pos_vn_loop=" + std::to_string(pos_vn_loop));
 	}
 
-	// 8. css_with_reload_nonce: höchstens ein tb_reload-Kommentar, alte (auch doppelte) entfernt
+	// 8. css_with_reload_nonce: at most one tb_reload comment, old ones (also duplicates)
+	// removed
 	{
 		auto count = [](const std::string &s) {
 			int n = 0;
@@ -550,7 +556,7 @@ int main()
 		      "8d. css_with_reload_nonce: leeres CSS");
 	}
 
-	// 9. format_num: nie ein "." am Ende, inf/nan als 0
+	// 9. format_num: never a trailing ".", inf/nan as 0
 	{
 		using textbox_html::format_num;
 		check(format_num(6.0) == "6" && format_num(-25.0) == "-25" && format_num(0.0) == "0",
@@ -568,8 +574,8 @@ int main()
 		      "9f. format_num: inf/nan -> 0");
 	}
 
-	// 10. BUG 1: Sichtbarkeit folgt den gerenderten Zeilen (effective_rows) — rows
-	// gesetzt, aber leer, mit Alt-Text in zeile1 rendert keinen Text, also unsichtbar.
+	// 10. BUG 1: visibility follows the rendered rows (effective_rows) — rows set but
+	// empty, with old text in zeile1, renders no text, so invisible.
 	{
 		TextboxCard c;
 		c.id = "box10";
@@ -588,13 +594,13 @@ int main()
 		      "10d. build_inject_css: ein rows-Wert -> sichtbar");
 	}
 
-	// 11. Gruppe 4: Plugin-Eigentum einer Browser-Quelle und Zentrierung neuer Items.
+	// 11. Group 4: plugin ownership of a browser source and centering of new items.
 	{
 		using textbox_html::is_card_html_path;
 		const std::string dir = "C:/Users/x/obs-studio/plugin_config/textbox-studio/cards";
 		check(is_card_html_path(dir + "/box1.html", dir), "11a. Karten-HTML im cards-Ordner");
 #ifdef _WIN32
-		// Nur Windows: dort sind Backslashes Trenner und Pfade ohne Groß-/Kleinschreibung.
+		// Windows only: there backslashes are separators and paths are case-insensitive.
 		check(is_card_html_path("c:\\users\\X\\obs-studio\\plugin_config\\textbox-studio\\cards\\Box1.HTML",
 					dir),
 		      "11b. Backslashes und andere Schreibweise");
@@ -617,8 +623,8 @@ int main()
 		check(big.first == 0.0f && big.second == 0.0f, "11k. größer als Canvas -> 0/0 statt Unterlauf");
 	}
 
-	// 12. Überlange Zeilen: Umbruch statt Abschneiden am Quellenrand. Kurze Texte
-	//     müssen pixelgleich bleiben, daher nur die tragenden Regeln prüfen.
+	// 12. Overlong lines: wrap instead of clipping at the source edge. Short texts must
+	// stay pixel-identical, so only check the load-bearing rules.
 	{
 		TextboxCard c;
 		c.id = "box12";
@@ -654,7 +660,7 @@ int main()
 			      repo_html.find("fitVertical();") != std::string::npos,
 		      "12d. index.html: hohe Box rückt nach oben statt unten abgeschnitten zu werden");
 
-		// Override pro Karte über den vorhandenen CSS-Regel-Mechanismus.
+		// Per-card override via the existing CSS rule mechanism.
 		c.style.push_back({"--tb-max-width", "420px", "px"});
 		const std::string rendered = textbox_html::render_card_html(c, repo_html);
 		const std::size_t pos_rule = rendered.find("--tb-max-width: 420px;");

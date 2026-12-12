@@ -1,5 +1,5 @@
 /*
- * textbox-dock-helpers.cpp — gemeinsame Helfer des Docks (siehe Header).
+ * textbox-dock-helpers.cpp — shared helpers of the dock (see header).
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -25,9 +25,9 @@
 #include <sstream>
 
 namespace {
-/* UI-Zustand der Haupt-Dialoge (zuletzt geöffneter Tab / Schienen-
- * Eintrag) als obs_data neben der State-Datei — analog zu Advanced Scene
- * Switchers SaveLastOpenedTab/SetCurrentTab (tab-helpers.cpp). */
+/* UI state of the main dialogs (last opened tab / rail
+ * entry) as obs_data next to the state file — like Advanced Scene
+ * Switcher's SaveLastOpenedTab/SetCurrentTab (tab-helpers.cpp). */
 static std::string tb_ui_state_path(const std::string &state_path)
 {
 	if (state_path.empty())
@@ -93,32 +93,31 @@ void tb_mark_hint(QLabel *label)
 		QStringLiteral("QLabel#tbHint { color: %1; }").arg(tb_palette::css(tb_palette::hint_text())));
 }
 
-/* Rahmenfarbe fuer Karten-Gruppen: aus der OBS-Palette (Window -> WindowText). */
+/* Frame color for card groups: from the OBS palette (Window -> WindowText). */
 QString tb_group_border_color()
 {
 	return tb_palette::css(tb_palette::group_border());
 }
 
-// Normalisiert eine template_id: liegt ein absoluter Pfad innerhalb des
-// Vorlagen-Ordners (plugin_config/textbox-studio/templates), wird auf den
-// einfachen Dateinamen ohne .html-Extension verkürzt.
-// Pfade außerhalb bleiben unverändert.
+// Normalizes a template_id: if an absolute path lies inside the templates folder
+// (plugin_config/textbox-studio/templates), it is shortened to the simple file name
+// without the .html extension. Paths outside stay unchanged.
 QString normalize_template_id(const QString &raw)
 {
-	// templates_dir() legt den Ordner an: bei leerer ID wie bisher gar nicht aufrufen.
+	// templates_dir() creates the folder: with an empty ID do not call it at all, as
+	// before.
 	if (raw.isEmpty())
 		return raw;
 	return tb::logic::normalize_template_id(raw, QString::fromStdString(textbox_html::templates_dir()));
 }
 
-// Regel: alle Datei-Picker nutzen den NATIVEN Windows-Dialog,
-// kein Qt-eigener Dialog.
+// Rule: all file pickers use the NATIVE Windows dialog, no Qt-own dialog.
 QFileDialog::Options dialog_options()
 {
 	return QFileDialog::Options();
 }
 
-// Abschnittsüberschrift als QToolButton (einklappbare Bereiche).
+// Section heading as a QToolButton (collapsible areas).
 QToolButton *make_section_toolbtn(const QString &text, QWidget *parent)
 {
 	auto *btn = new QToolButton(parent);
@@ -127,7 +126,7 @@ QToolButton *make_section_toolbtn(const QString &text, QWidget *parent)
 	btn->setText(text);
 	btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
 	btn->setContentsMargins(0, 0, 0, 0);
-	btn->setFixedHeight(tb_bar_h(parent)); // so hoch wie die Chips derselben Kopfzeile
+	btn->setFixedHeight(tb_bar_h(parent)); // as high as the chips of the same header row
 	return btn;
 }
 
@@ -147,7 +146,8 @@ std::map<std::string, std::pair<std::string, std::string>> load_reference_table(
 	return textbox_ai::parse_reference_table(ss.str());
 }
 
-// Erzeugt eine Standardkarte für Index i (box1..boxN) mit Standardprofil "Karte Dunkel".
+// Creates a default card for index i (box1..boxN) with the default profile "Karte
+// Dunkel".
 TextboxCard make_default_card(std::size_t i)
 {
 	TextboxCard c;
@@ -159,7 +159,7 @@ TextboxCard make_default_card(std::size_t i)
 	return c;
 }
 
-// Prüft, ob zeile1 der Karte i einem Standard-Eintrag entspricht.
+// Checks whether zeile1 of card i matches a default entry.
 bool is_standard_card(const TextboxCard &c, std::size_t i)
 {
 	return i < textbox_import::PROGRAM_POINTS.size() && c.zeile1 == textbox_import::PROGRAM_POINTS[i];

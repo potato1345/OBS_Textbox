@@ -1,14 +1,14 @@
 /*
- * textbox-state.cpp — Implementierung von Zustandsspeicherung und JSON-/YAML-Parsing (v3).
+ * textbox-state.cpp — implementation of state storage and JSON/YAML parsing (v3).
  *
- * Zweck:
- *   - Liest und schreibt Zustand (textbox-state.json) atomar über Dateisystem.
- *   - Deserialisiert und validiert Karten, Schnell-Profile und Einstellungen.
- *   - Migriert Alt-Dateien: Farbprofile und Animations-Ordner gibt es nicht mehr; ihre
- *     Werte landen beim Laden in den Karten selbst.
- *   - Bietet Backup- und Wiederherstellungsfunktionen.
+ * Purpose:
+ *   - Reads and writes the state (textbox-state.json) atomically via the file system.
+ *   - Deserializes and validates cards, quick profiles and settings.
+ *   - Migrates old files: color profiles and the animations folder no longer exist; their
+ *     values go into the cards themselves on load.
+ *   - Offers backup and restore functions.
  *
- * Hinweis: Qt- und libobs-frei; wird auch in Standalone-Tests (test-textbox-state) verwendet.
+ * Note: free of Qt and libobs; also used in standalone tests (test-textbox-state).
  */
 
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -39,17 +39,17 @@ constexpr const char *kFallbackTokenPath = TEXTBOX_DEV_TOKEN_PATH;
 constexpr const char *kFallbackTokenPath = "";
 #endif
 constexpr const char *kFallbackReferenzPath =
-	""; // keine fest hinterlegte Referenztabelle; Datei optional über die UI wählbar
+	""; // no built-in lookup table; the file can optionally be chosen in the UI
 
 std::string g_module_referenz_path;
 
-// UTF-8-Pfad -> filesystem::path (u8path; Windows-Unicode-fähig).
+// UTF-8 path -> filesystem::path (u8path; Windows Unicode capable).
 std::filesystem::path to_fs_path(const std::string &utf8_path)
 {
 	return std::filesystem::u8path(utf8_path);
 }
 
-// Frueherer Standard des Animations-Ordners (galt, wenn die Datei keinen Wert trug).
+// Former default of the animations folder (applied when the file carried no value).
 std::string legacy_animation_dir()
 {
 	const char *env = std::getenv("APPDATA");
@@ -63,18 +63,19 @@ std::string legacy_animation_dir()
 	return val + "/obs-studio/plugin_config/textbox-studio/animations";
 }
 
-// Gelesene Alt-Daten, die nur noch der Migration beim Laden dienen.
+// Old data read only for the migration on load.
 struct LegacyLoad {
-	std::vector<TextboxProfile> color_profiles; // "color_profiles" der Datei
-	std::string anim_dir;                       // Basis relativer Animationspfade
+	std::vector<TextboxProfile> color_profiles; // "color_profiles" of the file
+	std::string anim_dir;                       // base of relative animation paths
 };
 
-// Karten sehr alter Dateien trugen keine eigenen Farbfelder; ihre Farben kamen
-// allein ueber den Profilnamen. Ohne Farbprofile muessen die Werte in die Karte:
-// als CSS-Regeln, denn dort stellt man Kartenfarben jetzt ein.
+// Cards of very old files carried no color fields of their own; their colors came only
+// via the profile name. Without color profiles the values must go into the card: as CSS
+// rules, because that is where card colors are set now.
 void migrate_profile_colors(TextboxCard &c, const nlohmann::json &item, const LegacyLoad &legacy)
 {
-	// Ohne "profile"-Key traegt c.profile nur den Struct-Default, keine Profilwahl.
+	// Without a "profile" key, c.profile only carries the struct default, no profile
+	// choice.
 	if (!item.contains("profile") || c.profile.empty() || item.contains("text_color") || item.contains("box_color"))
 		return;
 	for (const auto &rule : c.style) {
@@ -112,9 +113,9 @@ bool is_url_or_absolute(const std::string &v)
 	return p.is_absolute() || p.has_root_directory() || p.has_root_name();
 }
 
-// Relative Animationsdateien lagen frueher im einstellbaren Animations-Ordner.
-// Den gibt es nicht mehr: existiert die Datei dort, wird der Pfad absolut. Sonst
-// bleibt er relativ (mitgelieferte Beispiel-Animationen findet der Renderer selbst).
+// Relative animation files used to live in the configurable animations folder. That no
+// longer exists: if the file exists there, the path becomes absolute. Otherwise it stays
+// relative (the renderer finds the shipped example animations itself).
 void migrate_anim_path(std::string &value, const std::string &anim_dir)
 {
 	if (value.empty() || anim_dir.empty() || is_url_or_absolute(value))
@@ -169,8 +170,8 @@ TextboxCard card_from_json(const nlohmann::json &item, const LegacyLoad &legacy)
 			c.rows.push_back(row);
 		}
 	}
-	// rows sind authoritative; externe State-Edits dürfen zeile1..3 nicht gegen
-	// rows vertauschen (Mirror wird bei Load repariert).
+	// rows are authoritative; external state edits must not swap zeile1..3 against rows
+	// (the mirror is repaired on load).
 	if (!c.rows.empty()) {
 		c.zeile1 = c.rows.size() > 0 ? c.rows[0].value : std::string();
 		c.zeile2 = c.rows.size() > 1 ? c.rows[1].value : std::string();
@@ -235,14 +236,14 @@ TextboxCard card_from_json(const nlohmann::json &item, const LegacyLoad &legacy)
 		c.cleared = item["cleared"].get<bool>();
 	migrate_profile_colors(c, item, legacy);
 	migrate_card_anim(c, legacy);
-	// CSS-Regeln sind die authoritative Quelle für Farben/Deckkraft.
+	// CSS rules are the authoritative source for colors/opacity.
 	apply_style_rules(c);
 	return c;
 }
 
 nlohmann::json card_to_json(const TextboxCard &c)
 {
-	// Legacy-Key zeile1..3 = Mirror der ersten drei Zeilen-Werte (Kompatibilität).
+	// Legacy keys zeile1..3 = mirror of the first three row values (compatibility).
 	auto legacy_value = [&](size_t i) -> std::string {
 		const auto rows = effective_rows(c);
 		return i < rows.size() ? rows[i].value : std::string();
@@ -280,13 +281,13 @@ nlohmann::json card_to_json(const TextboxCard &c)
 		{"box_scale", c.box_scale},
 		{"template_id", c.template_id},
 	};
-	// optional: nur schreiben, wenn gesetzt (unveraenderte Karten bleiben byte-gleich).
+	// optional: only write if set (unchanged cards stay byte-identical).
 	if (c.cleared)
 		j["cleared"] = true;
 	return j;
 }
 
-// hält next_id >= höchste Karten-Nummer, damit neue IDs nicht kollidieren.
+// keeps next_id >= the highest card number, so new IDs do not collide.
 void update_next_id_from_cards(const std::vector<TextboxCard> &card_list, int &inout_next_id)
 {
 	for (const auto &c : card_list) {
@@ -319,7 +320,7 @@ nlohmann::json placement_to_json(const TextboxScenePlacement &p)
 	};
 }
 
-// Fehlende oder falsch typisierte Felder behalten den Default; ohne Szenenname kein Eintrag.
+// Missing or wrongly typed fields keep the default; no entry without a scene name.
 bool placement_from_json(const nlohmann::json &j, TextboxScenePlacement &p)
 {
 	if (!j.is_object() || !j.contains("scene") || !j["scene"].is_string())
@@ -427,10 +428,10 @@ nlohmann::json state_to_json(const TextboxState &s)
 		{"quick_profiles", std::move(qp_json)},
 		{"cards", std::move(cards_json)},
 	};
-	// Nur geschrieben, wenn gesetzt: Zustände ohne Schlüsseldatei bleiben byte-gleich.
+	// Only written if set: states without a key file stay byte-identical.
 	if (!s.settings.data_url_key_file.empty())
 		out["settings"]["data_url_key_file"] = s.settings.data_url_key_file;
-	// Nur geschrieben, wenn gesetzt: Zustände ohne Anbieter-Wahl bleiben byte-gleich.
+	// Only written if set: states without a provider choice stay byte-identical.
 	if (!s.settings.ai_provider.empty())
 		out["settings"]["ai_provider"] = s.settings.ai_provider;
 	nlohmann::json prov = nlohmann::json::object();
@@ -441,7 +442,7 @@ nlohmann::json state_to_json(const TextboxState &s)
 	}
 	if (!prov.empty())
 		out["settings"]["ai_providers"] = std::move(prov);
-	// Nur geschrieben, wenn vorhanden: Zustände ohne platzierte Karten bleiben byte-gleich.
+	// Only written if present: states without placed cards stay byte-identical.
 	if (!s.scene_records.empty()) {
 		nlohmann::json rec = nlohmann::json::object();
 		for (const auto &[card_id, per_coll] : s.scene_records) {
@@ -457,7 +458,7 @@ nlohmann::json state_to_json(const TextboxState &s)
 	return out;
 }
 
-// Einstellungen aus "settings"; fehlende oder falsch typisierte Keys behalten den Default.
+// Settings from "settings"; missing or wrongly typed keys keep the default.
 TextboxSettings settings_from_json(const nlohmann::json &st)
 {
 	TextboxSettings loaded_settings;
@@ -528,8 +529,8 @@ TextboxQuickProfile quick_profile_from_json(const nlohmann::json &qp_item, const
 	return qp;
 }
 
-// Ein Farbprofil aus dem Alt-Key "color_profiles" (nur noch fuer die Migration);
-// Stilregeln ohne "type" bekommen ihn aus dem Wert abgeleitet.
+// A color profile from the old key "color_profiles" (only for the migration now); style
+// rules without "type" get it derived from the value.
 TextboxProfile color_profile_from_json(const nlohmann::json &cp_item)
 {
 	TextboxProfile cp;
@@ -573,7 +574,7 @@ TextboxProfile color_profile_from_json(const nlohmann::json &cp_item)
 	return cp;
 }
 
-// Karten aus "cards"; Fehlermeldung oder "" bei OK.
+// Cards from "cards"; error message or "" if OK.
 std::string cards_from_json(const nlohmann::json &root, const LegacyLoad &legacy,
 			    std::vector<TextboxCard> &loaded_cards)
 {
@@ -587,8 +588,8 @@ std::string cards_from_json(const nlohmann::json &root, const LegacyLoad &legacy
 
 			loaded_cards.push_back(card_from_json(item, legacy));
 		}
-		// Doppelte IDs machen remove/rename/HTML-Pfade inkonsistent
-		// (zwei Karten teilen sich dieselbe <id>.html). Ablehn statt Stillstand.
+		// Duplicate IDs make remove/rename/HTML paths inconsistent (two cards share the
+		// same <id>.html). Reject instead of standing still.
 		for (std::size_t i = 0; i < loaded_cards.size(); ++i) {
 			for (std::size_t j = i + 1; j < loaded_cards.size(); ++j) {
 				if (loaded_cards[i].id == loaded_cards[j].id)
@@ -599,7 +600,7 @@ std::string cards_from_json(const nlohmann::json &root, const LegacyLoad &legacy
 	return "";
 }
 
-// deserialisiert den State aus JSON; Fehlermeldung oder "" bei OK.
+// Deserializes the state from JSON; error message or "" if OK.
 std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 {
 	if (root.is_discarded() || !root.is_object())
@@ -614,7 +615,7 @@ std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 			loaded_next_id = 1;
 	}
 
-	// Schnell-Profil-Name (der Farbprofil-Name frueherer Versionen passt auf keins).
+	// Quick profile name (the color profile name of earlier versions matches none).
 	std::string loaded_active_profile;
 	if (root.contains("active_profile") && root["active_profile"].is_string())
 		loaded_active_profile = root["active_profile"].get<std::string>();
@@ -623,9 +624,9 @@ std::string state_from_json(TextboxState &s, const nlohmann::json &root)
 	if (root.contains("settings") && root["settings"].is_object())
 		loaded_settings = settings_from_json(root["settings"]);
 
-	// Alt-Keys "color_profiles", "profiles_seeded" und settings.animation_dir werden
-	// nur gelesen, um ihre Werte in die Karten zu uebernehmen; gespeichert werden sie
-	// nicht mehr. Fehlte animation_dir, galt frueher der Ordner unter plugin_config.
+	// The old keys "color_profiles", "profiles_seeded" and settings.animation_dir are
+	// only read to carry their values over into the cards; they are no longer saved. If
+	// animation_dir was missing, the folder under plugin_config used to apply.
 	LegacyLoad legacy;
 	if (root.contains("color_profiles") && root["color_profiles"].is_array()) {
 		for (const auto &cp_item : root["color_profiles"]) {
@@ -683,7 +684,7 @@ std::string default_google_token_path()
 	return kFallbackTokenPath;
 }
 
-// Standard-Pfad der optionalen Referenztabelle (Plugin-Data; Dev-Fallback).
+// Default path of the optional lookup table (plugin data; dev fallback).
 std::string default_referenz_path()
 {
 	if (!g_module_referenz_path.empty())
@@ -691,7 +692,7 @@ std::string default_referenz_path()
 	return kFallbackReferenzPath;
 }
 
-// setzt den modulglobalen referenz.md-Pfad (aufgelöst via obs_module_file).
+// Sets the module-global referenz.md path (resolved via obs_module_file).
 void textbox_set_module_referenz_path(const std::string &path)
 {
 	if (path.empty()) {
@@ -703,7 +704,7 @@ void textbox_set_module_referenz_path(const std::string &path)
 		g_module_referenz_path = path;
 }
 
-// setzt den State auf Defaults (leere Karten, keine Profile).
+// Resets the state to defaults (empty cards, no profiles).
 void TextboxState::reset()
 {
 	cards.clear();
@@ -753,7 +754,7 @@ bool TextboxState::undo_valid() const
 {
 	if (!undo_available_)
 		return false;
-	// Noch kein Nachher-Stand: die Aktion läuft gerade (capture -> save).
+	// No after state yet: the action is running right now (capture -> save).
 	if (!undo_post_recorded_)
 		return true;
 	return undo_data() == undo_post_;
@@ -796,7 +797,7 @@ bool TextboxState::undo_apply()
 	settings = std::move(pre.settings);
 	quick_profiles = std::move(pre.quick_profiles);
 	pending_style = std::move(pre.pending_style);
-	// next_id nie zurücksetzen (IDs werden nicht wiederverwendet), nur anheben.
+	// Never reset next_id (IDs are not reused), only raise it.
 	update_next_id_from_cards(cards, next_id);
 	undo_clear();
 	return true;
@@ -808,7 +809,7 @@ std::string TextboxState::serialize_json() const
 	return state_to_json(*this).dump(2);
 }
 
-// JSON-String -> State; Fehlermeldung oder "" bei OK.
+// JSON string -> state; error message or "" if OK.
 std::string TextboxState::deserialize_json(const std::string &json_str)
 {
 	nlohmann::json root = nlohmann::json::parse(json_str, nullptr, false);
@@ -817,7 +818,7 @@ std::string TextboxState::deserialize_json(const std::string &json_str)
 	return state_from_json(*this, root);
 }
 
-// liest die State-Datei; Fehlermeldung oder "" bei OK.
+// Reads the state file; error message or "" if OK.
 std::string TextboxState::load(const std::string &path)
 {
 	reset();
@@ -855,10 +856,10 @@ std::string TextboxState::load(const std::string &path)
 	return "";
 }
 
-// Atomarer Schreib (tmp + rename). Erst NACH erfolgreichem Ersetzen wird der
-// vorherige Inhalt (nur wenn er gültiges JSON war) als <path>.bak abgelegt —
-// eine rotierende Vorversion, die eine beschädigte Hauptdatei nie überschreibt.
-// Fehlermeldung oder "" bei OK; bei Fehler bleibt die Zieldatei unverändert.
+// Atomic write (tmp + rename). Only AFTER a successful replace is the previous content
+// (only if it was valid JSON) stored as <path>.bak — a rotating previous version that
+// never overwrites a damaged main file. Error message or "" if OK; on error the target
+// file stays unchanged.
 std::string TextboxState::save(const std::string &path) const
 {
 	if (path.empty())
@@ -872,7 +873,7 @@ std::string TextboxState::save(const std::string &path) const
 			return "Failed to create directory: " + ec.message();
 	}
 
-	// Vorversion merken (nur gültiges JSON-Objekt; leere/defekte Dateien nicht).
+	// Remember the previous version (only a valid JSON object; not empty/broken files).
 	std::string previous;
 	{
 		std::error_code ec;
@@ -892,9 +893,9 @@ std::string TextboxState::save(const std::string &path) const
 
 	const std::string serialized = serialize_json();
 	if (!previous.empty() && previous == serialized)
-		return ""; // unverändert: Datei und Backup bleiben, kein Schreibzugriff nötig
+		return ""; // unchanged: file and backup stay, no write access needed
 
-	// Atomares Speichern: erst in temporäre Datei schreiben, danach per rename ersetzen.
+	// Atomic save: first write into a temporary file, then replace via rename.
 	const std::filesystem::path tmp = to_fs_path(path + ".tmp");
 	{
 		std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
@@ -919,8 +920,8 @@ std::string TextboxState::save(const std::string &path) const
 		return "Failed to rename state file: " + ec.message();
 	}
 
-	// Backup erst nach erfolgreichem Speichern rotieren (best effort; ein
-	// fehlgeschlagenes Backup macht das Speichern nicht ungültig).
+	// Rotate the backup only after a successful save (best effort; a failed backup does
+	// not invalidate the save).
 	if (!previous.empty()) {
 		const std::filesystem::path bak = to_fs_path(path + ".bak");
 		const std::filesystem::path bak_tmp = to_fs_path(path + ".bak.tmp");
@@ -943,7 +944,7 @@ std::string TextboxState::save(const std::string &path) const
 	return "";
 }
 
-// stellt den State aus der Backup-Datei wieder her.
+// Restores the state from the backup file.
 std::string TextboxState::restore_backup(const std::string &path)
 {
 	if (path.empty())
@@ -991,8 +992,8 @@ void TextboxState::sync_next_id()
 
 TextboxCard &TextboxState::add_card()
 {
-	// Eine Umbenennung auf "boxN" hebt next_id nicht zwingend an; ohne dieses
-	// Nachziehen würde die nächste Karte eine bereits vergebene ID bekommen.
+	// A rename to "boxN" does not necessarily raise next_id; without this catch-up the
+	// next card would get an ID that is already taken.
 	sync_next_id();
 	while (find("box" + std::to_string(next_id)))
 		++next_id;
@@ -1006,7 +1007,7 @@ TextboxCard &TextboxState::add_card()
 	return cards.back();
 }
 
-// entfernt die Karte mit id; false wenn nicht vorhanden.
+// Removes the card with id; false if not present.
 bool TextboxState::remove_card(const std::string &id)
 {
 	auto it = std::find_if(cards.begin(), cards.end(), [&id](const TextboxCard &c) { return c.id == id; });
@@ -1016,7 +1017,7 @@ bool TextboxState::remove_card(const std::string &id)
 	return true;
 }
 
-// snapshotpt den aktuellen State als Schnell-Profil unter name.
+// Snapshots the current state as a quick profile under name.
 void TextboxState::save_quick_profile(const std::string &name)
 {
 	const std::string clean_name =
@@ -1030,7 +1031,7 @@ void TextboxState::save_quick_profile(const std::string &name)
 	quick_profiles.push_back(TextboxQuickProfile{clean_name, cards});
 }
 
-// stellt das Schnell-Profil #index wieder her.
+// Restores quick profile #index.
 bool TextboxState::apply_quick_profile(std::size_t index)
 {
 	if (index >= quick_profiles.size())
@@ -1040,7 +1041,7 @@ bool TextboxState::apply_quick_profile(std::size_t index)
 	return true;
 }
 
-// stellt das Schnell-Profil mit name wieder her.
+// Restores the quick profile with name.
 bool TextboxState::apply_quick_profile(const std::string &name)
 {
 	for (std::size_t i = 0; i < quick_profiles.size(); ++i) {
@@ -1050,7 +1051,7 @@ bool TextboxState::apply_quick_profile(const std::string &name)
 	return false;
 }
 
-// löscht das Schnell-Profil #index.
+// Deletes quick profile #index.
 bool TextboxState::remove_quick_profile(std::size_t index)
 {
 	if (index >= quick_profiles.size())
@@ -1059,7 +1060,7 @@ bool TextboxState::remove_quick_profile(std::size_t index)
 	return true;
 }
 
-// nicht-leere Textzeilen der Karte als Rows für das Rendering.
+// Non-empty text rows of the card as rows for rendering.
 std::vector<TextboxRow> effective_rows(const TextboxCard &card)
 {
 	if (!card.rows.empty())
@@ -1101,8 +1102,8 @@ bool card_any_text_field(const TextboxCard &card)
 LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t file_size, bool cards_empty,
 			const std::function<std::string()> &read_raw)
 {
-	// 0 Karten aus einer nicht-leeren Datei: nur verdächtig, wenn die
-	// "cards"-Liste fehlt oder kaputt ist (eine leere Liste ist gültig).
+	// 0 cards from a non-empty file: only suspicious if the "cards" list is missing or
+	// broken (an empty list is valid).
 	bool cards_array_missing = false;
 	if (err.empty() && file_exists && file_size > 0 && cards_empty) {
 		const nlohmann::json root =
@@ -1112,7 +1113,7 @@ LoadVerdict assess_load(const std::string &err, bool file_exists, std::uintmax_t
 	}
 	LoadVerdict v;
 	v.suspect = !err.empty() || cards_array_missing;
-	// Mit leerer ID-Liste hätte der Prune sämtliche Karten-HTMLs gelöscht.
+	// With an empty ID list the prune would have deleted all card HTMLs.
 	v.skip_prune = v.suspect || (file_exists && file_size > 0 && cards_empty);
 	return v;
 }
@@ -1125,7 +1126,7 @@ void fill_card_from_entry(TextboxCard &c, const ImportEntry &e)
 		r.value.clear();
 	std::vector<bool> filled(rows.size(), false);
 	std::vector<bool> used(e.values.size(), false);
-	// 1. Namen
+	// 1. names
 	for (std::size_t j = 0; j < e.values.size(); ++j) {
 		const std::string key = normalize_field_key(e.key(j));
 		if (key.empty())
@@ -1139,7 +1140,7 @@ void fill_card_from_entry(TextboxCard &c, const ImportEntry &e)
 			}
 		}
 	}
-	// 2./3. Reihenfolge, Überlauf an die letzte Zeile
+	// 2./3. order, overflow into the last row
 	std::size_t next = 0;
 	for (std::size_t j = 0; j < e.values.size(); ++j) {
 		if (used[j])
@@ -1163,7 +1164,7 @@ void fill_card_from_entry(TextboxCard &c, const ImportEntry &e)
 	c.zeile1 = rows.size() > 0 ? rows[0].value : std::string();
 	c.zeile2 = rows.size() > 1 ? rows[1].value : std::string();
 	c.zeile3 = rows.size() > 2 ? rows[2].value : std::string();
-	c.cleared = false; // neuer Inhalt hebt "Leeren" auf
+	c.cleared = false; // new content cancels "Clear"
 }
 
 TextboxCard card_structure_copy(const TextboxCard &tpl)
@@ -1186,10 +1187,11 @@ void apply_lines_to_cards(TextboxState &state, const std::vector<ImportEntry> &e
 	const std::size_t start = std::min(placement.start, state.cards.size());
 	const std::size_t end = start + entries.size();
 	while (state.cards.size() < end) {
-		// Neue Karten wie die letzte vorhandene (Aufbau aus dem aktuellen Profil, nicht fest).
+		// New cards like the last existing one (structure from the current profile, not
+		// fixed).
 		const bool has_tpl = !state.cards.empty();
 		const TextboxCard tpl = has_tpl ? card_structure_copy(state.cards.back()) : TextboxCard{};
-		TextboxCard &added = state.add_card(); // indexbasierte IDs kollidierten nach Loeschungen
+		TextboxCard &added = state.add_card(); // index-based IDs collided after deletions
 		if (has_tpl) {
 			const std::string id = added.id;
 			added = tpl;
@@ -1282,7 +1284,7 @@ void set_ai_provider_settings(TextboxSettings &s, const std::string &provider_id
 {
 	AiProviderSettings stored = v;
 	if (provider_id == "openrouter") {
-		// Alte Felder bleiben die Quelle: ältere Plugin-Versionen lesen nur diese.
+		// The old fields stay the source: older plugin versions only read these.
 		s.openrouter_key_path = v.key_path;
 		s.openrouter_model = v.model;
 		stored.key_path.clear();
@@ -1305,7 +1307,7 @@ bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir,
 	const std::filesystem::path dir = std::filesystem::u8path(config_dir);
 	std::filesystem::create_directories(dir, ec);
 	std::filesystem::path target = dir / "master-prompt.txt";
-	// Vorhandene Datei nie überschreiben — sie könnte vom Nutzer stammen.
+	// Never overwrite an existing file — it could come from the user.
 	for (int n = 2; std::filesystem::exists(target, ec) && n < 100; ++n)
 		target = dir / ("master-prompt-" + std::to_string(n) + ".txt");
 	{
@@ -1317,8 +1319,8 @@ bool migrate_legacy_ai_prompt(TextboxSettings &s, const std::string &config_dir,
 		if (!out)
 			return false;
 	}
-	// config_dir kommt mit gemischten Trennern ("C:\…\obs-studio/plugin_config/…");
-	// einheitlich für Log und Einstellungsfeld.
+	// config_dir comes with mixed separators ("C:\…\obs-studio/plugin_config/…"); unified
+	// for the log and the settings field.
 	written_path = target.make_preferred().u8string();
 	s.ai_prompt_file = written_path;
 	s.ai_system_prompt.clear();
@@ -1401,8 +1403,8 @@ scene_placements_to_recreate(const std::vector<TextboxScenePlacement> &recorded,
 {
 	std::vector<TextboxScenePlacement> out;
 	for (const auto &p : recorded) {
-		// Liegt die Quelle in dieser Szene noch (auch nur eine Kopie), bleibt die Szene
-		// unangetastet: der Nutzer hat dort selbst entschieden, wie viele Items es gibt.
+		// If the source still lies in this scene (even just one copy), the scene stays
+		// untouched: the user decided there how many items there are.
 		if (scene_exists && !scene_exists(p.scene))
 			continue;
 		if (card_in_scene && card_in_scene(p.scene))

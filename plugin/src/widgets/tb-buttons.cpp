@@ -1,5 +1,5 @@
 /*
- * tb-buttons.cpp — IconSquareButton, DragBar, FixedHeightGuard (siehe tb-buttons.hpp).
+ * tb-buttons.cpp — IconSquareButton, DragBar, FixedHeightGuard (see tb-buttons.hpp).
  */
 
 #include "tb-buttons.hpp"
@@ -45,9 +45,9 @@ void IconSquareButton::resizeEvent(QResizeEvent *)
 void IconSquareButton::changeEvent(QEvent *e)
 {
 	QPushButton::changeEvent(e);
-	// Ein Re-Polish (setStyleSheet an einem Vorfahren, z. B. beim Regel-Drag)
-	// setzt die QSS-min/max-height neu; bei Chips ist max < min, und QLayout
-	// setzte den Button dann 3 px tiefer in den Slot.
+	// A re-polish (setStyleSheet on an ancestor, e.g. during a rule drag) resets the QSS
+	// min/max-height; for chips max < min, and QLayout then placed the button 3 px lower
+	// in the slot.
 	if (e->type() == QEvent::StyleChange &&
 	    (minimumSize() != QSize(bw(), sz_) || maximumSize() != QSize(bw(), sz_)))
 		setFixedSize(bw(), sz_);
@@ -58,11 +58,11 @@ void IconSquareButton::paintEvent(QPaintEvent *)
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
 	const QPalette pal = tb_palette::current();
-	/* Alle Farben aus der OBS-Palette (folgen dem in OBS gewaehlten Design).
-	 * Regel: keine Hover-/Press-/Fokus-Farbe — immer Normalzustand. */
+	/* All colors from the OBS palette (they follow the theme chosen in OBS).
+	 * Rule: no hover/press/focus color — always the normal state. */
 	const QColor bg = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_bg(pal);
 	const QColor bd = !isEnabled() ? tb_palette::button_disabled_bg(pal) : tb_palette::button_border(pal);
-	/* tbFlat = randlose Glyphe (kein Rahmen, keine Fuellung) — hat Vorrang. */
+	/* tbFlat = borderless glyph (no frame, no fill) — takes precedence. */
 	if (property("tbFlat").toBool()) {
 	} else if (property("tbChip").toBool()) {
 		/* Figma Group 1 (SVG): Chip = chip_bg + chip_border, Radius 4. */
@@ -77,8 +77,8 @@ void IconSquareButton::paintEvent(QPaintEvent *)
 	if (!icon().isNull()) {
 		const QPixmap pm = icon().pixmap(iconSize());
 		if (!pm.isNull()) {
-			/* HiDPI: pm ist in Geraete-Pixeln (devicePixelRatio) — mit logischer Groesse
-			 * zentrieren, sonst sitzt das Icon bei 125/150 % Skalierung links oben. */
+			/* HiDPI: pm is in device pixels (devicePixelRatio) — center with the logical
+			 * size, otherwise the icon sits top-left at 125/150 % scaling. */
 			const QSizeF ls = pm.deviceIndependentSize();
 			p.drawPixmap(QPointF((width() - ls.width()) / 2.0, (height() - ls.height()) / 2.0), pm);
 		}
@@ -95,14 +95,14 @@ DragBar::DragBar(int btn_sz, QWidget *parent) : IconSquareButton(btn_sz, parent)
 void DragBar::paintEvent(QPaintEvent *)
 {
 	QPainter p(this);
-	/* Regel: keine Hover-/Press-Farbe auf den Drag-Strichen — sie bleiben
-	 * immer in der Basisfarbe; der OpenHand-Cursor ist die Rückmeldung. */
-	/* Figma Group 1 (SVG): zwei placeholder-graue 23x2-Striche, KEIN Chip-Rahmen.
-	 * Zeile y158 (h29) -> Striche y169 / y176 (Mittelpunkt-Abstand 7). */
-	/* Feste Farbgruppe: die Disabled-/Inactive-Gruppe der App-Palette wechselt
-	 * mit der Fensteraktivierung (aktiv weiss, inaktiv grau). Regel:
-	 * immer Normalzustand — darum unabhaengig von der Aktivierung. */
-	const QColor line_color = tb_palette::drag_line(); // Regel: keine Press-Farbe
+	/* Rule: no hover/press color on the drag bars — they always stay
+	 * in the base color; the OpenHand cursor is the feedback. */
+	/* Figma Group 1 (SVG): two placeholder-gray 23x2 bars, NO chip frame.
+	 * Row y158 (h29) -> bars y169 / y176 (center distance 7). */
+	/* Fixed color group: the disabled/inactive group of the app palette changes
+	 * with window activation (active white, inactive gray). Rule:
+	 * always the normal state — hence independent of activation. */
+	const QColor line_color = tb_palette::drag_line(); // Rule: no press color
 	p.setPen(Qt::NoPen);
 	p.setBrush(line_color);
 	const int w = width();
@@ -118,8 +118,8 @@ void DragBar::paintEvent(QPaintEvent *)
 
 DragBar::~DragBar()
 {
-	// Mitten im Drag geloescht (Karte neu gebaut): die Zeilen nicht versetzt
-	// stehen lassen. Callbacks nicht mehr aufrufen, ihre Widgets sterben gerade.
+	// Deleted mid-drag (card rebuilt): do not leave the rows offset. Do not call the
+	// callbacks any more, their widgets are dying.
 	if (pressed_ && sorter && sorter->active())
 		sorter->cancel();
 }
@@ -135,15 +135,14 @@ void DragBar::mousePressEvent(QMouseEvent *event)
 		press_global_y_ = event->globalPosition().y();
 		start_row_ = row_index_cb ? row_index_cb() : -1;
 		if (sorter) {
-			// Animierte Sortierung: Layout bleibt bis zum Loslassen stehen.
+			// Animated sorting: the layout stays put until release.
 			if (start_row_ >= 0 && !sorter->begin(this, press_global_y_))
 				start_row_ = -1;
 		}
-		// Move/Release kommen ueber Qts impliziten Maus-Grab hierher, auch wenn
-		// der Cursor den Handle verlaesst. Der qApp-Filter beobachtet nur
-		// Abbruch-Signale und schluckt keine Maus-Events: ein auf Fensterebene
-		// geschlucktes Release liess Qts Grab bestehen — Hand-Cursor blieb, Klicks
-		// liefen ins Leere.
+		// Move/release arrive here via Qt's implicit mouse grab, even when the cursor
+		// leaves the handle. The qApp filter only watches for cancel signals and swallows
+		// no mouse events: a release swallowed at window level left Qt's grab in place —
+		// the hand cursor stayed, clicks went nowhere.
 		qApp->installEventFilter(this);
 		event->accept();
 		return;
@@ -158,7 +157,7 @@ void DragBar::mouseMoveEvent(QMouseEvent *event)
 		return;
 	}
 	if (!(event->buttons() & Qt::LeftButton)) {
-		finish_drag(); // Release ging verloren
+		finish_drag(); // release got lost
 		return;
 	}
 	if (sorter && start_row_ >= 0)
@@ -178,7 +177,7 @@ void DragBar::mouseReleaseEvent(QMouseEvent *event)
 
 void DragBar::hideEvent(QHideEvent *event)
 {
-	cancel_drag(); // Section eingeklappt / Dock versteckt mitten im Drag
+	cancel_drag(); // section collapsed / dock hidden in the middle of the drag
 	IconSquareButton::hideEvent(event);
 }
 
@@ -189,7 +188,7 @@ bool DragBar::eventFilter(QObject *obj, QEvent *ev)
 		case QEvent::KeyPress:
 			if (static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Escape) {
 				cancel_drag();
-				return true; // Esc beendet nur den Drag, nicht zusaetzlich das Fokus-Widget
+				return true; // Esc only ends the drag, not the focus widget as well
 			}
 			break;
 		case QEvent::ApplicationStateChange:
@@ -197,8 +196,8 @@ bool DragBar::eventFilter(QObject *obj, QEvent *ev)
 				cancel_drag();
 			break;
 		case QEvent::MouseMove:
-			// Release ging an ein fremdes Fenster (Capture verloren): ohne
-			// gedrueckte Taste ist der Drag vorbei.
+			// Release went to a foreign window (capture lost): without a pressed button
+			// the drag is over.
 			if (!(static_cast<QMouseEvent *>(ev)->buttons() & Qt::LeftButton))
 				finish_drag();
 			break;
@@ -232,17 +231,17 @@ void DragBar::finish_drag()
 	if (!pressed_)
 		return;
 	end_press();
-	// Die Callbacks koennen die Karte neu bauen und damit dieses Handle loeschen:
-	// Kopien aufrufen und danach nur ueber den QPointer weiter.
+	// The callbacks can rebuild the card and so delete this handle: call copies and
+	// continue only via the QPointer afterwards.
 	const QPointer<DragBar> self(this);
 	const auto drag_to = drag_to_cb;
 	const auto drag_end = drag_end_cb;
 	if (sorter && sorter->active())
 		sorter->finish([drag_to](int target) {
 			if (drag_to)
-				drag_to(target); // bestehende Umordnung (Vektoren + Layout), genau einmal
+				drag_to(target); // existing reorder (vectors + layout), exactly once
 		});
-	// Save erst beim Loslassen — während des Drags nur live verschieben.
+	// Save only on release — during the drag only move live.
 	if (self && drag_end)
 		drag_end();
 }

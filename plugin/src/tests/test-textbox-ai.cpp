@@ -1,11 +1,11 @@
 /*
- * test-textbox-ai.cpp — Unit-Tests für Textbox-AI- und Offline-Parser-Funktionen (v3).
+ * test-textbox-ai.cpp — unit tests for the Textbox AI and offline parser functions (v3).
  *
- * Zweck:
- *   - Testet das Bereinigen und Parsen von Modell-JSON-Ausgaben (parse_json_clean).
- *   - Testet den deterministischen Regex-basierten Offline-Parser (parse_textbox_locally).
- *   - Testet das Einlesen und Anwenden einer optionalen Referenztabelle (referenz.md).
- *   - Testet das Lesen von API-Keys aus .env-Dateien.
+ * Purpose:
+ *   - Tests cleaning and parsing of model JSON output (parse_json_clean).
+ *   - Tests the deterministic regex-based offline parser (parse_textbox_locally).
+ *   - Tests reading and applying an optional lookup table (referenz.md).
+ *   - Tests reading API keys from .env files.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -28,7 +28,7 @@ namespace {
 
 int g_failures = 0;
 
-// Test-Auswerter: zählt Fehler in g_failures, gibt [PASS]/[FAIL] mit optionalem Detail auf stdout/stderr aus.
+// Test checker: counts failures in g_failures, prints [PASS]/[FAIL] with optional detail to stdout/stderr.
 void check(bool cond, const char *name, const std::string &detail = "")
 {
 	if (cond) {
@@ -42,8 +42,8 @@ void check(bool cond, const char *name, const std::string &detail = "")
 	}
 }
 
-// Hilfsfunktion: Legt ein temporäres Testverzeichnis an (vorher gelöscht).
-// Wird für .env-Dateien, extract_document_text-Output und andere Fixtures verwendet.
+// Helper: creates a temporary test directory (deleted first). Used for .env files,
+// extract_document_text output and other fixtures.
 std::filesystem::path make_temp_dir()
 {
 	std::filesystem::path dir = std::filesystem::temp_directory_path() / "textbox_m5_ai_tests";
@@ -77,7 +77,7 @@ Abschluss Protokoll
 		      "size=" + std::to_string(items.size()));
 	}
 
-	// 2. parse_reference_table(referenzSample) (JS-Fixtur mit "Nr"-Header)
+	// 2. parse_reference_table(referenzSample) (JS fixture with "Nr" header)
 	std::map<std::string, std::pair<std::string, std::string>> refTable;
 	{
 		const std::string referenzSample = R"(# Referenztabelle
@@ -95,7 +95,7 @@ Abschluss Protokoll
 		check(ok, "2. parse_reference_table(referenzSample): exakt 2 Keys (31,1 / 101), kein Key 'Nr'");
 	}
 
-	// 3. parse_reference_table(referenzNoHeader) (JS-Fixtur ohne Header)
+	// 3. parse_reference_table(referenzNoHeader) (JS fixture without header)
 	{
 		const std::string referenzNoHeader = R"(Kleine Testliste
 | 5 | Eintrag Alpha |  | Kategorie A |  |  |
@@ -140,8 +140,8 @@ Abschluss Protokoll
 		check(ok, "5. parse_json_clean: (a) Code-Fence, (b) Präfix/Suffix, (c) kein JSON -> throw");
 	}
 
-	// 6. discover_free_models (statische Fixtur, KEIN Netzwerk — simuliert OpenRouter-API-Antwort)
-	// Die Fixture enthält Modelle mit Ausschlusskriterien (-vl, content-safety, 2.6b), die gefiltert werden müssen.
+	// 6. discover_free_models (static fixture, NO network — simulates an OpenRouter API response). The fixture
+	// contains models matching exclusion criteria (-vl, content-safety, 2.6b) that must be filtered out.
 	{
 		const nlohmann::json fixture = nlohmann::json::parse(R"({
 			"data": [
@@ -192,7 +192,7 @@ Abschluss Protokoll
 		check(ok, "7. read_env_key: Dummy-Key gelesen, fehlende Datei -> err, Datei ohne Key -> leer");
 	}
 
-	// 8. parse_textbox_locally("") und nur Kopfzeilen -> leer
+	// 8. parse_textbox_locally("") and header lines only -> empty
 	{
 		const auto empty1 = parse_textbox_locally("");
 		const auto empty2 = parse_textbox_locally("Textbox X\nWoche Y\nMontag\nVerantwortlich Z");
@@ -200,7 +200,8 @@ Abschluss Protokoll
 		      "8. parse_textbox_locally: leerer String und reine Kopfzeilen liefern leere Liste");
 	}
 
-	// 9. parse_textbox_locally: mehrzeilig "Punkt\n310, 1-2" und einzeilig "Beginn 101, 1-3 Kickoff"
+	// 9. parse_textbox_locally: multi-line "Punkt\n310, 1-2" and single-line "Beginn 101, 1-3
+	// Kickoff"
 	{
 		const std::vector<AiPoint> multi = parse_textbox_locally("Punkt\n310, 1-2");
 		const bool ok_multi = multi.size() == 1 && multi[0][0] == "Punkt" && multi[0][1] == "310, 1-2" &&
@@ -216,12 +217,12 @@ Abschluss Protokoll
 		      "size=" + std::to_string(single.size()));
 	}
 
-	// 10. detect_python_exe: muss leer oder ein existierender Pfad sein
+	// 10. detect_python_exe: must be empty or an existing path
 	{
 		const std::string py = detect_python_exe();
 		bool ok = true;
 		if (py.empty()) {
-			// auf Systemen ohne Python: OK
+			// on systems without Python: OK
 			ok = true;
 		} else {
 			std::error_code ec;
@@ -240,8 +241,8 @@ Abschluss Protokoll
 		const std::filesystem::path py_exe =
 			"C:/Users/Johann/Desktop/GitHub/OBS_Textbox/.venv/Scripts/python.exe";
 #endif
-		// M5-2: ohne Repo-Venv (markitdown installiert) ist 12a maschinenabhängig
-		// -> sauber übersprungen statt rot. 12b (fehlende Exe -> Fehler) läuft immer.
+		// M5-2: without the repo venv (markitdown installed) 12a depends on the machine
+		// -> skipped cleanly instead of failing. 12b (missing exe -> error) always runs.
 		const bool venv_present = std::filesystem::exists(py_exe) &&
 					  std::filesystem::exists(py_exe.parent_path());
 		if (!venv_present)
@@ -263,9 +264,9 @@ Abschluss Protokoll
 		std::string err_missing;
 		const std::string ext_missing = extract_document_text(
 			doc_txt.u8string(), (temp_dir / "no_such_python.exe").u8string(), err_missing);
-		// Ungueltiger Gear-Pfad -> Auto-Detect: entweder Extraktion erfolgreich
-		// (Python + markitdown gefunden) oder deutscher Fehler
-		// ("nicht gefunden" ohne Python, "markitdown fehlt" ohne Modul).
+		// Invalid gear path -> auto-detect: either extraction succeeds (Python +
+		// markitdown found) or a localized error ("not found" without Python, "markitdown
+		// missing" without the module).
 		check((ext_missing.find("101") != std::string::npos) ||
 			      (ext_missing.empty() &&
 			       (err_missing.find("MarkItDown-Python nicht gefunden") != std::string::npos ||
@@ -273,23 +274,23 @@ Abschluss Protokoll
 		      "12b. extract_document_text mit nicht existenter Python-Exe: Auto-Detect oder deutscher Fehler",
 		      err_missing);
 
-		// 12c. extract_document_text mit leerem python_exe -> Auto-Detect und neuer Fehlertext
-		// Diese Variante testet den Pfad, dass detect_python_exe aufgerufen wird.
-		// Wenn gar kein Python am System ist, erwarten wir den neuen auto-detect Fehlertext.
+		// 12c. extract_document_text with empty python_exe -> auto-detect and new error text.
+		// This variant tests the path where detect_python_exe is called. If there is no Python
+		// on the system at all, we expect the new auto-detect error text.
 		std::string err_empty;
 		const std::string ext_empty = extract_document_text(doc_txt.u8string(), "", err_empty);
 		if (err_empty.find("MarkItDown-Python nicht gefunden. Python installieren") != std::string::npos) {
 			check(ext_empty.empty(),
 			      "12c. extract_document_text mit leerem python_exe: Auto-Detect-Fehlermeldung", "");
 		} else {
-			// Wenn Python gefunden wurde und das Dokument existiert, kann es auch
-			// einen anderen Fehler geben (z.B. markitdown nicht installiert) — das ist OK
+			// If Python was found and the document exists, there can be another error
+			// (e.g. markitdown not installed) — that is OK
 			std::cout << "[INFO] 12c. extract_document_text mit leerem python_exe: "
 				  << (err_empty.empty() ? "erfolgreich" : err_empty) << "\n";
 		}
 	}
 
-	// 13. System-Prompt: Prompt-Datei (oder neutrale Aufgabe) + immer das Ausgabeformat.
+	// 13. System prompt: prompt file (or neutral task) + always the output format.
 	{
 		const std::string neutral = build_system_prompt("  \n ");
 		const std::string custom = build_system_prompt("Nur Lieder extrahieren.");
@@ -301,7 +302,7 @@ Abschluss Protokoll
 		check(ok, "13. build_system_prompt: Datei-Inhalt bzw. neutral, Ausgabeformat immer angehängt", custom);
 	}
 
-	// 14. read_prompt_file: BOM entfernt, leer/fehlend -> Fehler, leerer Pfad -> kein Fehler.
+	// 14. read_prompt_file: BOM removed, empty/missing -> error, empty path -> no error.
 	{
 		const auto pf = temp_dir / "prompt.md";
 		{
@@ -325,7 +326,8 @@ Abschluss Protokoll
 		check(ok, "14. read_prompt_file: BOM, fehlende/leere Datei, leerer Pfad", t1 + " | " + e2 + " | " + e3);
 	}
 
-	// 15. Anbieter-Tabelle: IDs eindeutig, Standard OpenRouter mit DeepSeek, lokale ohne Key.
+	// 15. Provider table: unique IDs, default OpenRouter with DeepSeek, local ones without
+	// key.
 	{
 		std::set<std::string> ids;
 		bool urls_ok = true;
@@ -368,7 +370,8 @@ Abschluss Protokoll
 		      "15. Anbieter-Tabelle: Standards, lokale Anbieter ohne Key, Auto-Free als Option");
 	}
 
-	// 16. Anfrage-Bau OpenAI-Format (OpenRouter mit Reasoning aus, Ollama ohne Auth).
+	// 16. Request building, OpenAI format (OpenRouter with reasoning off, Ollama without
+	// auth).
 	{
 		const ProviderInfo orp = provider_or_default("openrouter");
 		const AiConnection c{"openrouter", "", "sk-test", ""};
@@ -403,7 +406,8 @@ Abschluss Protokoll
 		check(ok, "16. build_chat_request/build_models_request: OpenAI-Format, Header, Timeouts", r.body);
 	}
 
-	// 17. Anfrage-Bau Anthropic-Messages: x-api-key, anthropic-version, system-Feld, kein temperature.
+	// 17. Request building, Anthropic Messages: x-api-key, anthropic-version, system field, no
+	// temperature.
 	{
 		const ProviderInfo an = provider_or_default("anthropic");
 		const HttpRequestSpec r =
@@ -424,7 +428,7 @@ Abschluss Protokoll
 		check(ok, "17. build_chat_request: Anthropic-Messages-Format", r.body);
 	}
 
-	// 18. Antwort-Parsing beider Formate (aufgezeichnete Formen, gekürzt).
+	// 18. Response parsing for both formats (recorded shapes, shortened).
 	{
 		const ProviderInfo orp = provider_or_default("openrouter");
 		const ProviderInfo an = provider_or_default("anthropic");
@@ -467,7 +471,7 @@ Abschluss Protokoll
 		      e_len + " | " + e_empty + " | " + e_json);
 	}
 
-	// 19. Modell-Listen: OpenRouter mit Preisen, Ollama /api/tags, Gemini-Präfix, Anthropic.
+	// 19. Model lists: OpenRouter with prices, Ollama /api/tags, Gemini prefix, Anthropic.
 	{
 		const auto orl = parse_models_response(
 			R"({"data":[{"id":"deepseek/deepseek-v4.1-flash","name":"DeepSeek: DeepSeek V4.1 Flash",)"
@@ -496,7 +500,7 @@ Abschluss Protokoll
 		      orl.empty() ? std::string("leer") : format_model_price(orl[0]));
 	}
 
-	// 20. Fehler-Zuordnung: deutsch, konkret, ohne Key.
+	// 20. Error mapping: localized, specific, without the key.
 	{
 		const ProviderInfo orp = provider_or_default("openrouter");
 		const ProviderInfo ol = provider_or_default("ollama");
@@ -552,8 +556,9 @@ Abschluss Protokoll
 		      e400 + " | " + e404m + " | " + n_local);
 	}
 
-	// 21. Key-Auflösung: Datei vor Umgebungsvariable, generischer Anbieter nur für api.openai.com,
-	//     lokale Anbieter ohne Key; Key-Datei mit mehreren Keys, nur dem Key oder "export".
+	// 21. Key resolution: file before environment variable, generic provider only for
+	// api.openai.com, local providers without key; key file with several keys, only the key, or
+	// "export".
 	{
 		const auto multi = temp_dir / "multi.env";
 		{
@@ -602,8 +607,8 @@ Abschluss Protokoll
 		      k3.key + "|" + k5.key + "|" + k9.key + "|" + k11.err);
 	}
 
-	// 22. Das im Einstellungs-Hinweis beschriebene Format der Nachschlagetabelle wird gelesen
-	//     und ergänzt nur eine leere Zeile 3 anhand der Nummer in Zeile 2.
+	// 22. The lookup table format described in the settings hint is read and only fills an
+	// empty line 3 based on the number in line 2.
 	{
 		const auto ref = parse_reference_table("| Nr | Titel |\n|---|---|\n| 123 | Gro\xC3\x9F"
 						       "er Gott |\n");
@@ -617,7 +622,7 @@ Abschluss Protokoll
 	}
 
 	{
-		// Felder kommen aus den Karten; Antwort mit eigenen Feldnamen in Antwort-Reihenfolge.
+		// Fields come from the cards; response with custom field names in response order.
 		const std::string sp = build_system_prompt("", {"titel", "sprecher"});
 		const std::string def = build_system_prompt("");
 		const auto items =

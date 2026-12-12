@@ -1,7 +1,7 @@
 /*
- * textbox-dock-scene.cpp — Szenen-Sync des Docks: Live-Push beim Tippen,
- * Start-/Sammlungs-Heal über das Frontend-Event, Abgleich aller Karten-Quellen
- * nach Undo, Schnellprofil und Restore.
+ * textbox-dock-scene.cpp — scene sync of the dock: live push while typing,
+ * start/collection heal via the frontend event, reconciling all card sources
+ * after undo, quick profile and restore.
  */
 
 #include "textbox-dock.hpp"
@@ -22,10 +22,9 @@
 
 namespace tb::ui {
 
-// Schiebt die aktuellen Kartendaten per push_update (CSS-Vars + Event) live in den
-// Browser. Bewusst nicht textbox_scene::push_all_scenes: das heilt zusaetzlich
-// events_listen per obs_source_update (Browser-Quelle laedt neu) — hier laeuft
-// jeder Tastendruck.
+// Pushes the current card data live into the browser via push_update (CSS vars + event).
+// Deliberately not textbox_scene::push_all_scenes: that additionally heals events_listen
+// via obs_source_update (the browser source reloads) — this runs on every keystroke.
 void push_card_live(const TextboxCard &card, const TextboxSettings &settings)
 {
 	textbox_scene::push_live(card, settings);
@@ -34,11 +33,10 @@ void push_card_live(const TextboxCard &card, const TextboxSettings &settings)
 } // namespace tb::ui
 
 #ifdef ENABLE_FRONTEND_API
-// Frontend-Event: einmaliger Heal + Template-Reload, sobald die Szenensammlung
-// geladen ist (FINISHED_LOADING) bzw. nach einem Wechsel der Szenensammlung.
-// KEIN Heal bei Szenenwechsel: der hätte jede neu geöffnete Szene mit allen
-// Karten-Quellen gefüllt, gelöschte Quellen zurückgeholt und ausgeblendete
-// Items wieder eingeblendet.
+// Frontend event: one-time heal + template reload once the scene collection is loaded
+// (FINISHED_LOADING) or after the scene collection changed. NO heal on scene change: that
+// would have filled every newly opened scene with all card sources, brought back deleted
+// sources and shown hidden items again.
 void textbox_self_heal_event(obs_frontend_event event, void *data)
 {
 	auto *dock = static_cast<TextboxDock *>(data);
@@ -52,7 +50,7 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 		}
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
-		// Gesicherte Platzierungen gehören zur alten Sammlung.
+		// Saved placements belong to the old collection.
 		if (dock) {
 			dock->removed_placements_.clear();
 			dock->stop_scene_tracking();
@@ -63,7 +61,7 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 			dock->stop_scene_tracking();
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_RENAMED:
-		// Die Records der Sammlung gehen mit dem neuen Namen mit.
+		// The collection's records move along with the new name.
 		if (dock && !dock->record_collection_.empty()) {
 			const std::string renamed = textbox_scene::current_collection();
 			if (scene_record_rename_collection(dock->state_, dock->record_collection_, renamed))
@@ -73,10 +71,10 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 		}
 		break;
 	case OBS_FRONTEND_EVENT_EXIT:
-		// Letztes Event mit lebender Frontend-API: offene Änderungen sichern und
-		// den Callback jetzt abmelden (im Destruktor wäre die API schon weg ->
-		// "Tried to call obs_frontend_remove_event_callback with no callbacks!").
-		// Die Records stehen schon: OBS speichert die Sammlung vor diesem Event.
+		// Last event with a living frontend API: save pending changes and unregister the
+		// callback now (in the destructor the API would already be gone -> "Tried to call
+		// obs_frontend_remove_event_callback with no callbacks!"). The records are
+		// already in place: OBS saves the collection before this event.
 		if (dock) {
 			dock->stop_scene_tracking();
 			dock->flush_pending_save();
@@ -84,8 +82,8 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 		}
 		break;
 	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
-		// Beim Start kommt das Event ggf. vor FINISHED_LOADING — dort heilt
-		// FINISHED_LOADING einmal; danach nur echte Sammlungswechsel.
+		// At startup the event may come before FINISHED_LOADING — there FINISHED_LOADING
+		// heals once; afterwards only real collection changes.
 		if (dock && dock->frontend_loaded_) {
 			dock->ensure_card_sources();
 			dock->start_scene_tracking();
@@ -99,11 +97,11 @@ void textbox_self_heal_event(obs_frontend_event event, void *data)
 
 void TextboxDock::ensure_card_sources()
 {
-	// Karten-HTML aus Zustand + Vorlagen neu erzeugen und die
-	// vorhandenen Browser-Quellen neu laden (inkl. events_listen-Heal). Sichtbarkeit
-	// bleibt unangetastet. Neu angelegt wird nur, was laut Szenen-Record in dieser
-	// Sammlung lag und jetzt fehlt; ohne Record (nie platziert, Erststart mit dieser
-	// Version) ist die Szenensammlung die Wahrheit.
+	// Regenerate the card HTML from state + templates and reload the existing browser
+	// sources (incl. events_listen heal). Visibility stays untouched. Only what the scene
+	// record says was in this collection and is now missing is created again; without a
+	// record (never placed, first start with this version) the scene collection is the
+	// truth.
 	const std::string collection = textbox_scene::current_collection();
 	for (const auto &card : state_.cards) {
 		if (cancel_ && *cancel_)
@@ -129,7 +127,8 @@ void TextboxDock::recreate_missing_source(const TextboxCard &card, const std::st
 		});
 	if (todo.empty())
 		return;
-	// Gleichnamige fremde Quelle: nie anfassen, auch nicht daneben anlegen.
+	// Foreign source with the same name: never touch it, and do not create one next to it
+	// either.
 	if (textbox_scene::name_taken_by_foreign(card.id)) {
 		blog(LOG_WARNING, "[textbox] Source '%s' missing; name belongs to another source, not created",
 		     textbox_scene::source_name(card.id).c_str());
@@ -188,7 +187,7 @@ void TextboxDock::start_scene_tracking()
 		},
 		this);
 	scene_tracking_ = true;
-	// Stand direkt nach dem Laden (inkl. eben wieder angelegter Quellen) festhalten.
+	// Record the state directly after loading (incl. sources that were just recreated).
 	record_all_card_scenes();
 }
 
@@ -217,9 +216,9 @@ void TextboxDock::watch_scene(obs_source_t *scene_src)
 	watched_scenes_.emplace_back(obs_source_get_weak_source(scene_src));
 }
 
-// Item aus einer Szene/Gruppe entfernt — der Nutzer (oder das Plugin selbst) hat es
-// entfernt, waehrend die Sammlung geladen war: der Record folgt im naechsten
-// Event-Loop dem tatsaechlichen Stand. Kann aus jedem Thread kommen.
+// Item removed from a scene/group — the user (or the plugin itself) removed it while the
+// collection was loaded: the record follows the actual state in the next event loop. Can
+// come from any thread.
 void TextboxDock::on_scene_item_removed(void *data, calldata_t *cd)
 {
 	auto *dock = static_cast<TextboxDock *>(data);
@@ -233,7 +232,7 @@ void TextboxDock::on_scene_item_removed(void *data, calldata_t *cd)
 	QMetaObject::invokeMethod(dock, [dock, card_id]() { dock->record_card_scenes(card_id); }, Qt::QueuedConnection);
 }
 
-// Neue Szene oder Gruppe (vom Nutzer angelegt, dupliziert): ebenfalls beobachten.
+// New scene or group (created or duplicated by the user): watch it too.
 void TextboxDock::on_source_created(void *data, calldata_t *cd)
 {
 	auto *dock = static_cast<TextboxDock *>(data);
@@ -252,8 +251,8 @@ void TextboxDock::on_source_created(void *data, calldata_t *cd)
 		Qt::QueuedConnection);
 }
 
-// OBS speichert die Sammlung (laufend und vor dem Beenden/Wechseln): Transform,
-// Sichtbarkeit und Ebene der Karten-Items in den Record uebernehmen.
+// OBS saves the collection (periodically and before exit/switch): take the transform,
+// visibility and layer of the card items into the record.
 void TextboxDock::on_frontend_save(obs_data_t *, bool saving, void *data)
 {
 	auto *dock = static_cast<TextboxDock *>(data);
@@ -272,9 +271,9 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 		const std::string &old_id = previous_ids[i];
 		if (state_.find(old_id))
 			continue;
-		// Undo einer ID-Umbenennung: an derselben Listenposition steht jetzt eine
-		// ID ohne Quelle -> vorhandene Quelle umbenennen statt löschen + neu
-		// anlegen (Szenen-Items behalten Transform/Filter/Crop).
+		// Undo of an ID rename: the same list position now holds an ID without a source
+		// -> rename the existing source instead of deleting + recreating (scene items
+		// keep transform/filters/crop).
 		if (i < state_.cards.size()) {
 			const TextboxCard &nc = state_.cards[i];
 			if (!was_present(nc.id) && !textbox_scene::source_exists(nc.id) &&
@@ -285,17 +284,16 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 		auto placements = textbox_scene::remove_everywhere(old_id);
 		if (!placements.empty())
 			removed_placements_[old_id] = std::move(placements);
-		scene_record_forget(state_, old_id); // ueber das Plugin entfernt
+		scene_record_forget(state_, old_id); // removed via the plugin
 	}
 	for (const auto &card : state_.cards) {
 		if (cancel_ && *cancel_)
 			return;
-		// Nach Undo eines Löschens existiert die Browser-Quelle nicht
-		// mehr — update_everywhere würde sie nie reanlegen. Neu angelegt wird
-		// sie nur, wenn die Karte vorher eine hatte (gesicherte Platzierung) und
-		// Text hat — dann dort, wo sie war. Leere Karten bekommen keine Quelle.
-		// Eine geleerte Karte (cleared) hatte ihr Szenen-Item noch: es kommt an
-		// derselben Stelle zurueck, write_card/push_update schreiben es leer.
+		// After undoing a delete the browser source no longer exists — update_everywhere
+		// would never recreate it. It is only recreated if the card had one before (saved
+		// placement) and has text — then where it was. Empty cards get no source. A
+		// cleared card still had its scene item: it comes back at the same place,
+		// write_card/push_update write it empty.
 		if (!textbox_scene::source_exists(card.id)) {
 			auto it = removed_placements_.find(card.id);
 			if (it != removed_placements_.end() && card_rows_have_text(card) &&
@@ -304,7 +302,7 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 				continue;
 			}
 		}
-		// Quelle vorhanden: live aktualisieren; sonst nur die Karten-HTML schreiben.
+		// Source exists: update live; otherwise only write the card HTML.
 		textbox_scene::update_everywhere(card, false, state_.settings);
 	}
 	record_all_card_scenes();
@@ -312,7 +310,7 @@ void TextboxDock::sync_all_cards_live(const std::vector<std::string> &previous_i
 
 void TextboxDock::register_frontend_callbacks()
 {
-	// Self-healing via Frontend-Event (Szenen nach Dock-Aufbau laden).
+	// Self-healing via the frontend event (load scenes after the dock is built).
 #ifdef ENABLE_FRONTEND_API
 	obs_frontend_add_event_callback(&textbox_self_heal_event, this);
 	frontend_cb_added_ = true;

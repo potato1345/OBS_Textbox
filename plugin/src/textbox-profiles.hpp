@@ -1,13 +1,13 @@
 /*
- * textbox-profiles.hpp — Kartenzeilen, CSS-Regeln und Standard-Kartenfarben (v3).
+ * textbox-profiles.hpp — card rows, CSS rules and default card colors (v3).
  *
- * Zweck:
- *   - Definiert TextboxRow und TextboxStyleRule (Zeilen und CSS-Regeln einer Karte).
- *   - Hält die Standard-Kartenfarben neuer Karten bereit (TextboxProfile "Karte Dunkel" u. a.).
- *   - Löst Farbprofil-Namen alter Dateien auf (inkl. Aliase wie "OBS Dark"), damit das
- *     Laden ihre Werte in die CSS-Regeln der Karten übernehmen kann.
+ * Purpose:
+ *   - Defines TextboxRow and TextboxStyleRule (rows and CSS rules of a card).
+ *   - Holds the default card colors of new cards (TextboxProfile "Karte Dunkel" etc.).
+ *   - Resolves color profile names of old files (incl. aliases like "OBS Dark"), so
+ *     loading can carry their values over into the cards' CSS rules.
  *
- * Hinweis: Header-only, libobs-frei; wird in Standalone-Tests verwendet.
+ * Note: header-only, free of libobs; used in standalone tests.
  */
 
 #pragma once
@@ -22,8 +22,8 @@
 #include <vector>
 
 /**
- * Eine frei benennbare Karten-Zeile (Label nur UI-Metadaten; Value wird gerendert).
- * Max: kMaxCardRows Zeilen pro Karte.
+ * A freely nameable card row (label is UI metadata only; value is rendered).
+ * Max: kMaxCardRows rows per card.
  */
 struct TextboxRow {
 	std::string label;
@@ -33,30 +33,30 @@ struct TextboxRow {
 };
 
 /**
- * Generelle CSS-Regel: name (Variable-Name, ohne/ mit '--' Prefix) -> value.
+ * General CSS rule: name (variable name, with or without '--' prefix) -> value.
  */
 struct TextboxStyleRule {
 	std::string name;
 	std::string value;
-	std::string type; // "text" | "num" | "hex" | "px" | "bool" ("" = infer aus value)
+	std::string type; // "text" | "num" | "hex" | "px" | "bool" ("" = inferred from value)
 
 	bool operator==(const TextboxStyleRule &other) const { return name == other.name && value == other.value; }
 };
 
 inline constexpr size_t kMaxCardRows = 8;
 
-// Standard-Labels der klassischen drei Zeilen.
+// Default labels of the classic three rows.
 inline const char *kTextboxRowLabels[3] = {"--zeile-1", "--zeile-2", "--zeile-3"};
 
 /**
- * Ein Import-Eintrag (eine Karte): beliebig viele Werte in Quellreihenfolge, optional
- * mit Namen (Spaltenkopf, JSON-Schlüssel, Fragetitel, AI-Feld). Kein fester Aufbau:
- * welche Zeile ein Wert bekommt, entscheidet beim Übernehmen die Karte selbst
- * (Zeilen gleichen Namens zuerst, dann der Reihe nach).
+ * An import entry (one card): any number of values in source order, optionally
+ * with names (column header, JSON key, question title, AI field). No fixed structure:
+ * which row a value gets is decided by the card itself on apply
+ * (rows of the same name first, then in order).
  */
 struct ImportEntry {
 	std::vector<std::string> values;
-	std::vector<std::string> keys; // gleich lang wie values oder leer (ohne Namen)
+	std::vector<std::string> keys; // same length as values, or empty (without names)
 
 	ImportEntry() = default;
 	ImportEntry(std::initializer_list<std::string> v) : values(v) {}
@@ -66,7 +66,7 @@ struct ImportEntry {
 	{
 	}
 
-	// Wert i oder leer (Einträge sind unterschiedlich lang).
+	// Value i or empty (entries have different lengths).
 	const std::string &operator[](std::size_t i) const
 	{
 		static const std::string kEmpty;
@@ -81,8 +81,8 @@ struct ImportEntry {
 	{
 		return std::any_of(values.begin(), values.end(), [](const std::string &v) { return !v.empty(); });
 	}
-	// Gleich, wenn die Werte gleich sind; leere Werte am Ende zählen nicht, Namen auch nicht
-	// (sie steuern nur die Zuordnung).
+	// Equal if the values are equal; empty values at the end do not count, names do not
+	// either (they only control the mapping).
 	bool operator==(const ImportEntry &other) const
 	{
 		std::size_t a = values.size(), b = other.values.size();
@@ -96,8 +96,8 @@ struct ImportEntry {
 	bool operator!=(const ImportEntry &other) const { return !(*this == other); }
 };
 
-// Vergleichsform eines Zeilen- oder Feldnamens: Kleinbuchstaben (ASCII), nur Buchstaben
-// und Ziffern ("--Zeile-1", "Zeile 1", "zeile1" -> "zeile1"; UTF-8 bleibt erhalten).
+// Comparison form of a row or field name: lower case (ASCII), only letters and digits
+// ("--Zeile-1", "Zeile 1", "zeile1" -> "zeile1"; UTF-8 is kept).
 inline std::string normalize_field_key(const std::string &name)
 {
 	std::string out;
@@ -111,7 +111,7 @@ inline std::string normalize_field_key(const std::string &name)
 }
 
 /**
- * Karten-Farbprofil mit Text-/Box-Farben, Eckfarben, Deckkräften und Regenbogen-Option.
+ * Card color profile with text/box colors, corner colors, opacities and the rainbow option.
  */
 struct TextboxProfile {
 	std::string name;
@@ -124,7 +124,7 @@ struct TextboxProfile {
 	int text_opacity = 255;
 	int box_opacity = 255;
 	bool rainbow = false;
-	std::vector<TextboxStyleRule> style; // generelle CSS-Regeln des Profils
+	std::vector<TextboxStyleRule> style; // general CSS rules of the profile
 
 	bool operator==(const TextboxProfile &other) const
 	{
@@ -159,8 +159,8 @@ inline bool textbox_iequals(const std::string &a, const std::string &b)
 }
 
 /**
- * Mappt alte Profilnamen (v3 vor F1, z. B. "OBS Dark") case-insensitiv auf die
- * neuen kanonischen Kartennamen ("Karte Dunkel"). Unbekannte/eigene Namen bleiben unverändert.
+ * Maps old profile names (v3 before F1, e.g. "OBS Dark") case-insensitively to the
+ * new canonical card names ("Karte Dunkel"). Unknown/custom names stay unchanged.
  */
 inline std::string profile_name_canonical(const std::string &name)
 {
@@ -190,9 +190,9 @@ inline const TextboxProfile *profile_by_name(const std::string &name)
 }
 
 /**
- * Lookup-Reihenfolge: custom (materialisierte/editierte Profile) zuerst, dann
- * Hardcode-Defaults als Fallback. Gelöschte oder umbenannte Standardprofile
- * werden dadurch nicht gegen die Nutzer-Version ausgewechselt.
+ * Lookup order: custom (materialized/edited profiles) first, then the
+ * hard-coded defaults as fallback. This way deleted or renamed default profiles
+ * are not swapped back in place of the user's version.
  */
 inline const TextboxProfile *textbox_profile_lookup(const std::string &name, const std::vector<TextboxProfile> &custom)
 {
@@ -207,14 +207,14 @@ inline const TextboxProfile *textbox_profile_lookup(const std::string &name, con
 }
 
 /**
- * Überträgt sämtliche Farb-, Ecken-, Deckkraft- und Regenbogen-Felder eines Profils auf eine Karte.
- * Profil-CSS-Regeln werden ergänzt; Karten-Regeln mit gleichem Namen gewinnen.
+ * Transfers all color, corner, opacity and rainbow fields of a profile onto a card.
+ * Profile CSS rules are added; card rules with the same name win.
  */
-// Typ einer CSS-Regel: aus dem Wert inferiert, wenn kein type gespeichert ist.
+// Type of a CSS rule: inferred from the value if no type is stored.
 inline std::string infer_style_type(const std::string &value)
 {
-	// Echte #RRGGBB-Laenge (ohne value[6]!='x'-Trick) und negative
-	// Zahlen als num klassifizieren.
+	// Classify the real #RRGGBB length (without the value[6]!='x' trick) and negative
+	// numbers as num.
 	if (value.size() == 7 && value[0] == '#')
 		return "hex";
 	if (value.size() > 2 && value.compare(value.size() - 2, 2, "px") == 0)
@@ -232,8 +232,8 @@ inline std::string infer_style_type(const std::string &value)
 	return "text";
 }
 
-// Bekannte Farb-/Deckkraft-Variablen auf die Karten-Felder mappen, damit der
-// klassische Renderer (inline Farben) und die CSS-Regeln konsistent bleiben.
+// Map known color/opacity variables to the card fields, so the classic renderer (inline
+// colors) and the CSS rules stay consistent.
 template<typename CardT> inline void apply_style_rules(CardT &card)
 {
 	auto to_int = [](const std::string &v) -> int {
@@ -248,7 +248,7 @@ template<typename CardT> inline void apply_style_rules(CardT &card)
 			n = 255;
 		return n;
 	};
-	// Vorzeichen-behandelter Integer-Parse: leading '-', digits, stop at non-digit.
+	// Sign-aware integer parse: leading '-', digits, stop at non-digit.
 	auto parse_int = [](const std::string &v) -> int {
 		size_t i = 0;
 		bool neg = false;
@@ -262,14 +262,13 @@ template<typename CardT> inline void apply_style_rules(CardT &card)
 			if (ch >= '0' && ch <= '9')
 				n = n * 10 + (ch - '0');
 			else
-				break; // "3x", "-120px" → Ziffern vor der Einheit
+				break; // "3x", "-120px" → digits before the unit
 		}
 		return neg ? -n : n;
 	};
-	// Double-Parse für Scale-Regeln ("2.5", "0.75", "6px"): Ziffern, optional
-	// Dezimalpunkt + Bruchziffern; Stop am ersten nicht-Ziffer-Zeichen.
-	// anim_scale/box_scale sind double -> Bruchwerte muessen
-	// erhalt bleiben (parse_int würde 0.75 zu 0 truncieren).
+	// Double parse for scale rules ("2.5", "0.75", "6px"): digits, optional decimal point
+	// + fraction digits; stops at the first non-digit character. anim_scale/box_scale are
+	// double -> fractional values must be kept (parse_int would truncate 0.75 to 0).
 	auto parse_double = [](const std::string &v) -> double {
 		size_t i = 0;
 		bool neg = false;
@@ -347,8 +346,8 @@ template<typename CardT> inline void apply_style_rules(CardT &card)
 }
 
 /**
- * Die Farb-/Deckkraft-/Regenbogen-Regeln, die ein Profil aus seinen Feldern
- * erzeugt (typisiert, damit das Dock passende Wert-Widgets zeigt).
+ * The color/opacity/rainbow rules a profile generates from its fields
+ * (typed, so the dock shows matching value widgets).
  */
 inline std::vector<TextboxStyleRule> profile_color_rules(const TextboxProfile &prof)
 {
@@ -387,6 +386,6 @@ template<typename CardT> inline void profile_apply(const TextboxProfile &prof, C
 		if (!owned)
 			card.style.push_back(rule);
 	}
-	// Karten-eigene Regeln schlagen Profil-Feldwerte (UI ist die Wahrheit).
+	// The card's own rules beat profile field values (the UI is the truth).
 	apply_style_rules(card);
 }

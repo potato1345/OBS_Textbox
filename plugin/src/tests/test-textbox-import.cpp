@@ -1,10 +1,10 @@
 /*
- * test-textbox-import.cpp — Unit-Tests für Textbox-Import-Funktionen (v3).
+ * test-textbox-import.cpp — unit tests for the Textbox import functions (v3).
  *
- * Zweck:
- *   - Testet das Parsen von JSON-Antworten (Tabellen-/Formular-URL).
- *   - Testet CSV-Parser mit verschiedenen Trennzeichen, Anführungszeichen und Zeilenumbrüchen.
- *   - Testet das Entpacken und Einlesen von XLSX- und ZIP-Dateien aus den Test-Samples.
+ * Purpose:
+ *   - Tests parsing of JSON responses (sheet/form URL).
+ *   - Tests the CSV parser with different separators, quotes and line breaks.
+ *   - Tests unpacking and reading XLSX and ZIP files from the test samples.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -37,7 +37,7 @@ const char *kSamplesDir = "plugin/src/tests/samples/";
 
 int g_failures = 0;
 
-// Test-Auswerter: zählt Fehler in g_failures, gibt [PASS]/[FAIL] mit optionalem Detail auf stdout/stderr aus.
+// Test checker: counts failures in g_failures, prints [PASS]/[FAIL] with optional detail to stdout/stderr.
 void check(bool cond, const char *name, const std::string &detail = "")
 {
 	if (cond) {
@@ -51,11 +51,11 @@ void check(bool cond, const char *name, const std::string &detail = "")
 	}
 }
 
-// M4-T1: ZIP-Archiv-Builder (Store oder Deflate) — nur für Tests dieser Suite;
-// zuvor öffentlich in textbox-import.hpp deklariert und aus der Produktions-DLL
-// exportiert. write_le16/write_le32 sind hier lokal kopiert (Original-Helpers
-// waren namespace-lokal in textbox-import.cpp).
-// Die komprimierten/deflate-Archive dienen als Fixture für parse_zip_file/parse_zip_bytes.
+// M4-T1: ZIP archive builder (store or deflate) — only for tests of this suite; formerly
+// declared publicly in textbox-import.hpp and exported from the production DLL.
+// write_le16/write_le32 are copied locally here (the original helpers were namespace-local
+// in textbox-import.cpp). The compressed/deflate archives serve as fixtures for
+// parse_zip_file/parse_zip_bytes.
 void write_le16(std::string &out, std::uint16_t val)
 {
 	out.push_back(static_cast<char>(val & 0xFF));
@@ -182,8 +182,8 @@ std::string build_zip_archive(const std::vector<std::pair<std::string, std::stri
 
 } // namespace
 
-// Wie ein Eintrag auf einer Karte mit den drei Standard-Zeilen erscheint: zwei Werte
-// einzeln, alle weiteren (nicht leeren) mit " · " in der dritten Zeile.
+// How an entry appears on a card with the three standard rows: two values on their own,
+// all further (non-empty) ones joined with " · " in the third row.
 ImportEntry as3(const ImportEntry &e)
 {
 	std::string third;
@@ -223,7 +223,7 @@ int main()
 		const auto k_b1_t = header_key("Block 1 - Titel");
 		const auto k_b12_t = header_key("Block 12 \xE2\x80\x93 Titel");
 		const auto k_unk = header_key("Unbekannte Spalte");
-		// Neue Google-Forms-Item-Titel mit Digit-Prefix und erweiterten Feld-Aliasen
+		// New Google Forms item titles with digit prefix and extended field aliases
 		const auto k_forms_1_nr = header_key("1. Eröffnung \xE2\x80\x93 GL-Nummer");
 		const auto k_forms_7_zl = header_key("7. Gabenbereitung \xE2\x80\x93 Verse");
 		const auto k_forms_12_t = header_key("12. Schlusslied \xE2\x80\x93 Liedtitel");
@@ -290,7 +290,7 @@ int main()
 		check(ok, "7. antwort_timestamp_en.csv zeitstempel == 20.10.2026 09:15:32", err_msg);
 	}
 
-	// 8. Extra: Inline-CSV mit ""-Escapes ("He""llo" -> He"llo) und leeren Zeilen zwischen Daten
+	// 8. Extra: inline CSV with "" escapes ("He""llo" -> He"llo) and empty lines between data
 	{
 		const std::string csv_text = "Woche,Block 1 – Nr,Block 1 – Titel\r\n"
 					     "\r\n"
@@ -308,7 +308,7 @@ int main()
 		check(ok, "8. Inline-CSV mit \"\"-Escapes und leeren Zeilen zwischen Daten", err_msg);
 	}
 
-	// 9. Extra: Header ohne Block-Spalten -> Fehler Format
+	// 9. Extra: header without block columns -> Format error
 	{
 		const std::string csv_text = "Zeitstempel,Woche,Tag,Verantwortlich,Unbekannt\n"
 					     "20.10.2026,KW 42,Montag,M. Muster,Wert\n";
@@ -319,7 +319,7 @@ int main()
 		check(ok, "9. Header ohne Block-Spalten liefert ImportError::Format", err_msg);
 	}
 
-	// 10. Extra: nur Kopfzeile -> Fehler NoResponses
+	// 10. Extra: header line only -> NoResponses error
 	{
 		const std::string csv_text = "Zeitstempel,Woche,Tag,Verantwortlich,Block 1 – Nr\n";
 		TextboxImportResult res;
@@ -364,7 +364,7 @@ int main()
 		check(ok, "11. API-Fixture (offline): Mapping + q_unbekannt ignoriert");
 	}
 
-	// 12. API-Multi: zwei textAnswers.answers[]-Werte -> joined "a, b"
+	// 12. API multi: two textAnswers.answers[] values -> joined "a, b"
 	{
 		const nlohmann::json title_map = {
 			{"q_b1_zeilen", "Block 1 \xE2\x80\x93 Zeilen"},
@@ -382,7 +382,7 @@ int main()
 		check(ok, "12. API-Multi: zwei textAnswers.answers[]-Werte -> joined \"a, b\"");
 	}
 
-	// Temporäres Verzeichnis für ZIP/XLSX-Tests: wird pro Suite gelöscht und neu angelegt.
+	// Temporary directory for ZIP/XLSX tests: deleted and recreated per suite.
 	const std::filesystem::path temp_dir = std::filesystem::temp_directory_path() / "textbox_m4_import_tests";
 	{
 		std::error_code ec;
@@ -390,8 +390,8 @@ int main()
 		std::filesystem::create_directories(temp_dir, ec);
 	}
 
-	// Referenz-Ergebnis aus antwort_comma.csv laden — dient als Sollwert für XLSX-/ZIP-Vergleiche.
-	// Die Roh-Bytes werden zusätzlich für ZIP-Archive (Deflate/Store) verwendet.
+	// Load the reference result from antwort_comma.csv — serves as the expected value for XLSX/ZIP
+	// comparisons. The raw bytes are also used for ZIP archives (deflate/store).
 	TextboxImportResult ref_csv_res;
 	std::string ref_csv_bytes;
 	{
@@ -404,7 +404,7 @@ int main()
 		parse_csv_file(csv_path, ref_csv_res);
 	}
 
-	// 13. (M4 #1) XLSX: parse_xlsx_file auf antwort.xlsx == antwort_comma.csv
+	// 13. (M4 #1) XLSX: parse_xlsx_file on antwort.xlsx == antwort_comma.csv
 	{
 		const std::filesystem::path xlsx_path =
 			std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx");
@@ -455,7 +455,7 @@ int main()
 		check(ok, "15. ZIP-Store: unkomprimiertes ZIP == antwort_comma.csv", err_msg);
 	}
 
-	// 16. (M4 #4) ZIP ohne CSV: ZIP mit nur foo.txt -> ImportError::Format
+	// 16. (M4 #4) ZIP without CSV: ZIP with only foo.txt -> ImportError::Format
 	{
 		const std::string zip_no_csv = build_zip_archive({{"foo.txt", "Kein CSV hier"}}, true);
 		TextboxImportResult res;
@@ -465,7 +465,7 @@ int main()
 		check(ok, "16. ZIP ohne CSV liefert ImportError::Format", err_msg);
 	}
 
-	// 17. (M4 #5) XLSX leer (nur Header): -> ImportError::NoResponses
+	// 17. (M4 #5) Empty XLSX (header only): -> ImportError::NoResponses
 	{
 		const std::string sheet_only_header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
 						      "<worksheet><sheetData>"
@@ -483,7 +483,7 @@ int main()
 		check(ok, "17. XLSX leer (nur Header) liefert ImportError::NoResponses", err_msg);
 	}
 
-	// 18. (M4 #6) Falsche Endung: parse_answers-Dispatch auf .txt -> ImportError::Format
+	// 18. (M4 #6) Wrong extension: parse_answers dispatch on .txt -> ImportError::Format
 	{
 		TextboxImportResult res;
 		std::string err_msg;
@@ -495,7 +495,8 @@ int main()
 		check(ok, "18. Falsche Endung (.txt) bei parse_answers liefert ImportError::Format", err_msg);
 	}
 
-	// 19. (M4 #7) Shared-Strings-Entity: hand-konstruiertes XLSX mit sharedStrings.xml (&amp;, &#x41;, &lt;, &gt;, &quot;, &apos;)
+	// 19. (M4 #7) Shared strings entities: hand-built XLSX with sharedStrings.xml (&amp;, &#x41;, &lt;, &gt;, &quot;,
+	// &apos;)
 	{
 		const std::string sst_xml =
 			"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
@@ -532,7 +533,7 @@ int main()
 		      err_msg);
 	}
 
-	// 20. Zip-Bomb-Cap (#2): ~100 MB Null-Bytes mit compress2 komprimieren -> inflate_data liefert std::nullopt
+	// 20. Zip bomb cap (#2): compress ~100 MB of zero bytes with compress2 -> inflate_data returns std::nullopt
 	{
 		constexpr std::size_t kBombSize = 100ULL * 1024 * 1024;
 		std::string raw_zeros(kBombSize, '\0');
@@ -547,7 +548,8 @@ int main()
 		check(ok, "20. Zip-Bomb-Cap: ~100 MB Null-Bytes via compress2 -> inflate_data == std::nullopt");
 	}
 
-	// 21. Mehrere Einreichungen (#1): CSV und ZIP mit 2 Services liefern services.size()==2, newest first, service == neuester
+	// 21. Several submissions (#1): CSV and ZIP with 2 services give services.size()==2, newest first, service ==
+	// newest
 	{
 		const std::string multi_csv = "Zeitstempel,Woche,Tag,Verantwortlich,Block 1 – Nr,Block 1 – Titel\n"
 					      "19.10.2026 18:00:00,KW 42,Montag,A. Muster,100,Erster Block\n"
@@ -579,7 +581,7 @@ int main()
 		      csv_err + " " + zip_err);
 	}
 
-	// 22. CSV mit generischen Spalten + Block-Schema befüllt fields in Quellreihenfolge (ohne Block-Spalten / leere Werte)
+	// 22. CSV with generic columns + block schema fills fields in source order (without block columns / empty values)
 	{
 		const std::string csv_gen =
 			"Zeitstempel,Woche,Tag,Verantwortlich,Raum,Technik,LeerSpalte,Block 1 – Nr,Block 1 – Titel\n"
@@ -599,7 +601,8 @@ int main()
 		      gen_err);
 	}
 
-	// 23. API-Response fields: Zeitstempel + Fragetitel inkl. generischer Frage, ohne Block-Fragen
+	// 23. API response fields: timestamp + question titles incl. generic question, without block
+	// questions
 	{
 		const nlohmann::json title_map = {
 			{"q_woche", "Woche"},
@@ -634,7 +637,8 @@ int main()
 		check(ok, "23. IMP-X4 API fields: Zeitstempel + Fragetitel (inkl. generisch), ohne Block-Fragen");
 	}
 
-	// 24. fields in XLSX & ZIP + import_from_api mit leerer form_id liefert Pflichthinweis
+	// 24. fields in XLSX & ZIP + import_from_api with empty form_id returns the
+	// required-field hint
 	{
 		const std::filesystem::path xlsx_path =
 			std::filesystem::u8path(std::string(kSamplesDir) + "antwort.xlsx");
@@ -647,10 +651,11 @@ int main()
 		std::string api_err;
 		const auto api_opt = import_from_api(&api_err, temp_dir, temp_dir, "");
 #ifdef _WIN32
-		// WinHTTP-Aufruf (Windows). Der Pflichtfeld-Check greift vor dem Netzwerkzugriff.
+		// WinHTTP call (Windows). The required-field check happens before the network
+		// access.
 		const bool api_ok = !api_opt.has_value() && (api_err == "Bitte zuerst eine FORM-ID eintragen");
 #else
-		// WinHTTP ist nur unter Windows verfügbar; der Pflichtfeld-Check läuft trotzdem.
+		// WinHTTP is only available on Windows; the required-field check runs anyway.
 		std::cout << "[SKIP] 24. import_from_api (WinHTTP nur unter Windows)\n";
 		(void)api_opt;
 		const bool api_ok = true;
@@ -663,7 +668,7 @@ int main()
 		check(ok, "24. IMP-X4/X2 fields in XLSX/ZIP identisch + leere FORM-ID Fehlermeldung", api_err);
 	}
 
-	// 25. Generisch: JSON-Liste von Objekten -> Titel zuerst, Rest in Dateireihenfolge
+	// 25. Generic: JSON list of objects -> title first, rest in file order
 	{
 		GenericImport gi;
 		std::string err;
@@ -687,7 +692,7 @@ int main()
 		      err + " n=" + std::to_string(gi.lines.size()));
 	}
 
-	// 26. Generisch: CSV-Zeilen (Kopfzeile übersprungen, Semikolon, Positionen bleiben)
+	// 26. Generic: CSV rows (header line skipped, semicolon, positions kept)
 	{
 		GenericImport gi;
 		std::string err;
@@ -702,7 +707,7 @@ int main()
 		      "26. Generisch CSV: eine Karte je Datenzeile, Spalte 1/2 positionsgenau, Rest verbunden", err);
 	}
 
-	// 27. Generisch: Text — Blöcke an Leerzeilen; einzelner langer Block = Liste; Markdown-Tabelle
+	// 27. Generic: text — blocks at empty lines; a single long block = list; Markdown table
 	{
 		GenericImport blocks, list, md;
 		const auto e1 = parse_generic("# Beginn\nWillkommen\n\nPredigt\nThema\nGast\nNotiz\r\n\n\n- Schluss\n",
@@ -720,7 +725,8 @@ int main()
 		check(ok1 && ok2 && ok3, "27. Generisch Text: Blöcke, Liste je Zeile, Markdown-Tabelle");
 	}
 
-	// 28. Format-Erkennung: Content-Type > Endung > Inhalt; leere Daten -> Fehler; Kappung
+	// 28. Format detection: Content-Type > extension > content; empty data -> error;
+	// capping
 	{
 		const bool det =
 			detect_generic_format("a,b\n1,2", "application/json; charset=utf-8", "") ==
@@ -748,7 +754,7 @@ int main()
 		      "28. Format-Erkennung, Fehlerfälle und Kappung auf 100 Karten");
 	}
 
-	// 29. file://-Adressen und fetch_url für lokale Dateien; fremde Schemata abgelehnt
+	// 29. file:// addresses and fetch_url for local files; foreign schemes rejected
 	{
 		check(file_url_to_path("file:///C:/Daten/a%20b.json") == "C:/Daten/a b.json" &&
 			      file_url_to_path("file://server/share/x.csv") == "//server/share/x.csv" &&
@@ -776,7 +782,7 @@ int main()
 		check(ok && rej, "29b. fetch_url: file:// liest lokal, ftp/leer abgelehnt", err + " | " + url);
 	}
 
-	// 30. Generische Datei: CSV ohne Formular-Spalten und XLSX-Sample als Tabelle
+	// 30. Generic file: CSV without form columns and the XLSX sample as a table
 	{
 		const std::filesystem::path f = temp_dir / "plan.csv";
 		{
@@ -797,8 +803,8 @@ int main()
 		      "30. Generische Datei: CSV ohne Formularspalten -> Karten; XLSX als Tabelle", err);
 	}
 
-	// 31. MarkItDown-Ausgabe eines Word-Ablaufplans (samples/ablaufplan_markitdown.md):
-	//     leere Kopfzeile + fette Kopfzeile, **fett**/*kursiv*, Absätze in Zellen, verbundene Zellen.
+	// 31. MarkItDown output of a Word run sheet (samples/ablaufplan_markitdown.md): empty header line
+	// + bold header line, **bold**/*italic*, paragraphs in cells, merged cells.
 	{
 		std::string md;
 		{
@@ -808,7 +814,7 @@ int main()
 			ss << in.rdbuf();
 			md = ss.str();
 		}
-		std::string md_crlf; // MarkItDown schreibt unter Windows CRLF
+		std::string md_crlf; // MarkItDown writes CRLF on Windows
 		for (char ch : md) {
 			if (ch == '\n')
 				md_crlf += '\r';
@@ -846,7 +852,7 @@ int main()
 				  "Pastor Daniel M. · „Wenn das Licht kommt“ · Bibelstelle: Jesaja 60,1–3"} &&
 			as3(doc.lines[10]) == L{"Kollekte während des Liedes – Körbe am Ausgang", "", ""} &&
 			as3(doc.lines[14]) == L{"11:25", "Schluss", "Technik · Abspann, Stream endet 11:30"};
-		// Ohne Dokument-Kennung gelten kurze Zeilen wie in GFM als rechts aufgefüllt.
+		// Without a document marker, short rows count as right-padded, as in GFM.
 		const bool ok_text = e3 == ImportError::None && text.lines.size() == 15 &&
 				     text.lines[3][0] ==
 					     "„Licht über der Stadt“ – Text & Melodie: Anna Beispiel (2024)";
@@ -857,7 +863,7 @@ int main()
 						    : std::string()));
 	}
 
-	// 32. Inline-Markdown: nur gepaarte Begrenzer, Escapes, Links, Bilder
+	// 32. Inline Markdown: only paired delimiters, escapes, links, images
 	{
 		const bool ok = strip_inline_markdown("**Beginn**") == "Beginn" &&
 				strip_inline_markdown("*Kollekte* und __mehr__") == "Kollekte und mehr" &&
@@ -874,7 +880,7 @@ int main()
 		check(ok, "32. strip_inline_markdown: Betonung, Escapes, Links, Bilder; einzelne * bleiben");
 	}
 
-	// 33. Text mit eingebetteter Tabelle: Tabellenzeilen ohne Pipes, Kopf/Trennzeile entfallen
+	// 33. Text with an embedded table: table rows without pipes, header/separator line dropped
 	{
 		GenericImport gi;
 		const auto e =
@@ -890,7 +896,8 @@ int main()
 		      "n=" + std::to_string(gi.lines.size()));
 	}
 
-	// 34. Mehrere Tabellen mit eigenem Kopf; leerer Kopf ohne fette Zeile verliert keine Daten
+	// 34. Several tables with their own header; an empty header without a bold row loses no
+	// data
 	{
 		GenericImport gi;
 		const auto e = parse_generic("| | |\n|---|---|\n| 10:00 | Beginn |\n| 10:05 | Lied |\n\n"
@@ -912,12 +919,12 @@ int main()
 	};
 	using L = ImportEntry;
 
-	// 35. Altes Block-Layout ("N. Name – Feld") über den neuen Formular-Weg: dasselbe Ergebnis
-	//     wie die bisherige Abbildung (to_service(api_response_to_record)) je Antwort.
+	// 35. Old block layout ("N. Name – Feld") via the new form path: the same result as the
+	// previous mapping (to_service(api_response_to_record)) per response.
 	{
 		const auto fx = load_fixture("form_api_block_layout.json");
 		const auto questions = form_questions(fx["form"]);
-		// Bisheriger Weg: title_map wie fetch_titles, Antworten neueste zuerst, dann Block-Abbildung.
+		// Previous path: title_map like fetch_titles, responses newest first, then block mapping.
 		nlohmann::json title_map = nlohmann::json::object();
 		for (const auto &item : fx["form"]["items"])
 			title_map[item["questionItem"]["question"]["questionId"].get<std::string>()] =
@@ -953,8 +960,8 @@ int main()
 		      "35. Altes Block-Formular: gleiches Ergebnis wie bisher, 12 Karten (Nr/Zeilen/Titel), neueste zuerst");
 	}
 
-	// 36. Beliebiges Formular: Fragetitel sind die Felder, "Gruppe - Feld" bildet eine Karte,
-	//     Kopfdaten (Datum) nur in fields, unbeantwortet = leere Karte an fester Position.
+	// 36. Any form: question titles are the fields, "Group - Field" forms a card, header data
+	// (date) only in fields, unanswered = empty card at a fixed position.
 	{
 		const auto fx = load_fixture("form_api_generic.json");
 		const auto questions = form_questions(fx["form"]);
@@ -981,8 +988,8 @@ int main()
 		      "36. Beliebiges Formular: Fragen -> Karten in Formularreihenfolge, Kopfdaten nur als Felder");
 	}
 
-	// 37. Export eines beliebigen Formulars (CSV, Zeitstempel vorn) -> Einreichungen; andere
-	//     Tabellen bleiben generisch (Format), das alte Block-CSV bleibt beim bisherigen Weg.
+	// 37. Export of any form (CSV, timestamp first) -> submissions; other tables stay generic
+	// (Format), the old block CSV keeps the previous path.
 	{
 		std::ifstream in(std::filesystem::u8path(std::string(kSamplesDir) + "form_export_generic.csv"),
 				 std::ios::binary);
@@ -1020,7 +1027,7 @@ int main()
 	}
 
 	{
-		// 38. Freigabelinks -> direkte Download-/Export-Links
+		// 38. Share links -> direct download/export links
 		const auto r = [](const char *u) {
 			return resolve_share_link(u);
 		};
@@ -1064,7 +1071,7 @@ int main()
 	}
 
 	{
-		// 39. Schlüssel -> Kopfzeile, Schlüsseldatei, HTML-Erkennung
+		// 39. Key -> header, key file, HTML detection
 		const std::filesystem::path f1 = temp_dir / "key1.txt";
 		const std::filesystem::path f2 = temp_dir / "key2.env";
 		const std::filesystem::path f3 = temp_dir / "key3.txt";
@@ -1090,7 +1097,7 @@ int main()
 	}
 
 	{
-		// 40. parse_fetched: Formular-Tabelle -> Einreichungen, sonst generisch
+		// 40. parse_fetched: form table -> submissions, otherwise generic
 		FetchedData form_csv;
 		form_csv.body = "Zeitstempel,Name,Lied\n08.12.2026 09:00:00,Jonas,45\n07.12.2026 10:00:00,Lena,123\n";
 		form_csv.content_type = "text/csv";

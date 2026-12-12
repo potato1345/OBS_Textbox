@@ -17,14 +17,14 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
 /*
- * test-textbox-html-integration.cpp — HTML-Integrationstests.
+ * test-textbox-html-integration.cpp — HTML integration tests.
  *
- * Diese Suite prüft:
- *   - HTML-Generatoren card_html(), build_inject_css(), render_card_html()
- *     inkl. Template-Integration, Regenbogen-CSS, Live-Update-Listener.
- *   - escape-Tests, write_card()-Output, normalize_anim_src() mit Data-URIs,
- *     MIME-Typen, percent-Encoding und Video-Kopie.
- *   - build_inject_css() mit echten Anim-State-Werten und Defaults.
+ * This suite checks:
+ *   - HTML generators card_html(), build_inject_css(), render_card_html()
+ *     incl. template integration, rainbow CSS, live update listener.
+ *   - escape tests, write_card() output, normalize_anim_src() with data URIs,
+ *     MIME types, percent encoding and video copy.
+ *   - build_inject_css() with real anim state values and defaults.
  */
 
 #ifndef _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING
@@ -43,7 +43,7 @@ namespace {
 
 int g_failures = 0;
 
-// Test-Auswerter: zählt Fehler in g_failures, gibt [PASS]/[FAIL] mit optionalem Detail auf stdout/stderr aus.
+// Test checker: counts failures in g_failures, prints [PASS]/[FAIL] with optional detail to stdout/stderr.
 void check(bool cond, const char *name, const std::string &detail = "")
 {
 	if (cond) {
@@ -61,7 +61,7 @@ void check(bool cond, const char *name, const std::string &detail = "")
 
 int main()
 {
-	// 8. HTML-Generator (M2a-Browser): box13 / "GL 290" / "1-4" / "Großer Glaube", #000000 / #ffffff, Opacity 255
+	// 8. HTML generator (M2a browser): box13 / "GL 290" / "1-4" / "Großer Glaube", #000000 / #ffffff, opacity 255
 	{
 		TextboxCard c;
 		c.id = "box13";
@@ -86,7 +86,7 @@ int main()
 			      std::string::npos,
 		      "8d. card_html(): enthält Event-Listener-Zeile für textbox_card_update");
 
-		// NEU: build_inject_css(card) mit Testkarte (#3C404D / #eff0f1)
+		// NEW: build_inject_css(card) with test card (#3C404D / #eff0f1)
 		TextboxCard c_css;
 		c_css.id = "box13";
 		c_css.zeile1 = "GL 290";
@@ -108,7 +108,7 @@ int main()
 			      css.find("OBS_TEXTBOX_INJECT_END") != std::string::npos,
 		      "8e. build_inject_css(card): enthält alle erwarteten CSS-Variablen und Marker");
 
-		// NEU: alle Zeilen leer -> --box-opacity: 0
+		// NEW: all lines empty -> --box-opacity: 0
 		TextboxCard c_empty = c_css;
 		c_empty.zeile1.clear();
 		c_empty.zeile2.clear();
@@ -148,18 +148,18 @@ int main()
 				      pos_anim != std::string::npos,
 			      "8h. render_card_html(card, echterRepoInhalt): Injektion vor </head>, Listener vor </body>, .anim-wrapper erhalten");
 
-			// 8i. render_card_html mit REPO-HTML und rainbow=false: --tb-rainbow: 0, kein --triangle-background: none.
-			// Die Prüfung ist auf den INJIZIERTEN Block (ab der Injektion bis Dokumentende)
-			// beschränkt: das Repo-HTML enthält statisch einen Kommentar mit genau diesem
-			// String (IMP-U-Doku), der darf nicht als Plugin-Injektion zählen.
+			// 8i. render_card_html with REPO HTML and rainbow=false: --tb-rainbow: 0, no --triangle-background: none.
+			// The check is limited to the INJECTED block (from the injection to the end of the document): the repo
+			// HTML statically contains a comment with exactly this string (IMP-U docs), which must not count as a
+			// plugin injection.
 			const std::size_t pos_rb0 = rendered.find("--tb-rainbow: 0;");
 			check(pos_rb0 != std::string::npos && pos_rb0 < pos_head &&
 				      rendered.find("--triangle-background: none", pos_rb0) == std::string::npos &&
 				      rendered.find("--tb-rainbow: 1", pos_rb0) == std::string::npos,
 			      "8i. render_card_html(rainbow=false): --tb-rainbow: 0 vor </head>, keine Triangle-/Rainbow-Injektion danach");
 
-			// 8j. render_card_html mit REPO-HTML und rainbow=true: --tb-rainbow: 1 + --triangle-background: none injiziert,
-			//     Listener setzt die Variablen zur Laufzeit via setVar (IMP-U: HTML-Magie via Pseudo-Elemente)
+			// 8j. render_card_html with REPO HTML and rainbow=true: --tb-rainbow: 1 + --triangle-background: none
+			// injected, the listener sets the variables at runtime via setVar (IMP-U: HTML magic via pseudo-elements)
 			TextboxCard c_rb = c_css;
 			c_rb.rainbow_corners = true;
 			const std::string rendered_rb = textbox_html::render_card_html(c_rb, repo_content);
@@ -179,9 +179,9 @@ int main()
 				      pos_anim_rb != std::string::npos,
 			      "8j. render_card_html(rainbow=true): --tb-rainbow: 1 + --triangle-background: none vor </head>, Listener setzt --tb-rainbow via setVar");
 
-			// 8m. Template-Token {{rainbow}}: substituiert wird im Token-Pfad (substitute_tokens),
-			//     nicht im Classic-Injektionspfad (render_card_html). standard.html erwartet
-			//     class="rainbow"/"0" (CSS body.rainbow .corner).
+			// 8m. Template token {{rainbow}}: substituted in the token path (substitute_tokens),
+			// not in the classic injection path (render_card_html). standard.html expects
+			// class="rainbow"/"0" (CSS body.rainbow .corner).
 			const std::string tpl_rb =
 				"<html><head></head><body class=\"{{rainbow}}\"><div class=\"corner\"></div></body></html>";
 			const std::string tpl_on = textbox_html::substitute_tokens(c_rb, tpl_rb);
@@ -195,7 +195,7 @@ int main()
 				<< "[SKIP] 8h. plugin/data/index.html nicht vorhanden, überspringe Repo-Inhalt-Test\n";
 		}
 
-		// 8n. {{feld:NAME}}: Zeile nach Namen, Schreibweise egal, fehlende leer, HTML escaped
+		// 8n. {{feld:NAME}}: line by name, case-insensitive, missing ones empty, HTML escaped
 		{
 			TextboxCard cf;
 			cf.rows = {{"--zeit", "10:00"}, {"--Titel", "A & B"}};
@@ -205,7 +205,7 @@ int main()
 			      "8n. {{feld:NAME}} liefert die Zeile mit diesem Namen, unabhängig von der Position", out);
 		}
 
-		// 8k. build_inject_css: custom Corner-Colors/Opacity + leere Color-Felder -> Default #fce647
+		// 8k. build_inject_css: custom Corner-Colors/Opacity + empty color fields -> default #fce647
 		TextboxCard c_corners;
 		c_corners.zeile1 = "100";
 		c_corners.corner_color_a = "#ff0000";
@@ -232,7 +232,8 @@ int main()
 			      css_corners_empty.find("--triangle-color-b: rgba(252,230,71,1);") != std::string::npos,
 		      "8k. build_inject_css: custom Corner-Colors/Opacity -> exakte rgba-Strings; leere Color-Felder -> Default #fce647");
 
-		// 8l. card_html (Fallback): rainbow=true -> #box::before/::after + tb-rainbow-rotate + --tb-rainbow: 1; rainbow=false -> --tb-rainbow: 0; applyCard mit box_bg statt box_color
+		// 8l. card_html (fallback): rainbow=true -> #box::before/::after + tb-rainbow-rotate + --tb-rainbow: 1;
+		// rainbow=false -> --tb-rainbow: 0; applyCard with box_bg instead of box_color
 		TextboxCard c_fb_rb = c;
 		c_fb_rb.rainbow_corners = true;
 		const std::string fb_rb_html = textbox_html::card_html(c_fb_rb);
@@ -274,7 +275,7 @@ int main()
 		check(html.find("id=\"l3\" style=\"display:none;\"") != std::string::npos,
 		      "9d. card_html(): leere Zeile l3 hat display:none");
 
-		// NEU: Escape in build_inject_css: Zeile `An & <Bö>"se` -> kein rohes `"` innerhalb des Strings, kein rohes `<`
+		// NEW: escaping in build_inject_css: line `An & <Bö>"se` -> no raw `"` inside the string, no raw `<`
 		TextboxCard c_esc;
 		c_esc.id = "box13";
 		c_esc.zeile1 = "An & <Bö>\"se";
@@ -303,7 +304,8 @@ int main()
 			      css_esc.find('>') == std::string::npos && css_esc.find('&') == std::string::npos,
 		      "9f. build_inject_css Escape-Test: \"An & <Bö>\\\"se\" enthält kein rohes '\"' oder '<'");
 
-		// 9e: write_card() schreibt die Datei; Inhalt enthält Injektionsblock ODER Fallback-Template + Listener
+		// 9e: write_card() writes the file; content contains the injection block OR fallback template +
+		// listener
 		std::string written_path;
 		const bool wrote = textbox_html::write_card(c_esc, written_path);
 		std::string written_content;
@@ -340,7 +342,7 @@ int main()
 		const std::string res_e = textbox_html::normalize_anim_src("C:\\a b\\x.gif", st);
 
 		const bool ok = (res_a.empty()) && (res_b == "https://example.com/a.webm") &&
-				// M5.1: existierendes Bild → base64-Data-URI (CEF-File-Access-Fix),
+				// M5.1: existing image → base64 data URI (CEF-File-Access-Fix),
 				// base64("GIF89a") = "R0lGODlh"
 				(res_c == "data:image/gif;base64,R0lGODlh") && (res_d.empty()) && (res_e.empty());
 
@@ -350,10 +352,10 @@ int main()
 		      res_a + " | " + res_c + " | " + res_e);
 	}
 
-	// 12. (M5.1 CEF-File-Access) Data-URIs für Bilder, Video-Kopie neben Card-HTML,
-	//     percent-Encoding (M5-1), Fallbacks
+	// 12. (M5.1 CEF file access) Data URIs for images, video copy next to the card HTML,
+	// percent encoding (M5-1), fallbacks
 	{
-		// Mini-Base64-Decoder für den Roundtrip-Check
+		// Mini Base64 decoder for the round-trip check
 		auto b64_decode = [](const std::string &in) {
 			auto val = [](char c) -> int {
 				if (c >= 'A' && c <= 'Z')
@@ -385,10 +387,10 @@ int main()
 			}
 			return out;
 		};
-		// 1x1-transparenter GIF (43 Bytes)
+		// 1x1 transparent GIF (43 bytes)
 		const std::string gif_bytes = "\x47\x49\x46\x38\x39\x61" // GIF89a
 					      "\x01\x00\x01\x00"         // 1x1
-					      "\x80"                     // GCT 2 Farben
+					      "\x80"                     // GCT 2 colors
 					      "\x00\x00"
 					      "\x00\x00\x00\xFF\xFF\xFF"
 					      "\x21\xF9\x04\x01\x00\x00\x00\x00"
@@ -410,12 +412,12 @@ int main()
 		const std::filesystem::path gif_path = m51 / "src" / "1_advent.gif";
 		wr(gif_path, gif_bytes);
 
-		// 12a: existierendes GIF (absoluter Pfad) → Data-URI + Byte-Identität
+		// 12a: existing GIF (absolute path) → data URI + byte identity
 		const std::string uri_gif = textbox_html::normalize_anim_src(gif_path.u8string(), st);
 		const bool ok_12a = uri_gif.rfind("data:image/gif;base64,", 0) == 0 &&
 				    b64_decode(uri_gif.substr(22)) == gif_bytes;
 
-		// 12b: MIME pro Endung
+		// 12b: MIME per extension
 		wr(m51 / "src" / "a.png", "PNGDATA");
 		wr(m51 / "src" / "a.jpg", "JPGDATA");
 		wr(m51 / "src" / "a.webp", "WEBPDATA");
@@ -426,12 +428,12 @@ int main()
 				    uri_jpg.rfind("data:image/jpeg;base64,", 0) == 0 &&
 				    uri_webp.rfind("data:image/webp;base64,", 0) == 0;
 
-		// 12c: fehlendes Bild -> "" (Regel wird übersprungen, kein data:, kein Crash)
+		// 12c: missing image -> "" (rule is skipped, no data:, no crash)
 		const std::string uri_missing =
 			textbox_html::normalize_anim_src((m51 / "src" / "nicht_da.gif").u8string(), st);
 		const bool ok_12c = uri_missing.empty() && uri_missing.find("data:") == std::string::npos;
 
-		// 12d: Video außerhalb von copy_dir → Kopie NEBEN die Card-HTML + file-URL
+		// 12d: video outside copy_dir → copy NEXT TO the card HTML + file URL
 		const std::filesystem::path vid_path = m51 / "src" / "anim_xmas.webm";
 		wr(vid_path, "FAKEWEBM-CONTENT");
 		const std::string cards = (m51 / "cards").u8string();
@@ -449,14 +451,15 @@ int main()
 					    return oa.str() == ob.str();
 				    }();
 
-		// 12e: Video BEREITS in copy_dir → direkte file-URL, keine Doppelkopie
+		// 12e: video ALREADY in copy_dir → direct file URL, no double copy
 		const std::string uri_vid2 = textbox_html::normalize_anim_src(vid_copy.u8string(), st, cards);
 		const bool ok_12e = uri_vid2.rfind("file:///", 0) == 0 &&
 				    uri_vid2.find("cards/anim_xmas.webm") != std::string::npos;
 
-		// 12f: Non-ASCII-Dateiname ohne copy_dir (M5-1): Umlaut wird prozent-encodiert.
-		// NUR über u8path() mit expliziten UTF-8-Bytes (narrow-Konkatenation würde
-		// unter MSVC die Locale/CP1252 nehmen — genau das, was wir hier testen).
+		// 12f: non-ASCII file name without copy_dir (M5-1): the umlaut is
+		// percent-encoded. ONLY via u8path() with explicit UTF-8 bytes (narrow
+		// concatenation would use the locale/CP1252 under MSVC — exactly what we test
+		// here).
 		const std::string umlaut_name = "Gr\xc3\xbc\xc3\x9f"
 						"e.webm"; // "Grüße.webm"
 		const std::filesystem::path umlaut = m51 / "src" / std::filesystem::u8path(umlaut_name.c_str());
@@ -465,7 +468,7 @@ int main()
 		const bool ok_12f = uri_um.rfind("file:///", 0) == 0 && uri_um.find("%C3%BC") != std::string::npos &&
 				    uri_um.find("\xC3") == std::string::npos;
 
-		// 12g: Pass-through und leer
+		// 12g: pass-through and empty
 		const std::string uri_pt1 = textbox_html::normalize_anim_src("http://x.test/a.gif", st);
 		const std::string uri_pt2 = textbox_html::normalize_anim_src("file:///C:/x/a.gif", st);
 		const std::string uri_empty = textbox_html::normalize_anim_src("", st);
@@ -483,7 +486,8 @@ int main()
 		check(ok_12g, "12g. (M5.1) http/file/empty Pass-through");
 	}
 
-	// 11. (M5 #13 & #14) build_inject_css mit echten Anim-Werten, Escape und Defaults inkl. Box-Vars
+	// 11. (M5 #13 & #14) build_inject_css with real anim values, escaping and defaults incl. box
+	// vars
 	{
 		TextboxSettings st;
 		TextboxCard c_anim;
@@ -528,7 +532,7 @@ int main()
 		      "11a. (M5 #13) build_inject_css mit Anim-State: --anim-file/show/scale/x/y exakt + '\"' escaped");
 		check(ok_14, "11b. (M5 #14) build_inject_css ohne Anim (Defaults): --anim-file: \"\"; --show-anim: 0;");
 
-		// 11c. Box-Vars in build_inject_css: c_anim hat benutzerdefinierte box_x/y/scale, c_def hat Defaults
+		// 11c. Box-Vars in build_inject_css: c_anim has custom box_x/y/scale, c_def has defaults
 		check(css_anim.find("--box-x: 10px;") != std::string::npos &&
 			      css_anim.find("--box-y: -20px;") != std::string::npos &&
 			      css_anim.find("--box-scale: 6;") != std::string::npos &&

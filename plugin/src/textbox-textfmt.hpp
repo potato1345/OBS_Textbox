@@ -1,11 +1,11 @@
 /*
- * textbox-textfmt.hpp — Farb- und Textformatierungs-Helfer für Textbox (v3).
+ * textbox-textfmt.hpp — color and text formatting helpers for Textbox (v3).
  *
- * Zweck:
- *   - Wandelt Hex-Farbcodes (#RRGGBB) in 32-Bit-Farbwerte (0xRRGGBB) um.
- *   - Prüft, ob eine Karte sichtbare Textinhalte (Zeile 1 bis 3) enthält.
+ * Purpose:
+ *   - Converts hex color codes (#RRGGBB) into 32-bit color values (0xRRGGBB).
+ *   - Checks whether a card contains visible text (rows 1 to 3).
  *
- * Hinweis: Header-only, libobs-frei; wird in Standalone-Tests (test-textfmt) verwendet.
+ * Note: header-only, free of libobs; used in standalone tests (test-textfmt).
  */
 
 #pragma once
@@ -16,15 +16,15 @@
 #include <string>
 
 /**
- * Wandelt einen "#RRGGBB"-String in einen 32-Bit-RGB-Wert um.
+ * Converts a "#RRGGBB" string into a 32-bit RGB value.
  *
- * @param hex - Hexadezimaler Farbstring.
- * @param fallback - Ersatzwert bei ungültigem Format.
- * @returns 24-Bit-RGB-Ganzzahlwert.
+ * @param hex - hexadecimal color string.
+ * @param fallback - replacement value for an invalid format.
+ * @returns 24-bit RGB integer value.
  */
 inline uint32_t parse_hex_color(const std::string &hex, uint32_t fallback)
 {
-	// #RGB-Kurzform (CSS) auf #RRGGBB normalisieren.
+	// Normalize the #RGB short form (CSS) to #RRGGBB.
 	std::string full = hex;
 	if (full.size() == 4 && full[0] == '#') {
 		std::string expanded;
@@ -58,7 +58,7 @@ inline uint32_t parse_hex_color(const std::string &hex, uint32_t fallback)
 	return value & 0xFFFFFFu;
 }
 
-// Rechnet Alpha (0–255) gerundet in Prozent (0–100) um.
+// Converts alpha (0–255) to a rounded percentage (0–100).
 inline int opacity_pct(int alpha_0_255)
 {
 	int clamped = alpha_0_255;
@@ -70,7 +70,7 @@ inline int opacity_pct(int alpha_0_255)
 	return (clamped * 100 + 127) / 255;
 }
 
-// Baut den Anzeigetext aus zeile1..zeile3 zusammen (leere Zeilen werden übersprungen).
+// Builds the display text from zeile1..zeile3 (empty rows are skipped).
 inline std::string card_text(const TextboxCard &card)
 {
 	std::string out;

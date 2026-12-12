@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!-- TEXTBOX_TEMPLATE: display
-     "Display"-Vorlage: Dominante Zahlen-Karte mit grosser fetter zeile1
-     (ca. 90px, weight 700), zeile2 kleiner uppercase darunter, zeile3
-     kompakt unten rechts. Linker Akzentbalken (corner_a), Punkt unten
-     rechts (corner_b). Gleiche Token-Semantik und Live-Push-Unterstützung
-     wie standard.html. -->
+     "Display" template: dominant number card with a large bold zeile1
+     (about 90px, weight 700), zeile2 smaller in uppercase below it, zeile3
+     compact at the bottom right. Left accent bar (corner_a), dot at the bottom
+     right (corner_b). Same token semantics and live push support
+     as standard.html. -->
 <html lang="de">
 <head>
 <meta charset="UTF-8">
@@ -27,9 +27,9 @@
         --box-x: {{box_x}}px;
         --box-y: {{box_y}}px;
         --box-scale: {{box_scale}};
-        /* Festes Layout: write_card substituiert nur den offiziellen Token-Set
-           (zeile1..3, Farben, anim, rainbow, clear). Positionen/Groessen sind
-           Bestandteil des Display-Layouts und keine Tokens. */
+        /* Fixed layout: write_card only substitutes the official token set
+           (zeile1..3, colors, anim, rainbow, clear). Positions/sizes are
+           part of the display layout and not tokens. */
         --l1-x: 50px;
         --l1-y: 60px;
         --l1-w: auto;
@@ -58,7 +58,7 @@
         transform: translate(var(--box-x,0px), var(--box-y,0px)) scale(var(--box-scale,1));
         transform-origin: top left;
     }
-    /* Box-Hintergrund — full-canvas, deckt den gesamten Kartenbereich ab */
+    /* Box background — full canvas, covers the whole card area */
     .box-bg {
         position: absolute;
         left: 0;
@@ -69,7 +69,7 @@
         border: var(--tb-border-width) solid var(--tb-border-color);
         z-index: 0;
     }
-    /* Linker Akzentbalken (corner_a) */
+    /* Left accent bar (corner_a) */
     .accent-bar {
         position: absolute;
         left: 0;
@@ -82,7 +82,7 @@
     body.rainbow .accent-bar {
         animation: accent-pulse 12s linear infinite;
     }
-    /* Punkt unten rechts (corner_b) */
+    /* Dot at the bottom right (corner_b) */
     .accent-dot {
         position: absolute;
         bottom: 12px;
@@ -104,7 +104,7 @@
         from { filter: hue-rotate(0deg); }
         to   { filter: hue-rotate(360deg); }
     }
-    /* Zeile 1 — dominant ~90px, fett, absolut positioniert via Token */
+    /* Row 1 — dominant ~90px, bold, absolutely positioned via token */
     .line1 {
         position: absolute;
         left: var(--l1-x, 50px);
@@ -115,13 +115,13 @@
         font-weight: 700;
         line-height: 1.1;
         color: var(--tb-text-color);
-        /* Umbruch statt Abschneiden: höchstens bis zum rechten Quellenrand,
-           --tb-max-width verengt pro Karte. */
+        /* Wrap instead of clipping: at most up to the right edge of the source,
+           --tb-max-width narrows it per card. */
         max-width: min(var(--tb-max-width, 100vw), calc(100vw - var(--l1-x, 50px)));
         overflow-wrap: anywhere;
         z-index: 2;
     }
-    /* Zeile 2 — kleiner, uppercase, unter zeile1 */
+    /* Row 2 — smaller, uppercase, below zeile1 */
     .line2 {
         position: absolute;
         left: var(--l2-x, 50px);
@@ -134,13 +134,13 @@
         letter-spacing: 0.12em;
         line-height: 1.2;
         color: var(--tb-text-color);
-        /* Umbruch statt Abschneiden: höchstens bis zum rechten Quellenrand,
-           --tb-max-width verengt pro Karte. */
+        /* Wrap instead of clipping: at most up to the right edge of the source,
+           --tb-max-width narrows it per card. */
         max-width: min(var(--tb-max-width, 100vw), calc(100vw - var(--l2-x, 50px)));
         overflow-wrap: anywhere;
         z-index: 2;
     }
-    /* Zeile 3 — klein, unten rechts */
+    /* Row 3 — small, bottom right */
     .line3 {
         position: absolute;
         left: auto;
@@ -181,12 +181,12 @@
 <div class="line2" id="l2"></div>
 <div class="line3" id="l3"></div>
 <script>
-    // Auto-verbirgt leere Zeilen und schaltet die Animation (wie standard.html).
+    // Auto-hides empty rows and toggles the animation (like standard.html).
     (function () {
         let currentAnimFile = '';
-        // Absolut platzierte Zeilen: bricht eine Zeile um, rücken die folgenden um
-        // die zusätzliche Höhe nach unten, statt überdeckt zu werden. Einzeilig
-        // bleibt jede Zeile exakt an ihrer festen Position.
+        // Absolutely placed rows: if a row wraps, the following ones move down by the
+        // extra height instead of being covered. On a single line every row stays exactly
+        // at its fixed position.
         function pushWrapped(ids) {
             let extra = 0;
             for (const id of ids) {
@@ -241,7 +241,7 @@
         updateDisplay();
         setInterval(updateDisplay, 150);
 
-        // Live-Push vom Plugin (javascript_event -> CustomEvent), ohne Reload.
+        // Live push from the plugin (javascript_event -> CustomEvent), without reload.
         window.addEventListener('textbox_card_update', function (ev) {
             const d = ev.detail;
             if (!d) return;
@@ -279,8 +279,8 @@
 </script>
 
 <!-- textbox-html:begin
-     Fallback-Html fuer den "Keine Vorlage"-Renderpfad:
-     Entspricht der Display-Ansicht oben.
+     Fallback HTML for the "no template" render path:
+     matches the display view above.
 <div class="box-bg" style="position:absolute;left:0;top:0;width:100%;height:100%;background:var(--tb-bg-color);border:0 solid rgba(0,0,0,0.6);z-index:0;"></div>
 <div class="accent-bar" style="position:absolute;left:0;top:0;width:6px;height:100%;background:var(--acc-bar);z-index:1;"></div>
 <div class="accent-dot" style="position:absolute;bottom:12px;right:12px;width:14px;height:14px;border-radius:50%;background:var(--acc-dot);z-index:1;"></div>

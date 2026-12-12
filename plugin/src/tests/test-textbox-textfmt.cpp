@@ -1,9 +1,9 @@
 /*
- * test-textbox-textfmt.cpp — Unit-Tests für Farb- und Textformatierungs-Helfer (v3).
+ * test-textbox-textfmt.cpp — unit tests for color and text formatting helpers (v3).
  *
- * Zweck:
- *   - Prüft parse_hex_color auf Parsing von 6-stelligen Hex-Werten (#RRGGBB, Groß/Klein, Fallbacks).
- *   - Prüft card_has_text auf Vorhandensein von Zeilentexten (Leerzeichen/Tabs/Zeilenumbrüche).
+ * Purpose:
+ *   - Checks parse_hex_color parsing of 6-digit hex values (#RRGGBB, upper/lower case, fallbacks).
+ *   - Checks card_has_text for presence of row text (spaces/tabs/line breaks).
  */
 
 #include "../textbox-textfmt.hpp"

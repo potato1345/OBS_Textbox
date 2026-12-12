@@ -1,6 +1,6 @@
 /*
- * textbox-jobs.cpp — Zaehler laufender Hintergrund-Jobs und die begrenzte
- * Warteschleife fuer obs_module_unload.
+ * textbox-jobs.cpp — counter of running background jobs and the bounded
+ * wait loop for obs_module_unload.
  */
 
 #include "textbox-jobs.hpp"
@@ -16,10 +16,9 @@ std::atomic<int> g_active = 0;
 
 void wait_for_active_jobs()
 {
-	// Die Abbruch-Flags setzt bereits der Dock-Destruktor (WinHTTP-Requests
-	// werden geschlossen, markitdown beendet, LLM-Retries abgebrochen) — Jobs
-	// enden daher normalerweise in < 1 s. Die Obergrenze greift nur, falls
-	// ein Job unerwartet hängt.
+	// The dock destructor already sets the cancel flags (WinHTTP requests are closed,
+	// markitdown is ended, LLM retries are aborted) — so jobs normally end in < 1 s. The
+	// upper limit only applies if a job hangs unexpectedly.
 	if (g_active.load() <= 0)
 		return;
 	blog(LOG_INFO, "[textbox] Waiting for %d background job(s)", g_active.load());

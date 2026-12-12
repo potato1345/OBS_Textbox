@@ -27,7 +27,7 @@ RowSortAnimator::RowSortAnimator(QWidget *frame, QVBoxLayout *layout, int first_
 
 bool RowSortAnimator::begin(QWidget *handle, double global_y)
 {
-	snap_all(); // laufendes Einrasten sofort beenden
+	snap_all(); // end a running snap immediately
 	layout_->activate();
 	rows_.clear();
 	rel_y_.clear();
@@ -59,7 +59,7 @@ bool RowSortAnimator::begin(QWidget *handle, double global_y)
 	target_ = drag_;
 	active_ = true;
 	for (QWidget *w : rows_[drag_].ws)
-		w->raise(); // gezogene Zeile liegt ueber den anderen
+		w->raise(); // the dragged row lies above the others
 	clock_.start();
 	timer_.start();
 	return true;
@@ -111,7 +111,7 @@ void RowSortAnimator::finish(const std::function<void(int)> &commit)
 	const int to = target_;
 	if (to != from && commit)
 		commit(to);
-	layout_->activate(); // neue Slots sofort setzen
+	layout_->activate(); // set new slots immediately
 	const qint64 now = clock_.elapsed();
 	std::vector<Row> next;
 	for (int li = first_; li < layout_->count(); ++li) {
@@ -177,7 +177,7 @@ void RowSortAnimator::tick()
 	apply();
 	if (!running) {
 		timer_.stop();
-		rows_.clear(); // Ruhezustand: Layout-Geometrie gilt wieder unveraendert
+		rows_.clear(); // rest state: the layout geometry applies unchanged again
 	}
 }
 
@@ -208,7 +208,7 @@ void RowSortAnimator::apply()
 				w->move(w->x(), top + rel);
 		}
 	}
-	frame_->update(); // durchgehende Handle-Linie folgt
+	frame_->update(); // the continuous handle line follows
 }
 
 } // namespace tb::ui
